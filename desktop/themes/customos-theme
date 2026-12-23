@@ -389,6 +389,12 @@ TitleMode=TERMINAL_TITLE_REPLACE
 EOT
 
 wall="$walls/$now.svg"
+# Newer xfce4-terminal keeps its colours in xfconf and reads terminalrc only once.
+set_prop xfce4-terminal /color-foreground string "$term_fg"
+set_prop xfce4-terminal /color-background string "$term_bg"
+set_prop xfce4-terminal /color-cursor string "$accent"
+set_prop xfce4-terminal /color-palette string "$term_palette"
+set_prop xfce4-terminal /tab-activity-color string "$accent"
 set_prop xsettings /Net/ThemeName string "$gtk"
 set_prop xsettings /Net/IconThemeName string "CustomOS-Icons"
 set_prop xsettings /Gtk/EnableAnimations bool true
