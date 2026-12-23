@@ -425,6 +425,9 @@ class Dock:
         button.connect('clicked', lambda *_: action())
         return button
 
+    def find_windows(self, ids):
+        return [w for w in self.screen.get_windows() if w.get_xid() in ids]
+
     def refresh(self):
         self.pending = 0
         groups = self.windows_by_app()
@@ -445,9 +448,13 @@ class Dock:
             state = ('running ' if windows else '') + ('active' if active in windows else '')
             if len(windows) > 1:
                 name = f'{name} ({len(windows)} windows)'
+            # Keep only window ids in callbacks: holding Wnck objects past the life of
+            # their window crashes the dock when the button is destroyed.
+            ids = tuple(w.get_xid() for w in windows)
             button = self.button(icon or Gio.ThemedIcon.new('application-x-executable'), name,
-                                 lambda a=app_id, w=windows: self.activate(a, w), state)
-            button.connect('button-press-event', self.context, app_id, windows)
+                                 lambda a=app_id, i=ids: self.activate(a, self.find_windows(i)), state)
+            button.connect('button-press-event',
+                           lambda w, e, a=app_id, i=ids: self.context(w, e, a, self.find_windows(i)))
             self.items.add(button)
         self.items.show_all()
         space = self.screen.get_active_workspace()

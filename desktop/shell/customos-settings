@@ -18,14 +18,17 @@ from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 CONF = os.path.join(GLib.get_user_config_dir(), 'customos')
 
 CSS = b"""
-.cs-side { background: alpha(@theme_fg_color, 0.04); padding: 12px 8px; }
-.cs-side row { border-radius: 8px; padding: 9px 12px; }
-.cs-side row:selected { background: alpha(@theme_fg_color, 0.09); color: @theme_fg_color;
-                        box-shadow: inset 3px 0 @accent_color; }
-.cs-title { font-size: 20pt; font-weight: 600; }
-.cs-card { background: alpha(@theme_fg_color, 0.045); border: 1px solid alpha(@theme_fg_color, 0.08);
-           border-radius: 10px; padding: 12px 16px; }
-.cs-note { color: alpha(@theme_fg_color, 0.6); }
+.cs-side { background: alpha(@accent_color, 0.06); padding: 14px 10px; margin: 12px 0 12px 12px; border-radius: 18px;
+           border: 1px solid alpha(@theme_fg_color, 0.07); }
+.cs-side row { border-radius: 12px; padding: 10px 14px; margin-bottom: 2px; }
+.cs-side row:hover { background: alpha(@accent_color, 0.09); }
+.cs-side row:selected { color: white; background-image: linear-gradient(135deg, @accent_color, #4fa8e8);
+                        box-shadow: 0 4px 12px alpha(@accent_color, 0.30); }
+.cs-title { font-size: 22pt; font-weight: 300; }
+.cs-card { background-image: linear-gradient(160deg, alpha(white, 0.75), alpha(white, 0.25));
+           background-color: alpha(@theme_fg_color, 0.03); border: 1px solid alpha(@theme_fg_color, 0.08);
+           border-radius: 16px; padding: 16px 20px; box-shadow: 0 2px 10px alpha(#383478, 0.07); }
+.cs-note { color: alpha(@theme_fg_color, 0.6); font-size: 9pt; }
 """
 
 
@@ -227,7 +230,7 @@ class Window(Gtk.ApplicationWindow):
         if key not in self.built:
             self.built.add(key)
             _key, label, _icon, build = next(p for p in PAGES if p[0] == key)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=24)
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=28)
             title = Gtk.Label(label=label, xalign=0, margin_bottom=8)
             title.get_style_context().add_class('cs-title')
             page.add(title)
@@ -247,7 +250,9 @@ class App(Gtk.Application):
     def do_command_line(self, line):
         if not self.window:
             provider = Gtk.CssProvider()
-            provider.load_from_data(CSS)
+            dark = Gtk.Settings.get_default().get_property('gtk-theme-name').endswith('dark')
+            provider.load_from_data(CSS.replace(b'alpha(white, 0.75), alpha(white, 0.25)',
+                                                b'alpha(white, 0.09), alpha(white, 0.02)') if dark else CSS)
             self.window = Window(self)
             Gtk.StyleContext.add_provider_for_screen(self.window.get_screen(), provider,
                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

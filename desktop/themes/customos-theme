@@ -360,6 +360,21 @@ headerbar { background-image: linear-gradient(to bottom, $bg_elevated, $bg_sideb
 button { border-radius: 10px; }
 button.suggested-action, switch:checked, progressbar progress, scale highlight {
   background-image: linear-gradient(135deg, $accent, mix($accent, #4fd8e8, 0.55)); }
+/* App layouts: roomy rows, pill tabs, floating side panes */
+toolbar, .primary-toolbar { padding: 8px 12px; }
+toolbar button { min-height: 30px; min-width: 30px; }
+.sidebar treeview.view, .thunar .shortcuts-pane treeview.view { padding: 6px 8px; background-color: $bg_sidebar; }
+treeview.view { padding: 5px 4px; }
+treeview.view:selected, iconview:selected, .view:selected { border-radius: 10px; background-color: alpha($accent, 0.18); color: $fg; }
+notebook > header { background: $bg_sidebar; border: none; padding: 6px; }
+notebook > header tab { border-radius: 999px; border: none; padding: 4px 16px; }
+notebook > header tab:checked { background: $bg_elevated; box-shadow: 0 1px 4px alpha(black, 0.12); }
+statusbar { padding: 4px 14px; color: $fg_muted; }
+vte-terminal { padding: 16px; }
+textview { font-size: 10.5pt; }
+textview text selection { background-color: alpha($accent, 0.28); }
+dialog .dialog-action-area button { min-width: 88px; border-radius: 999px; }
+frame > border { border-radius: 14px; border-color: $border_subtle; }
 #XfceNotifyWindow { border-radius: 18px; background-image: linear-gradient(160deg, $bg_elevated, $bg_surface); }
 EOT
 }
@@ -373,7 +388,7 @@ for dir in "$gtk3_dir" "$gtk4_dir"; do
 gtk-theme-name=$gtk
 gtk-icon-theme-name=CustomOS-Icons
 gtk-font-name=Inter 10
-gtk-cursor-theme-name=Adwaita
+gtk-cursor-theme-name=breeze_cursors
 gtk-cursor-theme-size=24
 gtk-application-prefer-dark-theme=$prefer_dark
 gtk-decoration-layout=close,minimize,maximize:menu
@@ -395,7 +410,7 @@ ColorForeground=$term_fg
 ColorBackground=$term_bg
 ColorCursor=$accent
 ColorPalette=$term_palette
-FontName=DejaVu Sans Mono 10
+FontName=JetBrains Mono 10
 BackgroundMode=TERMINAL_BACKGROUND_TRANSPARENT
 BackgroundDarkness=0.90
 MiscMenubarDefault=FALSE

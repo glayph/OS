@@ -1,6 +1,6 @@
 # CustomOS
 
-Arch Linux + XFCE with a small network installer, thin status bar, taskbar/dock, light and dark themes.
+Arch Linux + XFCE with a small network installer, thin status bar, taskbar/dock, light and dark glass themes.
 
 **Status: source complete, NOT yet built or booted.** See TEST-REPORT.md before using it on real hardware.
 
@@ -34,4 +34,6 @@ Neither image has been tested on real hardware.
 - Floating dock that turns into a full-width bar when a window is maximized.
 - Compact Start card; its search field unfolds inside the dock.
 - One button on the top bar opens the control center; Customize holds appearance options.
-- 16 wallpapers and 3 live wallpapers.
+- 12 wallpapers and 2 live wallpapers.
+- Aurora Glass look: frosted surfaces (blur needs the `smooth` profile, picom 12), light by default, dark via `customos-theme dark`.
+- App defaults: Files hides its menubar, Terminal hides its menubar, Editor shows line numbers.

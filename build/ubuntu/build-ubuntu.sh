@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the CustomOS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
 #   sudo build/ubuntu/build-ubuntu.sh [workdir]
-# Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools
+# Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin
 # For picom: meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev
 #   libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev libxcb-*-dev uthash-dev
 set -euo pipefail
@@ -83,6 +83,7 @@ install -Dm755 "$D/greeter/customos-greeter" "$R/usr/local/bin/customos-greeter"
 install -Dm644 "$D/greeter/customos-greeter.desktop" "$R/usr/share/xgreeters/customos-greeter.desktop"
 printf '[Seat:*]\nuser-session=xfce\ngreeter-session=customos-greeter\n' >"$R/etc/lightdm/lightdm.conf"
 gtk-update-icon-cache -f "$R/usr/share/icons/CustomOS-Icons" 2>/dev/null || true
+install -Dm644 "$D/apps/90_customos.gschema.override" "$R/usr/share/glib-2.0/schemas/90_customos.gschema.override"
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="CustomOS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
 echo customos >"$R/etc/hostname"
@@ -101,6 +102,10 @@ mkdir -p "$WORK/picom" && tar -xf "$WORK/dl/picom.tar.gz" -C "$WORK/picom" --str
 meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"
+
+install -Dm644 "$D/boot/customos.plymouth" "$R/usr/share/plymouth/themes/customos/customos.plymouth"
+in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth 200
+in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth
 
 echo "== live boot"
 cat >"$R/etc/casper.conf" <<EOT
@@ -134,8 +139,17 @@ cat >"$WORK/iso/boot/grub/grub.cfg" <<'EOT'
 set default=0
 set timeout=5
 insmod all_video
+insmod gfxterm
+insmod png
+if loadfont /boot/grub/fonts/unicode.pf2; then
+    set gfxmode=auto
+    terminal_output gfxterm
+    background_image /boot/grub/aurora.png
+    set color_normal=light-gray/black
+    set color_highlight=white/blue
+fi
 menuentry "CustomOS 2.0 (live)" {
-    linux /casper/vmlinuz boot=casper quiet ---
+    linux /casper/vmlinuz boot=casper quiet splash ---
     initrd /casper/initrd
 }
 menuentry "CustomOS 2.0 (safe graphics)" {
@@ -143,6 +157,7 @@ menuentry "CustomOS 2.0 (safe graphics)" {
     initrd /casper/initrd
 }
 EOT
+rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$WORK/iso/boot/grub/aurora.png"
 (cd "$WORK/iso" && find . -type f ! -name md5sum.txt ! -path './boot/grub/*' -exec md5sum {} + >md5sum.txt)
 iso=$WORK/out/customos-2.0-amd64.iso
 grub-mkrescue -o "$iso" "$WORK/iso" -volid CUSTOMOS

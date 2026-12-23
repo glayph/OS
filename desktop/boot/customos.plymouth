@@ -1,0 +1,20 @@
+[Plymouth Theme]
+Name=CustomOS
+Description=Aurora Glass boot splash
+ModuleName=two-step
+
+[two-step]
+ImageDir=/usr/share/plymouth/themes/spinner
+Font=Inter 12
+HorizontalAlignment=.5
+VerticalAlignment=.7
+BackgroundStartColor=0x0e1020
+BackgroundEndColor=0x1a1c3d
+Transition=fade-over
+TransitionDuration=0.4
+
+[boot-up]
+UseEndAnimation=false
+
+[shutdown]
+UseEndAnimation=false
