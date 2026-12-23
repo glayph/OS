@@ -27,4 +27,11 @@ Every push to `main` builds two images and publishes them under **Releases**:
 Ubuntu live login: user `custom`, password `customos`.
 
 The Ubuntu image adds LightDM (login screen) and the Epiphany web browser. It is live-only: the Arch installer does not work on it.
-The dock plugin is built from source with `build/ubuntu/docklike-noble.patch`. Neither image has been tested on real hardware.
+Neither image has been tested on real hardware.
+
+## Desktop shell
+
+- Floating dock that turns into a full-width bar when a window is maximized.
+- Compact Start card; its search field unfolds inside the dock.
+- One button on the top bar opens the control center; Customize holds appearance options.
+- 16 wallpapers and 3 live wallpapers.

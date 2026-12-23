@@ -39,6 +39,11 @@ set_prop() {
 case ${1:-apply} in
     light | dark | auto) mode=$1 ;;
     toggle) if [[ $(effective) == light ]]; then mode=dark; else mode=light; fi ;;
+    accent)
+        if [[ ${2:-} =~ ^#[0-9a-fA-F]{6}$ ]]; then echo "$2" >"$conf/accent"
+        elif [[ ${2:-} == none ]]; then rm -f "$conf/accent"
+        else echo "usage: customos-theme accent '#rrggbb'|none" >&2; exit 2; fi
+        rm -f "$conf/applied" ;;
     motion)
         prof=${2:-smooth}
         command -v customos-profile >/dev/null 2>&1 && customos-profile "$prof"
@@ -57,13 +62,11 @@ if [[ $now == dark ]]; then
     accent='#f4f4f5'
     accent_fg='#09090b'
     panel1_rgba=(0.05 0.05 0.06 0.78)
-    panel2_rgba=(0.09 0.09 0.11 0.74)
     bg_base='#0b0b0d'
     bg_surface='#121215'
     bg_sidebar='#0f0f12'
     bg_elevated='#18181c'
     bg_panel='rgba(12, 12, 14, 0.74)'
-    bg_dock='rgba(20, 20, 24, 0.72)'
     bg_hover='rgba(255, 255, 255, 0.09)'
     border='#27272a'
     border_subtle='rgba(255, 255, 255, 0.09)'
@@ -72,10 +75,10 @@ if [[ $now == dark ]]; then
     fg_muted='#6c6c75'
     term_bg='#0b0b0d'
     term_fg='#e4e4e7'
+    term_palette='#09090b;#71717a;#a1a1aa;#52525b;#d4d4d8;#8a8a93;#b4b4bc;#e4e4e7;#3f3f46;#9ca3af;#d4d4d8;#71717a;#f4f4f5;#a1a1aa;#e4e4e7;#ffffff'
     root_bg='#18181b'
     root_fg='#d4d4d8'
     root_bd='#52525b'
-    theme_icon='weather-clear-symbolic'
 else
     gtk=adw-gtk3
     prefer_dark=0
@@ -83,13 +86,11 @@ else
     accent='#18181b'
     accent_fg='#ffffff'
     panel1_rgba=(0.99 0.99 0.99 0.76)
-    panel2_rgba=(0.99 0.99 0.99 0.74)
     bg_base='#f5f5f6'
     bg_surface='#ffffff'
     bg_sidebar='#f0f0f2'
     bg_elevated='#ffffff'
     bg_panel='rgba(255, 255, 255, 0.74)'
-    bg_dock='rgba(255, 255, 255, 0.72)'
     bg_hover='rgba(0, 0, 0, 0.06)'
     border='#e4e4e7'
     border_subtle='rgba(0, 0, 0, 0.08)'
@@ -98,10 +99,18 @@ else
     fg_muted='#8a8a93'
     term_bg='#fafafa'
     term_fg='#111113'
+    term_palette='#18181b;#3f3f46;#27272a;#52525b;#3f3f46;#52525b;#3f3f46;#71717a;#71717a;#52525b;#3f3f46;#71717a;#52525b;#71717a;#52525b;#a1a1aa'
     root_bg='#f4f4f5'
     root_fg='#27272a'
     root_bd='#a1a1aa'
-    theme_icon='weather-clear-night-symbolic'
+fi
+
+if [[ -f $conf/accent ]]; then
+    accent=$(cat "$conf/accent")
+    rgb=$((16#${accent:1}))
+    if (((rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 > 140000)); then
+        accent_fg='#09090b'
+    else accent_fg='#ffffff'; fi
 fi
 
 old=$(cat "$conf/applied" 2>/dev/null || echo "")
@@ -124,12 +133,6 @@ write_gtk_css() {
 @define-color customos_fg_sec $fg_sec;
 @define-color customos_fg_muted $fg_muted;
 
-/* Smooth subtle keyframes */
-@keyframes customos_pulse {
-  0%   { opacity: 0.78; }
-  50%  { opacity: 1.00; }
-  100% { opacity: 0.78; }
-}
 @keyframes customos_fade_in {
   from { opacity: 0.0; }
   to   { opacity: 1.0; }
@@ -199,12 +202,14 @@ menu menuitem {
 }
 menu menuitem:hover { background-color: $bg_hover; }
 
-/* Razor-thin frosted monochrome top bar (panel-1, 26px) */
+/* Slim monochrome top bar: 28px, 12px side padding to match the panels below */
 .xfce4-panel#XfcePanelWindow { color: $fg; font-weight: 500; }
 .xfce4-panel.background#XfcePanelWindowWrapper {
   background-color: $bg_panel;
   border-bottom: 1px solid $border_subtle;
 }
+#clock-button { padding: 0 4px; }
+#launcher-button { margin-right: 4px; }
 .xfce4-panel button {
   border-radius: 6px;
   margin: 2px 2px;
@@ -216,34 +221,6 @@ menu menuitem:hover { background-color: $bg_hover; }
 .xfce4-panel button:hover { background-color: $bg_hover; }
 .xfce4-panel button:checked { background-color: alpha($accent, 0.14); }
 
-/* Minimal floating glass dock (panel-2, 52px) with dynamic hover lift */
-#XfcePanelWindow#panel-2,
-.xfce4-panel#panel-2 {
-  background-color: $bg_dock;
-  border: 1px solid $border_subtle;
-  border-radius: 20px;
-  padding: 4px 10px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
-}
-#XfcePanelWindow#panel-2 button,
-#docklike-plugin button {
-  border-radius: 12px;
-  margin: 3px 4px;
-  padding: 4px;
-  transition: padding 180ms cubic-bezier(0.22, 1, 0.36, 1),
-              background-color 180ms ease,
-              box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-#docklike-plugin button:hover,
-#XfcePanelWindow#panel-2 button:hover {
-  background-color: $bg_hover;
-  padding-bottom: 7px;
-}
-#docklike-plugin button:checked,
-#docklike-plugin button.active_group {
-  background-color: alpha($accent, 0.10);
-  box-shadow: inset 0 -2px 0 $accent;
-}
 
 /* Minimal Whisker Menu launcher */
 #whiskermenu-window {
@@ -335,6 +312,37 @@ tooltip, tooltip.background {
   padding: 4px 8px;
   animation: customos_fade_in 140ms ease;
 }
+
+/* One size system: 32px controls, 8px radius, one text size, 16px icons. */
+button, entry, spinbutton, combobox button { min-height: 22px; border-radius: 8px; }
+button { padding: 4px 12px; }
+button, button label { font-weight: 500; }
+button.image-button { padding: 4px 8px; min-width: 16px; }
+combobox button { padding: 4px 10px; }
+entry, searchbar entry { border-radius: 8px; min-height: 30px; padding: 0 10px; }
+spinbutton entry { min-height: 30px; }
+spinbutton button { padding: 0 8px; }
+switch { min-width: 0; min-height: 0; padding: 0; border-width: 1px; font-size: 10px; }
+switch slider { min-width: 18px; min-height: 18px; margin: 1px; }
+check, radio { min-width: 16px; min-height: 16px; }
+menu menuitem, popover modelbutton { min-height: 22px; padding: 4px 10px; }
+notebook > header tab { min-height: 24px; padding: 3px 12px; }
+stackswitcher button, .linked > button { min-height: 22px; }
+headerbar { min-height: 38px; padding: 0 6px; }
+headerbar button, headerbar button.titlebutton { min-height: 22px; min-width: 22px; padding: 3px; margin: 0; }
+headerbar .title { font-weight: 600; }
+treeview.view header button { min-height: 22px; padding: 2px 8px; }
+scale slider { min-width: 14px; min-height: 14px; }
+.xfce4-panel button { min-height: 0; }
+
+/* Depth: one light source from above, soft shadows under anything that floats. */
+button { box-shadow: 0 1px 2px alpha(black, 0.07); }
+button:active, button:checked { box-shadow: inset 0 1px 2px alpha(black, 0.16); }
+button.flat, headerbar button, toolbar button, menubar button, .xfce4-panel button,
+treeview.view header button, scrollbar button, spinbutton button { box-shadow: none; }
+menu, popover, .popup { box-shadow: 0 8px 24px alpha(black, 0.20), 0 1px 3px alpha(black, 0.12); }
+tooltip, tooltip.background { border-radius: 8px; border: 1px solid $border_subtle; }
+switch slider { box-shadow: 0 1px 3px alpha(black, 0.30); }
 EOT
 }
 
@@ -346,7 +354,7 @@ for dir in "$gtk3_dir" "$gtk4_dir"; do
 [Settings]
 gtk-theme-name=$gtk
 gtk-icon-theme-name=CustomOS-Icons
-gtk-font-name=DejaVu Sans 9.5
+gtk-font-name=Inter 10
 gtk-cursor-theme-name=Adwaita
 gtk-cursor-theme-size=24
 gtk-application-prefer-dark-theme=$prefer_dark
@@ -368,7 +376,7 @@ cat >"$term_dir/terminalrc" <<EOT
 ColorForeground=$term_fg
 ColorBackground=$term_bg
 ColorCursor=$accent
-ColorPalette=#09090b;#71717a;#a1a1aa;#52525b;#d4d4d8;#8a8a93;#b4b4bc;#e4e4e7;#3f3f46;#9ca3af;#d4d4d8;#71717a;#f4f4f5;#a1a1aa;#e4e4e7;#ffffff
+ColorPalette=$term_palette
 FontName=DejaVu Sans Mono 10
 MiscMenubarDefault=FALSE
 MiscBordersDefault=TRUE
@@ -385,21 +393,19 @@ set_prop xsettings /Net/ThemeName string "$gtk"
 set_prop xsettings /Net/IconThemeName string "CustomOS-Icons"
 set_prop xsettings /Gtk/EnableAnimations bool true
 set_prop xfwm4 /general/theme string "$wm"
-set_prop xfwm4 /general/button_layout string "CHM|O"
+set_prop xfwm4 /general/button_layout string "CHM|"
 
 if command -v xfconf-query >/dev/null 2>&1; then
     set_prop xfce4-panel /panels/panel-1/background-style uint 1
     xfconf-query -c xfce4-panel -p /panels/panel-1/background-rgba -n -a \
         -t double -s "${panel1_rgba[0]}" -t double -s "${panel1_rgba[1]}" \
         -t double -s "${panel1_rgba[2]}" -t double -s "${panel1_rgba[3]}" 2>/dev/null || true
-
-    set_prop xfce4-panel /panels/panel-2/background-style uint 1
-    xfconf-query -c xfce4-panel -p /panels/panel-2/background-rgba -n -a \
-        -t double -s "${panel2_rgba[0]}" -t double -s "${panel2_rgba[1]}" \
-        -t double -s "${panel2_rgba[2]}" -t double -s "${panel2_rgba[3]}" 2>/dev/null || true
 fi
 
-if [[ -f $wall ]] && command -v xrandr >/dev/null 2>&1; then
+# Follow light/dark only while the default wallpaper is in use; keep the user's choice.
+chosen=$(xfconf-query -c xfce4-desktop -l -v 2>/dev/null | awk '/last-image/{print $2; exit}')
+if [[ -f $wall && ( -z $chosen || $chosen == */backgrounds/xfce/* || $chosen == */light.svg || $chosen == */dark.svg ) ]] &&
+    command -v xrandr >/dev/null 2>&1; then
     for mon in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
         for ws in 0 1 2 3; do
             set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/last-image" string "$wall"
@@ -408,14 +414,14 @@ if [[ -f $wall ]] && command -v xrandr >/dev/null 2>&1; then
     done
 fi
 
-launcher_file=${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/panel/launcher-12/theme.desktop
-if [[ -f $launcher_file ]]; then
-    sed -i "s/^Icon=.*/Icon=$theme_icon/" "$launcher_file"
-fi
-
 if [[ $now != "$old" ]]; then
     echo "$now" >"$conf/applied"
     if ((!no_restart)); then
+        # GTK 4 / libadwaita apps (the browser) follow this setting.
+        command -v gsettings >/dev/null 2>&1 &&
+            gsettings set org.gnome.desktop.interface color-scheme "prefer-$now" 2>/dev/null
+        # The file manager daemon keeps the old CSS until restarted.
+        command -v thunar >/dev/null 2>&1 && thunar -q >/dev/null 2>&1
         pgrep -x -u "$(id -u)" xfce4-panel >/dev/null 2>&1 && xfce4-panel -r
         command -v notify-send >/dev/null 2>&1 && notify-send -t 1800 "CustomOS" "Switched to $now mode" 2>/dev/null || true
     fi

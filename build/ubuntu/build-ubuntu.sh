@@ -12,13 +12,12 @@ R=$WORK/root
 D=$SRC/desktop
 ADW_VER=v5.10
 ADW_SHA=186918e9b5fddcab5ad9857743c3fb45fd76c716f7f8d8e339ff72af7c973fbc
-DOCK_SHA=e81e16b4ab1c655a3202473d78cc81617bb4829e5dd102eecabf9addd7668a9d
 ((EUID == 0)) || { echo "Run as root." >&2; exit 1; }
 [[ ! -e $R ]] || { echo "$R already exists; choose an empty work directory." >&2; exit 1; }
 mkdir -p "$WORK/dl" "$WORK/iso/casper" "$WORK/iso/boot/grub" "$WORK/iso/.disk" "$WORK/out"
 
 cleanup() {
-    for m in "$WORK/mp/proc" "$WORK/mp/dev" "$WORK/mp" "$R/dev/pts" "$R/dev" "$R/proc" "$R/sys"; do
+    for m in "$R/dev/pts" "$R/dev" "$R/proc" "$R/sys"; do
         mountpoint -q "$m" && umount "$m" || true
     done
 }
@@ -51,28 +50,6 @@ curl -sfL -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/rel
 echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c
 tar -xf "$WORK/dl/adw.tar.xz" -C "$R/usr/share/themes"
 
-echo "== dock plugin (not packaged for noble; built in a throwaway overlay)"
-dock=xfce4-docklike-plugin_0.4.3.orig.tar.bz2
-curl -sfL -o "$WORK/dl/$dock" "$MIRROR/pool/universe/x/xfce4-docklike-plugin/$dock"
-echo "$DOCK_SHA  $WORK/dl/$dock" | sha256sum -c
-mkdir -p "$WORK/up" "$WORK/wk" "$WORK/mp"
-mount -t overlay overlay -o "lowerdir=$R,upperdir=$WORK/up,workdir=$WORK/wk" "$WORK/mp"
-mount --bind /dev "$WORK/mp/dev"; mount -t proc proc "$WORK/mp/proc"
-mkdir -p "$WORK/mp/tmp/b"; tar -xf "$WORK/dl/$dock" -C "$WORK/mp/tmp/b"
-cp "$HERE/docklike-noble.patch" "$WORK/mp/tmp/b/"
-DEBIAN_FRONTEND=noninteractive chroot "$WORK/mp" apt-get install -y -q build-essential pkg-config intltool gettext patch \
-    libxfce4panel-2.0-dev libxfce4ui-2-dev libxfce4util-dev libxfce4windowing-0-dev libgtk-3-dev libx11-dev libxi-dev libcairo2-dev
-chroot "$WORK/mp" sh -ec 'cd /tmp/b/xfce4-docklike-plugin-*/
-    patch -p1 <../docklike-noble.patch
-    sed -i "s/4\.19\.4/4.19.3/g" configure
-    ./configure --prefix=/usr --libdir=/usr/lib/x86_64-linux-gnu >/dev/null
-    make -j"$(nproc)" >/dev/null && make DESTDIR=/tmp/out install >/dev/null'
-cp -a "$WORK/mp/tmp/out/usr/." "$R/usr/"
-umount "$WORK/mp/proc" "$WORK/mp/dev" "$WORK/mp"
-if chroot "$R" ldd /usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libdocklike.so | grep 'not found'; then
-    echo "dock plugin has missing libraries" >&2; exit 1
-fi
-
 echo "== CustomOS desktop files"
 install -Dm644 "$SRC/system/memory/zram-generator.conf" "$R/etc/systemd/zram-generator.conf"
 install -Dm644 "$SRC/system/memory/99-zram.conf" "$R/etc/sysctl.d/99-zram.conf"
@@ -82,7 +59,7 @@ install -Dm644 "$SRC/system/networking/wifi-powersave.conf" "$R/etc/NetworkManag
 : >"$R/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
 mkdir -p "$R/etc/skel/.config/xfce4/panel" "$R/usr/share/backgrounds/customos" "$R/usr/share/customos"
 cp -r "$D/xfce/." "$R/etc/skel/.config/xfce4/"
-cp -r "$D/panels/." "$R/etc/skel/.config/xfce4/panel/"
+cp -r "$D/panels/launcher-12" "$R/etc/skel/.config/xfce4/panel/"
 cp -r "$D/themes/CustomOS-Light" "$D/themes/CustomOS-Dark" "$R/usr/share/themes/"
 cp -r "$D/icons/CustomOS-Icons" "$R/usr/share/icons/"
 cp "$D/themes/design-system.json" "$R/usr/share/customos/"
@@ -92,12 +69,12 @@ install -Dm755 "$D/animations/customos-profile" "$R/usr/local/bin/customos-profi
 install -Dm755 "$D/xfce-session/customos-session" "$R/usr/local/bin/customos-session"
 install -Dm644 "$D/animations/picom.conf" "$R/etc/xdg/customos/picom.conf"
 install -Dm644 "$D/xfce-session/customos-session.desktop" "$R/etc/xdg/autostart/customos-session.desktop"
-install -Dm644 "$D/icons/customos-theme.desktop" "$R/usr/share/applications/customos-theme.desktop"
-# The web browser is new in the live image: pin it in the dock and the menu.
-sed -i 's#^pinned=\(.*thunar.desktop;\)#pinned=\1/usr/share/applications/org.gnome.Epiphany.desktop;#' \
-    "$R/etc/skel/.config/xfce4/panel/docklike-10.rc"
-sed -i 's#\(\s*\)<value type="string" value="thunar.desktop"/>#&\n\1<value type="string" value="org.gnome.Epiphany.desktop"/>#' \
-    "$R/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+for f in customos-dock customos-wallpaper; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
+for f in customos-dock customos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
+install -Dm644 "$D/shell/customos-wallpaper.desktop" "$R/usr/share/applications/customos-wallpaper.desktop"
+install -Dm644 "$D/shell/customos-customize.desktop" "$R/usr/share/applications/customos-customize.desktop"
+cp -r "$D/wallpapers/." "$R/usr/share/backgrounds/customos/"
+rm "$R/usr/share/backgrounds/customos/generate.py"
 install -Dm644 "$HERE/lightdm-gtk-greeter.conf" "$R/etc/lightdm/lightdm-gtk-greeter.conf"
 printf '[Seat:*]\nuser-session=xfce\n' >"$R/etc/lightdm/lightdm.conf"
 gtk-update-icon-cache -f "$R/usr/share/icons/CustomOS-Icons" 2>/dev/null || true

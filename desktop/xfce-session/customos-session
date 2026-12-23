@@ -5,7 +5,7 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}/customos
 mkdir -p "$conf"
 sleep 2
 if [[ ! -e $conf/initialised ]]; then
-    xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/Super_L' -n -t string -s xfce4-popup-whiskermenu
+    xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/Super_L' -n -t string -s 'customos-dock --menu'
     touch "$conf/initialised"
 fi
 customos-theme apply

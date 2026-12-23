@@ -13,18 +13,24 @@ install_files() {
         "$t/usr/share/backgrounds/customos" "$t/usr/share/customos"
 
     run cp -r "$d/xfce/." "$t/etc/skel/.config/xfce4/"
-    run cp -r "$d/panels/." "$t/etc/skel/.config/xfce4/panel/"
+    run cp -r "$d/panels/launcher-12" "$t/etc/skel/.config/xfce4/panel/"
     run cp -r "$d/themes/CustomOS-Light" "$d/themes/CustomOS-Dark" "$t/usr/share/themes/"
     run cp -r "$d/icons/CustomOS-Icons" "$t/usr/share/icons/"
     run cp "$d/themes/design-system.json" "$t/usr/share/customos/"
     run cp "$d/wallpapers/light.svg" "$d/wallpapers/dark.svg" "$t/usr/share/backgrounds/customos/"
+    run cp -r "$d/wallpapers/." "$t/usr/share/backgrounds/customos/"
 
     run install -Dm755 "$d/themes/customos-theme" "$t/usr/local/bin/customos-theme"
     run install -Dm755 "$d/animations/customos-profile" "$t/usr/local/bin/customos-profile"
     run install -Dm755 "$d/xfce-session/customos-session" "$t/usr/local/bin/customos-session"
     run install -Dm644 "$d/animations/picom.conf" "$t/etc/xdg/customos/picom.conf"
     run install -Dm644 "$d/xfce-session/customos-session.desktop" "$t/etc/xdg/autostart/customos-session.desktop"
-    run install -Dm644 "$d/icons/customos-theme.desktop" "$t/usr/share/applications/customos-theme.desktop"
+    run install -Dm755 "$d/shell/customos-dock" "$t/usr/local/bin/customos-dock"
+    run install -Dm755 "$d/shell/customos-wallpaper" "$t/usr/local/bin/customos-wallpaper"
+    run install -Dm644 "$d/shell/customos-dock.desktop" "$t/etc/xdg/autostart/customos-dock.desktop"
+    run install -Dm644 "$d/shell/customos-live.desktop" "$t/etc/xdg/autostart/customos-live.desktop"
+    run install -Dm644 "$d/shell/customos-wallpaper.desktop" "$t/usr/share/applications/customos-wallpaper.desktop"
+    run install -Dm644 "$d/shell/customos-customize.desktop" "$t/usr/share/applications/customos-customize.desktop"
     write_file "$t/etc/skel/.xinitrc" <<<'exec startxfce4'
 }
 

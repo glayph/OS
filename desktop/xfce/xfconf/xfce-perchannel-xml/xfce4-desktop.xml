@@ -6,7 +6,7 @@
     <property name="tooltip-size" type="double" value="64"/>
     <property name="single-click" type="bool" value="false"/>
     <property name="use-custom-font-size" type="bool" value="true"/>
-    <property name="font-size" type="double" value="9.5"/>
+    <property name="font-size" type="double" value="10"/>
     <property name="file-icons" type="empty">
       <property name="show-home" type="bool" value="false"/>
       <property name="show-filesystem" type="bool" value="false"/>

@@ -7,7 +7,7 @@ DESKTOP_PKGS=(
     xfce4-session xfwm4 xfce4-panel xfdesktop xfce4-settings xfconf
     thunar gvfs xfce4-terminal mousepad ristretto xarchiver zip unzip 7zip
     xfce4-notifyd xfce4-power-manager xfce4-screensaver
-    xfce4-whiskermenu-plugin xfce4-docklike-plugin xfce4-pulseaudio-plugin
+    xfce4-pulseaudio-plugin python-gobject libwnck3 xorg-xprop mpv tumbler inter-font
     network-manager-applet polkit-gnome
     pipewire pipewire-pulse wireplumber
     adw-gtk-theme adwaita-icon-theme ttf-dejavu picom xorg-xrandr xorg-xrdb

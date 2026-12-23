@@ -4,7 +4,8 @@ xserver-xorg xserver-xorg-input-libinput xserver-xorg-video-all xinit x11-xserve
 lightdm lightdm-gtk-greeter
 xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfconf libxfce4ui-utils thunar gvfs
 xfce4-terminal mousepad ristretto xarchiver zip unzip p7zip-full
-xfce4-notifyd xfce4-power-manager xfce4-screensaver xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin
+xfce4-notifyd xfce4-power-manager xfce4-screensaver xfce4-pulseaudio-plugin
 network-manager-gnome policykit-1-gnome pipewire pipewire-pulse wireplumber
-adwaita-icon-theme fonts-dejavu fonts-beng-extra picom libnotify-bin librsvg2-common xfce4-appfinder epiphany-browser
-libxfce4windowing-0-0
+adwaita-icon-theme fonts-dejavu fonts-inter fonts-beng-extra picom libnotify-bin librsvg2-common xfce4-appfinder epiphany-browser
+python3-gi gir1.2-gtk-3.0 gir1.2-wnck-3.0 x11-utils mpv tumbler gsettings-desktop-schemas
+wireplumber pipewire-bin
