@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-panel" version="1.0">
+  <property name="configver" type="int" value="2"/>
+  <property name="panels" type="array">
+    <value type="int" value="1"/>
+    <value type="int" value="2"/>
+    <!-- Top system menu bar (macOS-style frosted glass strip, 28px) -->
+    <property name="panel-1" type="empty">
+      <property name="position" type="string" value="p=6;x=0;y=0"/>
+      <property name="length" type="int" value="100"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="int" value="26"/>
+      <property name="icon-size" type="int" value="15"/>
+      <property name="enable-struts" type="bool" value="true"/>
+      <property name="plugin-ids" type="array">
+        <value type="int" value="1"/>
+        <value type="int" value="13"/>
+        <value type="int" value="2"/>
+        <value type="int" value="3"/>
+        <value type="int" value="4"/>
+        <value type="int" value="5"/>
+        <value type="int" value="14"/>
+        <value type="int" value="6"/>
+        <value type="int" value="12"/>
+      </property>
+      <property name="enter-opacity" type="int" value="100"/>
+      <property name="leave-opacity" type="int" value="100"/>
+    </property>
+    <!-- Floating centered glass bottom dock (macOS + Windows 11 hybrid) -->
+    <property name="panel-2" type="empty">
+      <property name="position" type="string" value="p=8;x=0;y=0"/>
+      <property name="length" type="int" value="1"/>
+      <property name="length-adjust" type="bool" value="true"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="int" value="52"/>
+      <property name="icon-size" type="int" value="32"/>
+      <property name="enable-struts" type="bool" value="true"/>
+      <property name="plugin-ids" type="array">
+        <value type="int" value="7"/>
+        <value type="int" value="15"/>
+        <value type="int" value="10"/>
+        <value type="int" value="16"/>
+        <value type="int" value="8"/>
+      </property>
+      <property name="enter-opacity" type="int" value="100"/>
+      <property name="leave-opacity" type="int" value="100"/>
+    </property>
+  </property>
+  <property name="plugins" type="empty">
+    <!-- Top bar left: subtle workspace switcher + spacer -->
+    <property name="plugin-1" type="string" value="pager">
+      <property name="rows" type="uint" value="1"/>
+      <property name="miniature-view" type="bool" value="false"/>
+      <property name="numbering" type="bool" value="false"/>
+    </property>
+    <property name="plugin-13" type="string" value="separator">
+      <property name="expand" type="bool" value="true"/>
+      <property name="style" type="int" value="0"/>
+    </property>
+    <!-- Top bar center: crisp clock -->
+    <property name="plugin-2" type="string" value="clock">
+      <property name="digital-layout" type="int" value="3"/>
+      <property name="digital-time-format" type="string" value="%a %d %b   %H:%M"/>
+      <property name="mode" type="int" value="2"/>
+    </property>
+    <property name="plugin-3" type="string" value="separator">
+      <property name="expand" type="bool" value="true"/>
+      <property name="style" type="int" value="0"/>
+    </property>
+    <!-- Top bar right: status tray, audio, notifications, battery, theme toggle -->
+    <property name="plugin-4" type="string" value="systray">
+      <property name="square-icons" type="bool" value="true"/>
+      <property name="icon-size" type="int" value="15"/>
+      <property name="menu-is-primary" type="bool" value="true"/>
+    </property>
+    <property name="plugin-5" type="string" value="pulseaudio">
+      <property name="enable-keyboard-shortcuts" type="bool" value="true"/>
+      <property name="show-notifications" type="bool" value="true"/>
+    </property>
+    <property name="plugin-14" type="string" value="notification-plugin"/>
+    <property name="plugin-6" type="string" value="power-manager-plugin"/>
+    <property name="plugin-12" type="string" value="launcher">
+      <property name="items" type="array">
+        <value type="string" value="theme.desktop"/>
+      </property>
+    </property>
+    <!-- Bottom dock: Start / App Launcher, divider, Docklike pinned/running apps, divider, Show Desktop -->
+    <property name="plugin-7" type="string" value="whiskermenu">
+      <property name="show-button-title" type="bool" value="false"/>
+      <property name="button-icon" type="string" value="view-app-grid-symbolic"/>
+      <property name="menu-width" type="int" value="500"/>
+      <property name="menu-height" type="int" value="440"/>
+      <property name="position-search-alternate" type="bool" value="true"/>
+      <property name="position-commands-alternate" type="bool" value="true"/>
+      <property name="position-categories-alternate" type="bool" value="true"/>
+      <property name="launcher-icon-size" type="int" value="3"/>
+      <property name="category-icon-size" type="int" value="1"/>
+      <property name="favorites" type="array">
+        <value type="string" value="thunar.desktop"/>
+        <value type="string" value="xfce4-terminal.desktop"/>
+        <value type="string" value="org.xfce.mousepad.desktop"/>
+        <value type="string" value="org.xfce.ristretto.desktop"/>
+        <value type="string" value="xarchiver.desktop"/>
+        <value type="string" value="xfce-settings-manager.desktop"/>
+        <value type="string" value="customos-theme.desktop"/>
+      </property>
+      <property name="recent" type="array"/>
+    </property>
+    <property name="plugin-15" type="string" value="separator">
+      <property name="expand" type="bool" value="false"/>
+      <property name="style" type="int" value="1"/>
+    </property>
+    <property name="plugin-10" type="string" value="docklike"/>
+    <property name="plugin-16" type="string" value="separator">
+      <property name="expand" type="bool" value="false"/>
+      <property name="style" type="int" value="1"/>
+    </property>
+    <property name="plugin-8" type="string" value="showdesktop"/>
+  </property>
+</channel>

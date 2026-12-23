@@ -1,0 +1,14 @@
+work/
+work-ubuntu/
+out/
+*.iso
+*.sha256
+__pycache__/
+# internal reports and comparison renders
+/AUDIT-REPORT.md
+/TEST-REPORT.md
+/ISO-OPTIMIZATION-REPORT.md
+/Plan.md
+/docs/before-after*.png
+/docs/after-*.png
+/docs/v3-*.png

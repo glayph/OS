@@ -1,0 +1,10 @@
+[Unit]
+Description=CustomOS test measurement
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/customos-probe
+
+[Install]
+WantedBy=multi-user.target

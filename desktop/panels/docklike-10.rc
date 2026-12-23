@@ -1,0 +1,7 @@
+[user]
+pinned=/usr/share/applications/thunar.desktop;/usr/share/applications/xfce4-terminal.desktop;/usr/share/applications/org.xfce.mousepad.desktop;/usr/share/applications/org.xfce.ristretto.desktop;/usr/share/applications/xfce-settings-manager.desktop;
+showPreviews=true
+indicatorStyle=0
+inactiveIndicatorStyle=1
+forceIconsSize=true
+iconSize=32

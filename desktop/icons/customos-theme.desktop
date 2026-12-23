@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Appearance (Light / Dark)
+Comment=Toggle CustomOS light and dark theme
+Exec=customos-theme toggle
+Icon=customos-theme
+Categories=Settings;DesktopSettings;

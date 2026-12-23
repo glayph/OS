@@ -1,0 +1,422 @@
+#!/usr/bin/env bash
+# customos-theme light|dark|auto|toggle|apply|motion eco|balanced|smooth [--no-restart]
+set -u
+
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/customos
+data=${XDG_DATA_HOME:-$HOME/.local/share}/customos
+xdg_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+gtk3_dir=$xdg_cfg/gtk-3.0
+gtk4_dir=$xdg_cfg/gtk-4.0
+term_dir=$xdg_cfg/xfce4/terminal
+
+mkdir -p "$conf" "$data" "$gtk3_dir" "$gtk4_dir" "$term_dir"
+
+mode=$(cat "$conf/mode" 2>/dev/null || echo dark)
+walls=${CUSTOMOS_WALLPAPERS:-/usr/share/backgrounds/customos}
+no_restart=0
+
+args=()
+for a in "$@"; do
+    if [[ $a == "--no-restart" ]]; then
+        no_restart=1
+    else
+        args+=("$a")
+    fi
+done
+set -- "${args[@]+"${args[@]}"}"
+
+effective() {
+    [[ $mode != auto ]] && { echo "$mode"; return; }
+    local h=$((10#$(date +%H)))
+    if ((h >= 7 && h < 19)); then echo light; else echo dark; fi
+}
+
+set_prop() {
+    command -v xfconf-query >/dev/null 2>&1 || return 0
+    xfconf-query -c "$1" -p "$2" -n -t "$3" -s "$4" 2>/dev/null || true
+}
+
+case ${1:-apply} in
+    light | dark | auto) mode=$1 ;;
+    toggle) if [[ $(effective) == light ]]; then mode=dark; else mode=light; fi ;;
+    motion)
+        prof=${2:-smooth}
+        command -v customos-profile >/dev/null 2>&1 && customos-profile "$prof"
+        exit 0 ;;
+    apply) ;;
+    *) echo "usage: customos-theme light|dark|auto|toggle|apply|motion eco|balanced|smooth [--no-restart]" >&2; exit 2 ;;
+esac
+
+echo "$mode" >"$conf/mode"
+now=$(effective)
+
+if [[ $now == dark ]]; then
+    gtk=adw-gtk3-dark
+    prefer_dark=1
+    wm=CustomOS-Dark
+    accent='#f4f4f5'
+    accent_fg='#09090b'
+    panel1_rgba=(0.05 0.05 0.06 0.78)
+    panel2_rgba=(0.09 0.09 0.11 0.74)
+    bg_base='#0b0b0d'
+    bg_surface='#121215'
+    bg_sidebar='#0f0f12'
+    bg_elevated='#18181c'
+    bg_panel='rgba(12, 12, 14, 0.74)'
+    bg_dock='rgba(20, 20, 24, 0.72)'
+    bg_hover='rgba(255, 255, 255, 0.09)'
+    border='#27272a'
+    border_subtle='rgba(255, 255, 255, 0.09)'
+    fg='#f4f4f5'
+    fg_sec='#a1a1aa'
+    fg_muted='#6c6c75'
+    term_bg='#0b0b0d'
+    term_fg='#e4e4e7'
+    root_bg='#18181b'
+    root_fg='#d4d4d8'
+    root_bd='#52525b'
+    theme_icon='weather-clear-symbolic'
+else
+    gtk=adw-gtk3
+    prefer_dark=0
+    wm=CustomOS-Light
+    accent='#18181b'
+    accent_fg='#ffffff'
+    panel1_rgba=(0.99 0.99 0.99 0.76)
+    panel2_rgba=(0.99 0.99 0.99 0.74)
+    bg_base='#f5f5f6'
+    bg_surface='#ffffff'
+    bg_sidebar='#f0f0f2'
+    bg_elevated='#ffffff'
+    bg_panel='rgba(255, 255, 255, 0.74)'
+    bg_dock='rgba(255, 255, 255, 0.72)'
+    bg_hover='rgba(0, 0, 0, 0.06)'
+    border='#e4e4e7'
+    border_subtle='rgba(0, 0, 0, 0.08)'
+    fg='#0a0a0b'
+    fg_sec='#52525b'
+    fg_muted='#8a8a93'
+    term_bg='#fafafa'
+    term_fg='#111113'
+    root_bg='#f4f4f5'
+    root_fg='#27272a'
+    root_bd='#a1a1aa'
+    theme_icon='weather-clear-night-symbolic'
+fi
+
+old=$(cat "$conf/applied" 2>/dev/null || echo "")
+
+write_gtk_css() {
+    local target=$1
+    cat >"$target" <<EOT
+/* CustomOS 3.0 Ultra-Minimal Monochrome + Dynamic Motion ($now) */
+@define-color accent_color $accent;
+@define-color accent_bg_color $accent;
+@define-color accent_fg_color $accent_fg;
+@define-color theme_selected_bg_color $accent;
+@define-color theme_selected_fg_color $accent_fg;
+@define-color customos_bg_base $bg_base;
+@define-color customos_bg_surface $bg_surface;
+@define-color customos_bg_sidebar $bg_sidebar;
+@define-color customos_bg_elevated $bg_elevated;
+@define-color customos_border $border;
+@define-color customos_fg $fg;
+@define-color customos_fg_sec $fg_sec;
+@define-color customos_fg_muted $fg_muted;
+
+/* Smooth subtle keyframes */
+@keyframes customos_pulse {
+  0%   { opacity: 0.78; }
+  50%  { opacity: 1.00; }
+  100% { opacity: 0.78; }
+}
+@keyframes customos_fade_in {
+  from { opacity: 0.0; }
+  to   { opacity: 1.0; }
+}
+
+/* Global minimalist motion & hairline geometry */
+* {
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+*:focus-visible { outline: 1px solid alpha($accent, 0.55); outline-offset: -1px; }
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+button:hover { background-color: $bg_hover; }
+button.suggested-action {
+  background-color: $accent;
+  color: $accent_fg;
+  border-radius: 999px;
+}
+
+entry, searchbar entry {
+  border-radius: 999px;
+  border: 1px solid $border_subtle;
+  background-color: $bg_elevated;
+  color: $fg;
+  padding: 5px 12px;
+}
+entry:focus {
+  border-color: alpha($accent, 0.45);
+  box-shadow: 0 0 0 2px alpha($accent, 0.10);
+}
+
+switch { border-radius: 999px; min-width: 36px; min-height: 20px; }
+switch:checked { background-color: $accent; }
+switch slider { border-radius: 999px; }
+
+/* Ultra-thin overlay scrollbars */
+scrollbar slider {
+  border-radius: 999px;
+  min-width: 4px;
+  min-height: 4px;
+  background-color: alpha($fg_muted, 0.35);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 180ms ease, min-width 180ms ease, min-height 180ms ease;
+}
+scrollbar slider:hover { background-color: alpha($fg, 0.55); }
+
+/* Floating menus & popovers with fade-in motion */
+menu, popover, .popup {
+  border-radius: 12px;
+  border: 1px solid $border_subtle;
+  background-color: $bg_elevated;
+  padding: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  animation: customos_fade_in 150ms ease;
+}
+menu menuitem {
+  border-radius: 7px;
+  padding: 5px 10px;
+  color: $fg;
+}
+menu menuitem:hover { background-color: $bg_hover; }
+
+/* Razor-thin frosted monochrome top bar (panel-1, 26px) */
+.xfce4-panel#XfcePanelWindow { color: $fg; font-weight: 500; }
+.xfce4-panel.background#XfcePanelWindowWrapper {
+  background-color: $bg_panel;
+  border-bottom: 1px solid $border_subtle;
+}
+.xfce4-panel button {
+  border-radius: 6px;
+  margin: 2px 2px;
+  padding: 0 6px;
+  color: $fg;
+  background: transparent;
+  border: none;
+}
+.xfce4-panel button:hover { background-color: $bg_hover; }
+.xfce4-panel button:checked { background-color: alpha($accent, 0.14); }
+
+/* Minimal floating glass dock (panel-2, 52px) with dynamic hover lift */
+#XfcePanelWindow#panel-2,
+.xfce4-panel#panel-2 {
+  background-color: $bg_dock;
+  border: 1px solid $border_subtle;
+  border-radius: 20px;
+  padding: 4px 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+}
+#XfcePanelWindow#panel-2 button,
+#docklike-plugin button {
+  border-radius: 12px;
+  margin: 3px 4px;
+  padding: 4px;
+  transition: padding 180ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 180ms ease,
+              box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#docklike-plugin button:hover,
+#XfcePanelWindow#panel-2 button:hover {
+  background-color: $bg_hover;
+  padding-bottom: 7px;
+}
+#docklike-plugin button:checked,
+#docklike-plugin button.active_group {
+  background-color: alpha($accent, 0.10);
+  box-shadow: inset 0 -2px 0 $accent;
+}
+
+/* Minimal Whisker Menu launcher */
+#whiskermenu-window {
+  background-color: $bg_elevated;
+  border: 1px solid $border_subtle;
+  border-radius: 18px;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.34);
+  animation: customos_fade_in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#whiskermenu-window entry {
+  border-radius: 999px;
+  padding: 8px 14px;
+  margin: 10px 12px;
+  background-color: $bg_sidebar;
+  border: 1px solid $border_subtle;
+}
+#whiskermenu-window treeview { background: transparent; padding: 4px; }
+#whiskermenu-window treeview:selected {
+  background-color: alpha($accent, 0.12);
+  color: $fg;
+  border-radius: 8px;
+}
+#whiskermenu-window .frame { border: none; }
+
+/* Thunar File Manager (ultra-clean monochrome surfaces) */
+.thunar window,
+.thunar .standard-view { background-color: $bg_surface; color: $fg; }
+.thunar toolbar,
+.thunar .location-bar {
+  background-color: $bg_base;
+  border-bottom: 1px solid $border_subtle;
+  padding: 4px 8px;
+}
+.thunar .shortcuts-pane,
+.thunar .side-pane treeview {
+  background-color: $bg_sidebar;
+  color: $fg_sec;
+  border-right: 1px solid $border_subtle;
+}
+.thunar .shortcuts-pane treeview:selected,
+.thunar .side-pane treeview:selected {
+  background-color: alpha($accent, 0.12);
+  color: $fg;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.thunar statusbar {
+  background-color: $bg_base;
+  border-top: 1px solid $border_subtle;
+  color: $fg_muted;
+  padding: 2px 10px;
+}
+.thunar infobar.warning {
+  background-color: $root_bg;
+  color: $root_fg;
+  border-bottom: 1px solid alpha($root_bd, 0.35);
+  padding: 2px 10px;
+  font-size: 0.88em;
+}
+
+/* Floating notification toast cards */
+#XfceNotifyWindow {
+  background-color: $bg_elevated;
+  color: $fg;
+  border: 1px solid $border_subtle;
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.30);
+  padding: 10px 14px;
+  animation: customos_fade_in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#XfceNotifyWindow label#summary { font-weight: 700; color: $fg; }
+#XfceNotifyWindow label#body { color: $fg_sec; }
+
+/* Logout / power dialog */
+.xfsm-logout-dialog {
+  background-color: $bg_elevated;
+  border-radius: 18px;
+  border: 1px solid $border_subtle;
+  padding: 16px;
+  animation: customos_fade_in 180ms ease;
+}
+
+/* Tooltips */
+tooltip, tooltip.background {
+  background-color: $bg_elevated;
+  color: $fg;
+  border: 1px solid $border_subtle;
+  border-radius: 8px;
+  padding: 4px 8px;
+  animation: customos_fade_in 140ms ease;
+}
+EOT
+}
+
+write_gtk_css "$gtk3_dir/gtk.css"
+write_gtk_css "$gtk4_dir/gtk.css"
+
+for dir in "$gtk3_dir" "$gtk4_dir"; do
+    cat >"$dir/settings.ini" <<EOT
+[Settings]
+gtk-theme-name=$gtk
+gtk-icon-theme-name=CustomOS-Icons
+gtk-font-name=DejaVu Sans 9.5
+gtk-cursor-theme-name=Adwaita
+gtk-cursor-theme-size=24
+gtk-application-prefer-dark-theme=$prefer_dark
+gtk-decoration-layout=close,minimize,maximize:menu
+gtk-dialogs-use-header=true
+gtk-enable-animations=true
+gtk-enable-event-sounds=false
+gtk-enable-input-feedback-sounds=false
+gtk-xft-antialias=1
+gtk-xft-hinting=1
+gtk-xft-hintstyle=hintslight
+gtk-xft-rgba=rgb
+EOT
+done
+
+# Pure monochrome xfce4-terminal palette
+cat >"$term_dir/terminalrc" <<EOT
+[Configuration]
+ColorForeground=$term_fg
+ColorBackground=$term_bg
+ColorCursor=$accent
+ColorPalette=#09090b;#71717a;#a1a1aa;#52525b;#d4d4d8;#8a8a93;#b4b4bc;#e4e4e7;#3f3f46;#9ca3af;#d4d4d8;#71717a;#f4f4f5;#a1a1aa;#e4e4e7;#ffffff
+FontName=DejaVu Sans Mono 10
+MiscMenubarDefault=FALSE
+MiscBordersDefault=TRUE
+MiscShowUnsafePasteDialog=FALSE
+MiscDefaultGeometry=96x28
+ScrollingOnOutput=FALSE
+ScrollingLines=5000
+TabActivityColor=$accent
+TitleMode=TERMINAL_TITLE_REPLACE
+EOT
+
+wall="$walls/$now.svg"
+set_prop xsettings /Net/ThemeName string "$gtk"
+set_prop xsettings /Net/IconThemeName string "CustomOS-Icons"
+set_prop xsettings /Gtk/EnableAnimations bool true
+set_prop xfwm4 /general/theme string "$wm"
+set_prop xfwm4 /general/button_layout string "CHM|O"
+
+if command -v xfconf-query >/dev/null 2>&1; then
+    set_prop xfce4-panel /panels/panel-1/background-style uint 1
+    xfconf-query -c xfce4-panel -p /panels/panel-1/background-rgba -n -a \
+        -t double -s "${panel1_rgba[0]}" -t double -s "${panel1_rgba[1]}" \
+        -t double -s "${panel1_rgba[2]}" -t double -s "${panel1_rgba[3]}" 2>/dev/null || true
+
+    set_prop xfce4-panel /panels/panel-2/background-style uint 1
+    xfconf-query -c xfce4-panel -p /panels/panel-2/background-rgba -n -a \
+        -t double -s "${panel2_rgba[0]}" -t double -s "${panel2_rgba[1]}" \
+        -t double -s "${panel2_rgba[2]}" -t double -s "${panel2_rgba[3]}" 2>/dev/null || true
+fi
+
+if [[ -f $wall ]] && command -v xrandr >/dev/null 2>&1; then
+    for mon in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+        for ws in 0 1 2 3; do
+            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/last-image" string "$wall"
+            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/image-style" int 5
+        done
+    done
+fi
+
+launcher_file=${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/panel/launcher-12/theme.desktop
+if [[ -f $launcher_file ]]; then
+    sed -i "s/^Icon=.*/Icon=$theme_icon/" "$launcher_file"
+fi
+
+if [[ $now != "$old" ]]; then
+    echo "$now" >"$conf/applied"
+    if ((!no_restart)); then
+        pgrep -x -u "$(id -u)" xfce4-panel >/dev/null 2>&1 && xfce4-panel -r
+        command -v notify-send >/dev/null 2>&1 && notify-send -t 1800 "CustomOS" "Switched to $now mode" 2>/dev/null || true
+    fi
+fi

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# One-shot session setup; exits when done.
+set -u
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/customos
+mkdir -p "$conf"
+sleep 2
+if [[ ! -e $conf/initialised ]]; then
+    xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/Super_L' -n -t string -s xfce4-popup-whiskermenu
+    touch "$conf/initialised"
+fi
+customos-theme apply
+customos-profile start
+# Auto theme: a systemd user timer, so nothing of ours stays resident.
+systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS
+systemctl --user is-active -q customos-auto.timer ||
+    systemd-run --user -q --unit=customos-auto --on-calendar='*:0/15' /usr/local/bin/customos-theme apply

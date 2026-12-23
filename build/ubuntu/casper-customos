@@ -1,0 +1,9 @@
+#!/bin/sh
+# Show the login screen on the live system instead of casper's autologin.
+PREREQ="15autologin 25adduser"
+prereqs() { echo "$PREREQ"; }
+case $1 in prereqs) prereqs; exit 0 ;; esac
+. /etc/casper.conf
+echo "$USERNAME:customos" | chroot /root chpasswd
+[ -f /root/etc/lightdm/lightdm.conf ] && sed -i '/^autologin-/d' /root/etc/lightdm/lightdm.conf
+exit 0

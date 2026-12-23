@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Light / Dark
+Comment=Switch CustomOS appearance
+Exec=customos-theme toggle
+Icon=weather-clear-night-symbolic

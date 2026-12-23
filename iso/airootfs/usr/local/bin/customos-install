@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Front end for the installer. Unattended mode exists only for disposable test VMs.
+set -u
+installer=/usr/local/share/customos/installer/install.sh
+if [[ ${1:-} == --from-boot ]]; then
+    auto=$(grep -oE 'customos\.auto=/dev/[a-z0-9]+' /proc/cmdline | cut -d= -f2)
+    if [[ -n $auto ]] && systemd-detect-virt --quiet --vm; then
+        nm-online -q -t 90
+        "$installer" --unattended --disk "$auto" --test-probe && poweroff
+        exit
+    fi
+    echo "CustomOS installer. Connect Wi-Fi with 'nmtui', then run 'customos-install'."
+    echo "Preview without changes: customos-install --dry-run"
+    exit 0
+fi
+exec "$installer" "$@"

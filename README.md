@@ -1,0 +1,30 @@
+# CustomOS
+
+Arch Linux + XFCE with a small network installer, thin status bar, taskbar/dock, light and dark themes.
+
+**Status: source complete, NOT yet built or booted.** See TEST-REPORT.md before using it on real hardware.
+
+- Real Arch packages, pacman, systemd. No custom repository, no stripped libraries.
+- Installer downloads the desktop, picks firmware for the detected hardware, supports BIOS and UEFI.
+- Profiles: `customos-profile eco|balanced|smooth|auto`
+- Themes: `customos-theme light|dark|auto|toggle`, `customos-theme accent '#e0567a'`
+- Targets: ISO < 500 MB, 512 MB RAM. Neither is verified yet.
+
+Preview (XFCE configs loaded on Ubuntu 24.04, not the finished OS; the dock plugin is absent there):
+
+![light](docs/preview-light.png)
+![dark](docs/preview-dark.png)
+
+## ISO builds (GitHub Actions)
+
+Every push to `main` builds two images and publishes them under **Releases**:
+
+| Image | What it is |
+|---|---|
+| `customos-YYYY.MM.DD-x86_64.iso` | Arch network installer (text mode; downloads the desktop at install time) |
+| `customos-2.0-amd64.iso` | Ubuntu 24.04 live desktop (`build/ubuntu/build-ubuntu.sh`) |
+
+Ubuntu live login: user `custom`, password `customos`.
+
+The Ubuntu image adds LightDM (login screen) and the Epiphany web browser. It is live-only: the Arch installer does not work on it.
+The dock plugin is built from source with `build/ubuntu/docklike-noble.patch`. Neither image has been tested on real hardware.
