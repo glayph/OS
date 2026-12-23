@@ -10,22 +10,27 @@ gi.require_version('Gdk', '3.0')
 gi.require_version('LightDM', '1')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, LightDM  # noqa: E402
 
-WALL = '/usr/share/backgrounds/customos/dark.svg'
+WALL = '/usr/share/backgrounds/customos/greeter.jpg'
 CSS = b"""
-window { background: #0b0b0d; color: #f4f4f5; font-family: Inter, sans-serif; }
-.time { font-size: 40pt; font-weight: 300; }
-.date { font-size: 10.5pt; color: alpha(#f4f4f5, 0.6); }
-.avatar { min-width: 56px; min-height: 56px; border-radius: 28px; background: rgba(255,255,255,0.10);
-          border: 1px solid rgba(255,255,255,0.14); font-size: 17pt; font-weight: 500; }
-.name { font-size: 11pt; font-weight: 500; }
-.hint { font-size: 9pt; color: alpha(#f4f4f5, 0.5); }
-entry { min-height: 34px; border-radius: 17px; padding: 0 14px; background: rgba(255,255,255,0.08);
-        color: #f4f4f5; border: 1px solid rgba(255,255,255,0.12); box-shadow: none; }
-entry:focus { border-color: rgba(255,255,255,0.38); }
-button { background: transparent; background-image: none; color: alpha(#f4f4f5, 0.75); border: none;
-         border-radius: 16px; box-shadow: none; text-shadow: none; min-height: 32px; min-width: 32px; padding: 0; }
-button:hover { background: rgba(255,255,255,0.10); color: #f4f4f5; }
-.error { font-size: 9pt; color: #ff9a9a; }
+window { background: #dfe3f8; color: #15172b; font-family: Inter, sans-serif; }
+.time { font-family: Outfit, Inter, sans-serif; font-size: 76pt; font-weight: 200; color: #1d1f42;
+        text-shadow: 0 1px 0 rgba(255,255,255,0.8); }
+.date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: alpha(#1d1f42, 0.72); }
+.card { padding: 28px 40px 18px; border-radius: 28px; border: 1px solid rgba(255,255,255,0.90);
+        background-image: linear-gradient(160deg, rgba(255,255,255,0.78), rgba(255,255,255,0.42) 45%,
+                          rgba(255,255,255,0.40) 75%, rgba(255,255,255,0.62));
+        box-shadow: 0 18px 46px rgba(56,52,120,0.22), inset 0 1px 0 #ffffff; }
+.avatar { min-width: 68px; min-height: 68px; border-radius: 34px; color: #ffffff; font-size: 20pt; font-weight: 600;
+          background-image: linear-gradient(135deg, #8b7cff, #4fd8e8); }
+.name { font-family: Outfit, Inter, sans-serif; font-size: 14pt; font-weight: 500; }
+.hint { font-size: 9pt; color: alpha(#15172b, 0.6); }
+entry { min-height: 40px; border-radius: 20px; padding: 0 14px; background: rgba(255,255,255,0.74);
+        color: #15172b; border: 1px solid #ffffff; box-shadow: inset 0 1px 3px rgba(56,52,120,0.12); }
+entry:focus { border-color: #8b7cff; }
+button { background: rgba(255,255,255,0.55); background-image: none; color: #2a2d55; border: 1px solid #ffffff;
+         border-radius: 19px; box-shadow: none; text-shadow: none; min-height: 36px; min-width: 36px; padding: 0; }
+button:hover { background: #ffffff; }
+.error { font-size: 9pt; color: #b3204a; }
 """
 
 
@@ -71,6 +76,7 @@ class Greeter:
 
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER,
                             valign=Gtk.Align.CENTER)
+        self.card.get_style_context().add_class('card')
         avatar = Gtk.Label(label=full[:1].upper(), halign=Gtk.Align.CENTER)
         avatar.get_style_context().add_class('avatar')
         name = Gtk.Label(label=full)
@@ -78,7 +84,9 @@ class Greeter:
         self.entry = Gtk.Entry(visibility=False, placeholder_text='Password', width_chars=22,
                                halign=Gtk.Align.CENTER)
         self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, 'go-next-symbolic')
-        self.entry.connect('icon-press', self.submit)
+        self.entry.connect('icon-press', lambda e, pos, _ev: self.submit()
+                           if pos == Gtk.EntryIconPosition.SECONDARY else e.set_visibility(not e.get_visibility()))
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, 'view-reveal-symbolic')
         self.entry.connect('activate', self.submit)
         self.message = Gtk.Label(label='Locked' if self.ldm.get_lock_hint() else '')
         self.message.get_style_context().add_class('hint')

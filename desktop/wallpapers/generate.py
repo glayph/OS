@@ -1,53 +1,45 @@
 #!/usr/bin/env python3
-"""Regenerate the 14 extra wallpapers (light.svg and dark.svg are hand made)."""
-import os
-import random
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-W, H = 1920, 1080
-PALETTES = {
-    'graphite': ('#0b0b0d', '#27272a', '#71717a'), 'snow': ('#fafafa', '#e4e4e7', '#a1a1aa'),
-    'midnight': ('#070b17', '#172554', '#3b82f6'), 'aurora': ('#04110f', '#0f3d3a', '#34d399'),
-    'ember': ('#120806', '#4c1d11', '#f97316'), 'rose': ('#fff5f6', '#fecdd3', '#fb7185'),
-    'violet': ('#0e0718', '#3b1d6e', '#a78bfa'), 'ocean': ('#041019', '#0c4a6e', '#38bdf8'),
-    'sand': ('#faf6ef', '#eadcc2', '#c9a66b'), 'forest': ('#07100a', '#14321f', '#84cc16'),
-    'dusk': ('#171126', '#7c2d5e', '#fdba74'), 'mist': ('#eef4f7', '#cfdde6', '#7aa2b8'),
-    'carbon': ('#050505', '#1c1c1f', '#e4e4e7'), 'sunrise': ('#fff7ed', '#fed7aa', '#f472b6'),
+"""Original Aurora Glass wallpapers as SVG, plus the pre-blurred greeter backdrop."""
+import pathlib, subprocess, io
+HERE = pathlib.Path(__file__).parent
+# name: (background top, background bottom, three glow colours, shape)
+SETS = {
+    'light': ('#eef1ff', '#d9e4fb', ('#a99bff', '#8fe3ee', '#ffc4dd'), 'veil'),
+    'dark': ('#0e1020', '#1a1c3d', ('#6a55e8', '#1c9db5', '#a8468f'), 'veil'),
+    'glass-dunes-light': ('#f6f2ff', '#e3ecff', ('#c4b5fd', '#a5d8ff', '#ffd6e8'), 'dunes'),
+    'glass-dunes-dark': ('#11132a', '#252250', ('#7c6cf0', '#2a7fb8', '#8a3f7d'), 'dunes'),
+    'deep-current': ('#061621', '#0c2b40', ('#1fb6c9', '#3559c7', '#0f766e'), 'veil'),
+    'peach-mist': ('#fff5ef', '#fbe3ec', ('#ffbfa3', '#ffd9a0', '#d7c4ff'), 'orbit'),
+    'prism-fold': ('#f2f4ff', '#e2e8fb', ('#8b7cff', '#4fd8e8', '#ff9bbd'), 'prism'),
+    'night-ridge': ('#141633', '#3b3470', ('#8b7cff', '#e07aa8', '#4fd8e8'), 'dunes'),
+    'soft-orbit': ('#eaf6fa', '#e8e6fc', ('#7ddcea', '#a99bff', '#c6f0da'), 'orbit'),
+    'mono-silk': ('#eceef3', '#d6d9e4', ('#ffffff', '#b9bfd1', '#f7f8fc'), 'veil'),
+}
+SHAPES = {
+    'veil': ['M-100 760 C420 420 760 980 1260 560 S1900 300 2040 420 L2040 1200 L-100 1200Z',
+             'M-100 900 C520 620 900 1080 1420 760 S1900 560 2040 640 L2040 1200 L-100 1200Z'],
+    'dunes': ['M-100 720 Q480 520 1000 760 T2040 660 L2040 1200 L-100 1200Z',
+              'M-100 880 Q620 690 1180 900 T2040 850 L2040 1200 L-100 1200Z'],
+    'orbit': ['M1180 -80 a520 520 0 1 0 1 0Z', 'M560 520 a380 380 0 1 0 1 0Z'],
+    'prism': ['M520 1180 L1080 130 L1420 1180Z', 'M900 1180 L1500 280 L1960 1180Z'],
 }
 
+def svg(top, bottom, glows, shape):
+    o = ['<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">',
+         f'<defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>']
+    for i, c in enumerate(glows):
+        o.append(f'<radialGradient id="g{i}"><stop stop-color="{c}" stop-opacity=".85"/><stop offset="1" stop-color="{c}" stop-opacity="0"/></radialGradient>')
+    o.append(f'<linearGradient id="s" x1="0" y1="0" x2="0.3" y2="1"><stop stop-color="#fff" stop-opacity=".42"/><stop offset=".25" stop-color="{glows[0]}" stop-opacity=".22"/><stop offset="1" stop-color="{glows[1]}" stop-opacity=".06"/></linearGradient></defs>')
+    o.append('<rect width="1920" height="1080" fill="url(#b)"/>')
+    for i, (x, y, r) in enumerate(((430, 270, 720), (1520, 420, 680), (980, 1010, 640))):
+        o.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="url(#g{i})"/>')
+    for d in SHAPES[shape]:
+        o.append(f'<path d="{d}" fill="url(#s)" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/>')
+    return ''.join(o) + '</svg>'
 
-def shapes(style, c, rng):
-    if style == 0:      # soft orbs
-        return ''.join(f'<circle cx="{rng.randint(0, W)}" cy="{rng.randint(0, H)}" r="{rng.randint(220, 620)}" '
-                       f'fill="url(#glow)"/>' for _ in range(5))
-    if style == 1:      # layered waves
-        out = ''
-        for i in range(5):
-            y = 480 + i * 120
-            out += (f'<path d="M0 {y} C 480 {y - rng.randint(60, 260)}, 1320 {y + rng.randint(60, 260)}, '
-                    f'{W} {y - rng.randint(0, 120)} V {H} H 0 Z" fill="{c[2]}" opacity="0.09"/>')
-        return out
-    if style == 2:      # ridges
-        out = ''
-        for i in range(4):
-            y, pts = 560 + i * 130, []
-            for x in range(0, W + 160, 160):
-                pts.append(f'{x},{y - rng.randint(0, 220)}')
-            out += f'<polygon points="0,{H} {" ".join(pts)} {W},{H}" fill="{c[1]}" opacity="{0.35 + i * 0.15:.2f}"/>'
-        return out
-    # rings
-    cx, cy = rng.randint(1100, 1600), rng.randint(250, 700)
-    return ''.join(f'<circle cx="{cx}" cy="{cy}" r="{90 + i * 90}" fill="none" stroke="{c[2]}" '
-                   f'stroke-width="2" opacity="{max(0.04, 0.4 - i * 0.033):.3f}"/>' for i in range(12))
-
-
-for index, (name, c) in enumerate(PALETTES.items()):
-    rng = random.Random(name)
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">'
-           f'<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{c[0]}"/>'
-           f'<stop offset="1" stop-color="{c[1]}"/></linearGradient><radialGradient id="glow">'
-           f'<stop offset="0" stop-color="{c[2]}" stop-opacity="0.42"/><stop offset="1" stop-color="{c[2]}" '
-           f'stop-opacity="0"/></radialGradient></defs><rect width="{W}" height="{H}" fill="url(#bg)"/>'
-           f'{shapes(index % 4, c, rng)}</svg>\n')
-    with open(os.path.join(HERE, name + '.svg'), 'w') as f:
-        f.write(svg)
+if __name__ == '__main__':
+    from PIL import Image, ImageFilter
+    for name, spec in SETS.items():
+        (HERE / f'{name}.svg').write_text(svg(*spec) + '\n')
+    png = subprocess.check_output(['rsvg-convert', str(HERE / 'light.svg')])
+    Image.open(io.BytesIO(png)).convert('RGB').filter(ImageFilter.GaussianBlur(28)).save(HERE / 'greeter.jpg', quality=92)

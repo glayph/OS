@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 
+import cairo
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
@@ -100,7 +101,7 @@ def accent(current):
             return value
     except (OSError, ValueError):
         pass
-    return '#f4f4f5' if current != 'light' else '#18181b'
+    return '#8b7cff' if current != 'light' else '#5b48e0'
 
 
 def mode():
@@ -111,14 +112,24 @@ def mode():
         return 'dark'
 
 
+def blurred():
+    """True when picom is running, so glass may be see-through."""
+    return subprocess.run(['pgrep', '-x', 'picom'], stdout=subprocess.DEVNULL).returncode == 0
+
+
 def css(current):
     dark = current != 'light'
-    bg = 'rgba(20,20,24,0.86)' if dark else 'rgba(255,255,255,0.88)'
-    solid = '#141418' if dark else '#fafafa'
-    fg = '#f4f4f5' if dark else '#0a0a0b'
-    line = 'rgba(255,255,255,0.12)' if dark else 'rgba(0,0,0,0.12)'
-    hover = 'rgba(255,255,255,0.10)' if dark else 'rgba(0,0,0,0.07)'
-    shine = 'rgba(255,255,255,0.07)' if dark else 'rgba(255,255,255,0.9)'
+    alpha = (0.58 if dark else 0.52) if blurred() else 0.93
+    base = '30,33,58' if dark else '250,251,255'
+    top = '48,52,86' if dark else '255,255,255'
+    # milky frosted glass: brighter top edge, soft diagonal reflection, hairline rim
+    bg = (f'linear-gradient(160deg, rgba({top},{min(alpha + 0.14, 0.96):.2f}), '
+          f'rgba({base},{alpha}) 45%, rgba({base},{alpha}) 75%, rgba({top},{min(alpha + 0.06, 0.95):.2f}))')
+    solid = bg
+    fg = '#f2f3ff' if dark else '#15172b'
+    line = 'rgba(255,255,255,0.16)' if dark else 'rgba(255,255,255,0.85)'
+    hover = 'rgba(255,255,255,0.11)' if dark else 'rgba(91,72,224,0.09)'
+    shine = 'rgba(255,255,255,0.22)' if dark else 'rgba(255,255,255,1)'
     tint = accent(current)
     red, green, blue = (int(tint[i:i + 2], 16) for i in (1, 3, 5))
     on_tint = '#09090b' if red * 299 + green * 587 + blue * 114 > 140000 else '#ffffff'
@@ -130,19 +141,19 @@ def css(current):
                   transition: background-color 150ms ease; }}
     .cos button:hover, .cos button:focus, .cos flowboxchild:selected {{ background: {hover}; }}
 
-    .cos-dock {{ background: {bg}; border: 1px solid {line}; border-radius: 14px; padding: 0 4px;
+    .cos-dock {{ background-image: {bg}; background-color: transparent; border: 1px solid {line}; border-radius: 22px; padding: 0 6px;
                 box-shadow: 0 3px 8px rgba(0,0,0,0.18), inset 0 1px 0 {shine};
                 transition: border-radius 180ms ease; }}
-    .cos-dock.full {{ background: {solid}; border-radius: 0; border-width: 1px 0 0 0; box-shadow: none; }}
+    .cos-dock.full {{ background-image: {solid}; background-color: transparent; border-radius: 0; border-width: 1px 0 0 0; box-shadow: none; }}
     .cos-dock button {{ min-width: 32px; min-height: 30px; }}
     .cos-dock separator {{ background: {line}; min-width: 1px; }}
     .cos .dot {{ min-width: 3px; min-height: 2px; border-radius: 1px; background: transparent; }}
     .cos .running .dot {{ background: alpha({fg}, 0.5); }}
     .cos .active .dot {{ background: {tint}; min-width: 10px; }}
 
-    .cos-menu {{ background: {solid}; border: 1px solid {line}; border-radius: 14px;
+    .cos-menu {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 14px;
                 padding: 12px; color: {fg}; }}
-    .cos-start {{ background: {solid}; border: 1px solid {line}; border-radius: 16px; color: {fg};
+    .cos-start {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 20px; color: {fg};
                  box-shadow: 0 3px 10px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.10),
                              inset 0 1px 0 {shine}; }}
     .cos-start .heading {{ font-weight: 600; font-size: 9.5pt; }}
@@ -162,9 +173,9 @@ def css(current):
     .cos entry.start-search {{ min-height: 36px; border-radius: 18px; padding: 0 12px; background: {hover};
                                border: 1px solid {line}; box-shadow: none; color: {fg}; }}
     .cos entry.start-search:focus {{ border-color: alpha({tint}, 0.6); }}
-    .cos-top {{ background: {bg}; border-bottom: 1px solid {line}; padding: 0 8px; color: {fg}; }}
+    .cos-top {{ background-image: {bg}; background-color: transparent; border-bottom: 1px solid {line}; padding: 0 8px; color: {fg}; }}
     .cos-top button {{ min-height: 24px; min-width: 24px; padding: 0 10px; border-radius: 12px; font-weight: 500; }}
-    .cos-context {{ background: {solid}; border: 1px solid {line}; border-radius: 12px; padding: 6px; color: {fg}; }}
+    .cos-context {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 12px; padding: 6px; color: {fg}; }}
     .cos-context button {{ padding: 6px 10px; border-radius: 7px; }}
     .cos-context separator {{ background: {line}; min-height: 1px; margin: 4px 6px; }}
 
@@ -187,12 +198,48 @@ def css(current):
     """.encode()
 
 
+GLASS = {'cos-dock': 22, 'cos-start': 20, 'cos-menu': 14, 'cos-context': 12, 'cos-top': 0, 'cos-card': 16}
+
+
+def clip_to_glass(window, _cr):
+    """Shape the window to its glass cards, so picom does not blur the empty margins."""
+    region = cairo.Region()
+
+    def walk(widget):
+        if not widget.get_visible():
+            return
+        style = widget.get_style_context()
+        for name, radius in GLASS.items():
+            if style.has_class(name):
+                a = widget.get_allocation()
+                origin = widget.translate_coordinates(window, 0, 0)
+                if origin is None:
+                    return
+                x, y = origin
+                r = 0 if style.has_class('full') else min(radius, a.height // 2)
+                for row in range(a.height):
+                    edge = min(row, a.height - 1 - row)
+                    inset = 0 if edge >= r else r - int((r * r - (r - edge - 0.5) ** 2) ** 0.5)
+                    region.union(cairo.RectangleInt(x + inset, y + row, a.width - 2 * inset, 1))
+                return
+        if isinstance(widget, Gtk.Container):
+            for child in widget.get_children():
+                walk(child)
+
+    walk(window)
+    if not region.is_empty() and window.get_window():
+        window.get_window().shape_combine_region(region, 0, 0)
+    return False
+
+
 def transparent(window):
     screen = window.get_screen()
     visual = screen.get_rgba_visual()
     if visual and screen.is_composited():
         window.set_visual(visual)
     window.get_style_context().add_class('cos')
+    if blurred():
+        window.connect('draw', clip_to_glass)
 
 
 def all_apps():

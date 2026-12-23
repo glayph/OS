@@ -2,6 +2,8 @@
 # Build the CustomOS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
 #   sudo build/ubuntu/build-ubuntu.sh [workdir]
 # Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools
+# For picom: meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev
+#   libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev libxcb-*-dev uthash-dev
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$HERE/../.." && pwd)
@@ -88,6 +90,17 @@ echo customos >"$R/etc/hostname"
 (cd "$R/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml" && rm -f xfce4-panel.xml xfce4-desktop.xml xfce4-screensaver.xml)
 # This image locks with light-locker, which shows our greeter. The Arch installer keeps its own locker.
 sed -i 's/xfce4-screensaver-command --lock/light-locker-command -l/' "$R/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml"
+
+install -Dm644 -t "$R/usr/share/fonts/truetype/outfit" "$D/fonts/Outfit.ttf" "$D/fonts/OFL.txt"
+in_root fc-cache -f
+# picom 12 (noble ships 10.2, which has no animations). Built on the noble host.
+PICOM_VER=v12.5
+curl -sfL -o "$WORK/dl/picom.tar.gz" "https://codeload.github.com/yshui/picom/tar.gz/refs/tags/$PICOM_VER"
+echo "627fa5d7c590df3ba8d2c41eb35d3859f7826bd28fa49e92a0e04fb60ed77904  $WORK/dl/picom.tar.gz" | sha256sum -c
+mkdir -p "$WORK/picom" && tar -xf "$WORK/dl/picom.tar.gz" -C "$WORK/picom" --strip-components=1
+meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
+ninja -C "$WORK/picom/build"
+install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"
 
 echo "== live boot"
 cat >"$R/etc/casper.conf" <<EOT

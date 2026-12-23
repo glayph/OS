@@ -315,12 +315,12 @@ def _folder_svg(glyph: str = "") -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <defs>
     <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#71717a"/>
-      <stop offset="100%" stop-color="#3f3f46"/>
+      <stop offset="0%" stop-color="#c4bcff"/>
+      <stop offset="100%" stop-color="#7f70f5"/>
     </linearGradient>
     <linearGradient id="tab" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#52525b"/>
-      <stop offset="100%" stop-color="#27272a"/>
+      <stop offset="0%" stop-color="#8fdcea"/>
+      <stop offset="100%" stop-color="#4a9fd0"/>
     </linearGradient>
   </defs>
   <path d="M6 16a6 6 0 0 1 6-6h12.5a5 5 0 0 1 3.7 1.6L32 16h20a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6Z" fill="url(#tab)"/>

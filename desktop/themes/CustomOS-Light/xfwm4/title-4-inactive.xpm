@@ -1,9 +1,9 @@
 /* XPM */
 static char *i[] = {
 "4 28 3 1",
-". c #e4e4e6",
-"+ c #fcfcfc",
-"# c #fafafa",
+". c #dee2f2",
+"+ c #fafafe",
+"# c #f8f8fe",
 "....",
 "++++",
 "####",

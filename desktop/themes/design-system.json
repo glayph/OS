@@ -1,9 +1,9 @@
 {
-  "name": "CustomOS 3.0 Minimal Monochrome Design System",
-  "version": "3.0.0",
-  "direction": "Ultra-minimalistic pure monochrome desktop with smooth dynamic motion",
+  "name": "CustomOS Aurora Glass",
+  "version": "4.0.0",
+  "direction": "Light, reflective frosted glass",
   "typography": {
-    "ui_font_primary": "DejaVu Sans",
+    "ui_font_primary": "Inter",
     "ui_font_preferred_stack": "Inter, Geist, Noto Sans, DejaVu Sans",
     "ui_size_pt": 9.5,
     "title_font": "DejaVu Sans Bold 9",
@@ -18,13 +18,13 @@
     }
   },
   "radii": {
-    "window": 12,
+    "window": 14,
     "xfwm_top": 8,
-    "dock": 20,
+    "dock": 22,
     "launcher": 18,
     "notification": 14,
-    "card": 10,
-    "button": 8,
+    "card": 16,
+    "button": 10,
     "input": 999,
     "pill": 999
   },
@@ -55,7 +55,7 @@
     "fade_delta_ms": 6,
     "open_duration_s": 0.22,
     "close_duration_s": 0.16,
-    "geometry_duration_s": 0.20,
+    "geometry_duration_s": 0.2,
     "menu_duration_s": 0.16
   },
   "accent": {
@@ -66,35 +66,45 @@
   },
   "window_controls": {
     "layout": "CHM|O",
-    "close_light": "#27272a",
-    "minimize_light": "#71717a",
-    "maximize_light": "#a1a1aa",
-    "close_dark": "#f4f4f5",
-    "minimize_dark": "#a1a1aa",
-    "maximize_dark": "#71717a"
+    "close_light": "#ff6b8a",
+    "minimize_light": "#ffc35c",
+    "maximize_light": "#3fd0a4",
+    "close_dark": "#ff6b8a",
+    "minimize_dark": "#ffc35c",
+    "maximize_dark": "#3fd0a4"
   },
   "themes": {
     "light": {
       "gtk_theme": "adw-gtk3",
       "xfwm_theme": "CustomOS-Light",
-      "bg_base": "#f5f5f6",
-      "bg_surface": "#ffffff",
-      "bg_sidebar": "#f0f0f2",
+      "bg_base": "#eef0fa",
+      "bg_surface": "#fbfbff",
+      "bg_sidebar": "#eef0fb",
       "bg_elevated": "#ffffff",
       "bg_panel": "rgba(255, 255, 255, 0.72)",
-      "bg_panel_rgba": [0.99, 0.99, 0.99, 0.76],
+      "bg_panel_rgba": [
+        0.99,
+        0.99,
+        0.99,
+        0.76
+      ],
       "bg_dock": "rgba(255, 255, 255, 0.68)",
-      "bg_dock_rgba": [0.99, 0.99, 0.99, 0.74],
-      "bg_titlebar": "#f4f4f5",
-      "bg_titlebar_inactive": "#fafafa",
+      "bg_dock_rgba": [
+        0.99,
+        0.99,
+        0.99,
+        0.74
+      ],
+      "bg_titlebar": "#f4f5fd",
+      "bg_titlebar_inactive": "#f9f9fe",
       "bg_hover": "rgba(0, 0, 0, 0.06)",
       "bg_active": "rgba(0, 0, 0, 0.11)",
-      "border": "#e4e4e7",
+      "border": "#dfe2f2",
       "border_subtle": "rgba(0, 0, 0, 0.08)",
-      "text_primary": "#0a0a0b",
-      "text_secondary": "#52525b",
-      "text_muted": "#8a8a93",
-      "inactive_dot": "#d4d4d8",
+      "text_primary": "#15172b",
+      "text_secondary": "#51557a",
+      "text_muted": "#7d82a6",
+      "inactive_dot": "#cfd2e8",
       "shadow": "rgba(0, 0, 0, 0.14)",
       "terminal_bg": "#fafafa",
       "terminal_fg": "#111113",
@@ -102,29 +112,39 @@
       "root_banner_bg": "#f4f4f5",
       "root_banner_fg": "#27272a",
       "root_banner_border": "#a1a1aa",
-      "accent": "#18181b"
+      "accent": "#5b48e0"
     },
     "dark": {
       "gtk_theme": "adw-gtk3-dark",
       "xfwm_theme": "CustomOS-Dark",
-      "bg_base": "#0b0b0d",
-      "bg_surface": "#121215",
-      "bg_sidebar": "#0f0f12",
-      "bg_elevated": "#18181c",
+      "bg_base": "#0e1020",
+      "bg_surface": "#1b1e36",
+      "bg_sidebar": "#161830",
+      "bg_elevated": "#232744",
       "bg_panel": "rgba(12, 12, 14, 0.72)",
-      "bg_panel_rgba": [0.05, 0.05, 0.06, 0.78],
+      "bg_panel_rgba": [
+        0.05,
+        0.05,
+        0.06,
+        0.78
+      ],
       "bg_dock": "rgba(20, 20, 24, 0.68)",
-      "bg_dock_rgba": [0.09, 0.09, 0.11, 0.74],
-      "bg_titlebar": "#141417",
-      "bg_titlebar_inactive": "#0f0f11",
+      "bg_dock_rgba": [
+        0.09,
+        0.09,
+        0.11,
+        0.74
+      ],
+      "bg_titlebar": "#232744",
+      "bg_titlebar_inactive": "#1b1e36",
       "bg_hover": "rgba(255, 255, 255, 0.08)",
       "bg_active": "rgba(255, 255, 255, 0.14)",
-      "border": "#27272a",
+      "border": "#343860",
       "border_subtle": "rgba(255, 255, 255, 0.09)",
-      "text_primary": "#f4f4f5",
-      "text_secondary": "#a1a1aa",
-      "text_muted": "#6c6c75",
-      "inactive_dot": "#3f3f46",
+      "text_primary": "#f2f3ff",
+      "text_secondary": "#b4b7d6",
+      "text_muted": "#7f83a8",
+      "inactive_dot": "#454a70",
       "shadow": "rgba(0, 0, 0, 0.56)",
       "terminal_bg": "#0b0b0d",
       "terminal_fg": "#e4e4e7",
@@ -132,7 +152,7 @@
       "root_banner_bg": "#18181b",
       "root_banner_fg": "#d4d4d8",
       "root_banner_border": "#52525b",
-      "accent": "#f4f4f5"
+      "accent": "#8b7cff"
     }
   }
 }
