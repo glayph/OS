@@ -57,9 +57,8 @@ install -Dm644 "$SRC/system/services/journald-size.conf" "$R/etc/systemd/journal
 install -Dm644 "$SRC/system/networking/wifi-powersave.conf" "$R/etc/NetworkManager/conf.d/wifi-powersave.conf"
 # Ubuntu leaves wired devices unmanaged unless this file is overridden.
 : >"$R/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
-mkdir -p "$R/etc/skel/.config/xfce4/panel" "$R/usr/share/backgrounds/customos" "$R/usr/share/customos"
+mkdir -p "$R/etc/skel/.config/xfce4" "$R/usr/share/backgrounds/customos" "$R/usr/share/customos"
 cp -r "$D/xfce/." "$R/etc/skel/.config/xfce4/"
-cp -r "$D/panels/launcher-12" "$R/etc/skel/.config/xfce4/panel/"
 cp -r "$D/themes/CustomOS-Light" "$D/themes/CustomOS-Dark" "$R/usr/share/themes/"
 cp -r "$D/icons/CustomOS-Icons" "$R/usr/share/icons/"
 cp "$D/themes/design-system.json" "$R/usr/share/customos/"
@@ -76,11 +75,19 @@ install -Dm644 "$D/shell/customos-customize.desktop" "$R/usr/share/applications/
 cp -r "$D/wallpapers/." "$R/usr/share/backgrounds/customos/"
 rm "$R/usr/share/backgrounds/customos/generate.py"
 install -Dm644 "$HERE/lightdm-gtk-greeter.conf" "$R/etc/lightdm/lightdm-gtk-greeter.conf"
-printf '[Seat:*]\nuser-session=xfce\n' >"$R/etc/lightdm/lightdm.conf"
+install -Dm755 "$D/shell/customos-settings" "$R/usr/local/bin/customos-settings"
+install -Dm644 "$D/shell/customos-settings.desktop" "$R/usr/share/applications/customos-settings.desktop"
+install -Dm755 "$D/greeter/customos-greeter" "$R/usr/local/bin/customos-greeter"
+install -Dm644 "$D/greeter/customos-greeter.desktop" "$R/usr/share/xgreeters/customos-greeter.desktop"
+printf '[Seat:*]\nuser-session=xfce\ngreeter-session=customos-greeter\n' >"$R/etc/lightdm/lightdm.conf"
 gtk-update-icon-cache -f "$R/usr/share/icons/CustomOS-Icons" 2>/dev/null || true
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="CustomOS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
 echo customos >"$R/etc/hostname"
+
+(cd "$R/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml" && rm -f xfce4-panel.xml xfce4-desktop.xml xfce4-screensaver.xml)
+# This image locks with light-locker, which shows our greeter. The Arch installer keeps its own locker.
+sed -i 's/xfce4-screensaver-command --lock/light-locker-command -l/' "$R/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml"
 
 echo "== live boot"
 cat >"$R/etc/casper.conf" <<EOT
@@ -123,6 +130,7 @@ menuentry "CustomOS 2.0 (safe graphics)" {
     initrd /casper/initrd
 }
 EOT
+(cd "$WORK/iso" && find . -type f ! -name md5sum.txt ! -path './boot/grub/*' -exec md5sum {} + >md5sum.txt)
 iso=$WORK/out/customos-2.0-amd64.iso
 grub-mkrescue -o "$iso" "$WORK/iso" -volid CUSTOMOS
 (cd "$WORK/out" && sha256sum "$(basename "$iso")" >"$(basename "$iso").sha256")

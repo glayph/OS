@@ -8,6 +8,7 @@ customos-wallpaper stop            end the live wallpaper
 customos-wallpaper restore         restart the saved live wallpaper at login
 """
 import glob
+import json
 import os
 import signal
 import subprocess
@@ -41,14 +42,9 @@ def stop(forget=True):
 
 def set_still(path):
     stop()
-    out = subprocess.run(['xrandr', '--query'], capture_output=True, text=True).stdout
-    monitors = [line.split()[0] for line in out.splitlines() if ' connected' in line]
-    for monitor in monitors:
-        for workspace in range(4):
-            base = f'/backdrop/screen0/monitor{monitor}/workspace{workspace}'
-            for prop, kind, value in (('last-image', 'string', path), ('image-style', 'int', '5')):
-                subprocess.run(['xfconf-query', '-c', 'xfce4-desktop', '-p', f'{base}/{prop}',
-                                '-n', '-t', kind, '-s', value], check=False)
+    os.makedirs(CONF, exist_ok=True)
+    with open(os.path.join(CONF, 'wallpaper.json'), 'w') as f:
+        json.dump(os.path.abspath(path), f)
 
 
 def start_live(path):
@@ -74,7 +70,7 @@ def engine(path):
 
     def click(_w, event):
         if event.button == 3:
-            subprocess.Popen(['xfdesktop', '--menu'])
+            subprocess.Popen(['customos-dock', '--desktop-menu'])
         return True
 
     window.connect('button-press-event', click)

@@ -313,6 +313,15 @@ tooltip, tooltip.background {
   animation: customos_fade_in 140ms ease;
 }
 
+/* CustomOS title bars and tool bars */
+headerbar, toolbar, .primary-toolbar, menubar { background: $bg_surface; border: none; border-bottom: 1px solid $border_subtle; box-shadow: none; color: $fg; }
+headerbar { min-height: 40px; padding: 0 8px; }
+toolbar, .primary-toolbar { padding: 4px 8px; }
+headerbar .title { font-weight: 600; }
+toolbar button, headerbar button { border-radius: 8px; border: 1px solid transparent; background: transparent; box-shadow: none; }
+toolbar button:hover, headerbar button:hover { background-color: $bg_hover; }
+headerbar button.titlebutton { border-radius: 999px; min-width: 24px; min-height: 24px; padding: 0; }
+
 /* One size system: 32px controls, 8px radius, one text size, 16px icons. */
 button, entry, spinbutton, combobox button { min-height: 22px; border-radius: 8px; }
 button { padding: 4px 12px; }

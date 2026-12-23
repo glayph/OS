@@ -10,13 +10,14 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('GdkX11', '3.0')
 gi.require_version('Wnck', '3.0')
-from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk, Pango, Wnck  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'customos')
 PINS = os.path.join(CONF, 'dock.json')
@@ -28,8 +29,8 @@ SIZES = {'compact': (20, 44), 'medium': (24, 50), 'large': (32, 58)}   # icon, r
 ICON, BAR = SIZES['compact']   # BAR stays fixed per size so maximized windows never jump
 MARGIN = 8         # the one gap used between surfaces and screen edges
 # Settings dialogs and helpers stay out of the start menu until searched for.
-MENU_KEEP = {'xfce-settings-manager.desktop', 'customos-customize.desktop'}
-MENU_HIDE = {'xfce4-about.desktop', 'xfce4-appfinder.desktop', 'thunar-bulk-rename.desktop',
+MENU_KEEP = {'customos-settings.desktop'}
+MENU_HIDE = {'xfce-settings-manager.desktop', 'xfce4-about.desktop', 'xfce4-appfinder.desktop', 'thunar-bulk-rename.desktop',
              'xfce4-file-manager.desktop', 'xfce4-mail-reader.desktop', 'xfce4-terminal-emulator.desktop',
              'xfce4-web-browser.desktop', 'xfce4-session-logout.desktop', 'picom.desktop', 'compton.desktop',
              'mpv.desktop', 'umpv.desktop', 'xfce4-run.desktop', 'display-im6.q16.desktop'}
@@ -42,7 +43,29 @@ NAMES = {'thunar.desktop': 'Files', 'xfce4-terminal.desktop': 'Terminal', 'org.x
 def title(info):
     return NAMES.get(info.get_id(), info.get_display_name())
 SEARCH = 180       # width of the expanded search field in the dock
-TOP = 28 + MARGIN  # control center sits one gap below the top bar
+TOPBAR = 32
+TOP = TOPBAR + MARGIN  # control center sits one gap below the top bar
+WALLS = os.environ.get('CUSTOMOS_WALLPAPERS', '/usr/share/backgrounds/customos')
+
+
+def load(name, default):
+    try:
+        with open(os.path.join(CONF, name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def store(name, data):
+    os.makedirs(CONF, exist_ok=True)
+    with open(os.path.join(CONF, name), 'w') as f:
+        json.dump(data, f)
+
+
+def ease_back(t):
+    """Ease out with a small overshoot: the bounce used by menus."""
+    t = min(t, 1) - 1
+    return 1 + 2.70158 * t ** 3 + 1.70158 * t ** 2
 
 
 def settings():
@@ -122,21 +145,28 @@ def css(current):
     .cos-start {{ background: {solid}; border: 1px solid {line}; border-radius: 16px; color: {fg};
                  box-shadow: 0 3px 10px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.10),
                              inset 0 1px 0 {shine}; }}
-    .cos-start .heading {{ font-weight: 600; }}
+    .cos-start .heading {{ font-weight: 600; font-size: 9.5pt; }}
     .cos-start .muted {{ color: alpha({fg}, 0.55); }}
     .cos .link-button {{ min-height: 24px; padding: 0 8px; border-radius: 8px; color: alpha({fg}, 0.65); }}
-    .cos .app {{ padding: 7px 4px; border-radius: 10px; }}
+    .cos .app {{ padding: 10px 4px; border-radius: 10px; }}
+    .cos .entry-row {{ padding: 7px 8px; border-radius: 10px; }}
+    .cos .tag {{ font-size: 7.5pt; font-weight: 600; padding: 1px 7px; border-radius: 8px;
+                color: {fg}; background: alpha({tint}, 0.16); border: 1px solid alpha({tint}, 0.35); }}
     .cos-start scrolledwindow, .cos-start viewport, .cos-start list {{ background: transparent; }}
     .cos-start row {{ padding: 5px 8px; border-radius: 8px; background: transparent; color: {fg}; }}
     .cos-start row:hover, .cos-start row:selected {{ background: {hover}; color: {fg}; }}
-    .cos-start .footer {{ border-top: 1px solid {line}; padding: 8px 10px; }}
+    .cos-start .footer {{ border-top: 1px solid {line}; padding: 10px 16px; }}
     .cos-start .avatar {{ min-width: 26px; min-height: 26px; border-radius: 13px; background: {tint};
                          color: {on_tint}; font-weight: 700; }}
     .cos .round {{ min-width: 30px; min-height: 30px; border-radius: 9px; }}
-    .cos-dock entry.dock-search {{ min-height: 28px; min-width: 0; padding: 0 8px; border-radius: 9px;
-                                  background: {hover}; border: 1px solid transparent; box-shadow: none;
-                                  color: {fg}; }}
-    .cos-dock entry.dock-search:focus {{ border-color: {line}; }}
+    .cos entry.start-search {{ min-height: 36px; border-radius: 18px; padding: 0 12px; background: {hover};
+                               border: 1px solid {line}; box-shadow: none; color: {fg}; }}
+    .cos entry.start-search:focus {{ border-color: alpha({tint}, 0.6); }}
+    .cos-top {{ background: {bg}; border-bottom: 1px solid {line}; padding: 0 8px; color: {fg}; }}
+    .cos-top button {{ min-height: 24px; min-width: 24px; padding: 0 10px; border-radius: 12px; font-weight: 500; }}
+    .cos-context {{ background: {solid}; border: 1px solid {line}; border-radius: 12px; padding: 6px; color: {fg}; }}
+    .cos-context button {{ padding: 6px 10px; border-radius: 7px; }}
+    .cos-context separator {{ background: {line}; min-height: 1px; margin: 4px 6px; }}
 
     .cos-card {{ box-shadow: 0 3px 10px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.10),
                              inset 0 1px 0 {shine}; }}
@@ -177,11 +207,13 @@ class Dock:
     def __init__(self, app):
         self.app = app
         self.apps = all_apps()
+        self.catalog_cache = None
         self.menu = None
         self.full = False
         self.control = None
         self.night_applied = False
         self.pins = self.load_pins()
+        self.track_new()
         self.apply_settings()
         self.provider = Gtk.CssProvider()
         self.load_css()
@@ -202,14 +234,8 @@ class Dock:
         self.bar.get_style_context().add_class('cos-dock')
         row = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER, hexpand=True)
         self.head = Gtk.Box()
-        self.search = Gtk.SearchEntry(placeholder_text='Search', width_chars=1, valign=Gtk.Align.CENTER,
-                                      no_show_all=True)
-        self.search.get_style_context().add_class('dock-search')
-        self.search.connect('changed', lambda *_: self.menu and self.menu.search())
-        self.search.connect('activate', lambda *_: self.menu and self.menu.activate_selected())
-        self.search_width = self.search_target = self.search_tick = 0
         self.items = Gtk.Box(spacing=2)
-        for widget in (self.head, self.search, self.items):
+        for widget in (self.head, self.items):
             row.add(widget)
         self.bar.add(row)
         self.win.connect('key-press-event', lambda w, e: bool(self.menu and self.menu.key(w, e)))
@@ -266,13 +292,36 @@ class Dock:
         self.provider.load_from_data(css(mode()))
 
     def on_config(self, _monitor, file, *_):
-        if file.get_basename() in ('applied', 'accent', 'settings.json'):
+        if file.get_basename() in ('applied', 'accent', 'settings.json', 'wallpaper.json'):
             self.apply_settings()
-            GLib.timeout_add(300, lambda: (self.load_css(), self.queue(), False)[-1])
+            GLib.timeout_add(300, lambda: (self.load_css(), self.desktop.refresh(), self.topbar.tick(), self.queue(), False)[-1])
 
     def on_apps(self, *_):
         self.apps = all_apps()
+        self.catalog_cache = None
+        self.track_new()
         self.queue()
+
+    def track_new(self):
+        """Remember when each application first appeared. The first run is the baseline."""
+        known = load('known.json', None)
+        stamp = 0 if known is None else int(time.time())
+        known = known or {}
+        for app_id in self.apps:
+            known.setdefault(app_id, stamp)
+        store('known.json', {a: t for a, t in known.items() if a in self.apps})
+
+    def remember(self, app_id):
+        if app_id in self.apps:
+            recent = [app_id] + [a for a in load('recent.json', []) if a != app_id]
+            store('recent.json', recent[:8])
+
+    def catalog(self):
+        """(every visible app, the ones the menu lists), sorted once per install change."""
+        if self.catalog_cache is None:
+            every = sorted((a for a in self.apps.values() if a.should_show()), key=lambda a: title(a).lower())
+            self.catalog_cache = every, [a for a in every if StartMenu.is_primary(a)]
+        return self.catalog_cache
 
     def watch(self, window):
         window.connect('state-changed', lambda *_: self.queue())
@@ -281,6 +330,8 @@ class Dock:
     def on_window(self, screen, window):
         if window in screen.get_windows():
             self.watch(window)
+            if window.get_window_type() == Wnck.WindowType.NORMAL:
+                self.remember(self.app_for(window))
         self.queue()
 
     def queue(self):
@@ -383,39 +434,6 @@ class Dock:
         for side in ('top', 'bottom', 'start', 'end'):
             self.bar.set_property('margin-' + side, size)
 
-    # --- search field --------------------------------------------------------
-    def show_search(self, show):
-        self.search_target = SEARCH if show else 0
-        if show:
-            self.search.set_text('')
-            self.search.set_size_request(max(self.search_width, 1), -1)
-            self.search.show()
-        if not settings()['animations']:
-            self.search_width = self.search_target
-        if not self.search_tick:
-            self.search_tick = GLib.timeout_add(16, self.grow_search)
-
-    def grow_search(self):
-        gap = self.search_target - self.search_width
-        step = int(gap * 0.28) or (1 if gap > 0 else -1 if gap < 0 else 0)
-        self.search_width += step
-        if self.search_width > 0:
-            self.search.set_size_request(self.search_width, -1)
-            self.search.set_opacity(self.search_width / SEARCH)
-        else:
-            self.search.hide()
-        self.place()
-        if self.search_width != self.search_target:
-            return True
-        self.search_tick = 0
-        return False
-
-    def focus_search(self):
-        window = self.win.get_window()
-        if isinstance(window, GdkX11.X11Window):
-            self.win.present_with_time(GdkX11.x11_get_server_time(window))
-        self.search.grab_focus_without_selecting()
-
     def strut(self, area):
         window = self.win.get_window()
         if not isinstance(window, GdkX11.X11Window):
@@ -431,6 +449,7 @@ class Dock:
     def launch(self, app_id):
         info = self.apps.get(app_id)
         if info:
+            self.remember(app_id)
             try:
                 info.launch([], Gdk.Display.get_default().get_app_launch_context())
             except GLib.Error as error:
@@ -483,7 +502,7 @@ class Dock:
 
 class StartMenu:
     """A small card above the dock: pinned apps, or the list of all apps and results."""
-    WIDTH = 312
+    WIDTH = 420
     COLUMNS = 4
     SHADOW = 24
 
@@ -496,18 +515,23 @@ class StartMenu:
         self.win.set_keep_above(True)
         transparent(self.win)
 
-        every = sorted((a for a in dock.apps.values() if a.should_show()), key=lambda a: title(a).lower())
-        self.every = every
-        self.primary = [a for a in every if self.is_primary(a)]
+        self.every, self.primary = dock.catalog()
+        self.list = None
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=self.SHADOW - MARGIN,
                        margin_start=self.SHADOW, margin_end=self.SHADOW, margin_bottom=MARGIN)
         root.get_style_context().add_class('cos-start')
         root.set_size_request(self.WIDTH, -1)
+        self.entry = Gtk.SearchEntry(placeholder_text='Search apps')
+        self.entry.get_style_context().add_class('start-search')
+        self.entry.connect('changed', lambda *_: self.search())
+        self.entry.connect('activate', lambda *_: self.activate_selected())
+        self.holder = Gtk.Box(margin_top=16, margin_start=40, margin_end=40)
+        self.holder.pack_start(self.entry, True, True, 0)
+        root.add(self.holder)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
                                transition_duration=140 if settings()['animations'] else 0)
         self.stack.add_named(self.home_page(), 'home')
-        self.stack.add_named(self.list_page(), 'list')
         root.add(self.stack)
         root.add(self.footer())
         self.win.add(root)
@@ -523,15 +547,16 @@ class StartMenu:
         area = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
         self.x = area.x + (area.width - width) // 2
         self.y = area.y + area.height - BAR - height
-        self.step = 0
+        self.started = None
+        self.side = None
         self.win.move(self.x, self.y + 12)
         self.win.set_opacity(0)
         self.win.show_all()
-        dock.show_search(True)
-        GLib.timeout_add(60, lambda: (self.win is not None and dock.focus_search(), False)[1])
-        if not settings()['animations']:
-            self.step = 9
-        GLib.timeout_add(16, self.animate)
+        GLib.timeout_add(60, lambda: (self.win is not None and self.focus(), False)[1])
+        if settings()['animations']:
+            self.win.add_tick_callback(self.animate)
+        else:
+            self.place_frame(1)
 
     @staticmethod
     def is_primary(info):
@@ -556,26 +581,69 @@ class StartMenu:
         row.pack_end(button, False, False, 0)
         return row
 
+    def tile(self, info):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.add(self.icon(info, 30))
+        box.add(Gtk.Label(label=title(info), ellipsize=Pango.EllipsizeMode.END, max_width_chars=9))
+        button = Gtk.Button(tooltip_text=info.get_description() or title(info))
+        button.get_style_context().add_class('app')
+        button.add(box)
+        button.connect('clicked', lambda _b, i=info.get_id(): self.open(i))
+        return button
+
+    def entry_row(self, info, new):
+        box = Gtk.Box(spacing=10)
+        box.add(self.icon(info, 24))
+        box.pack_start(Gtk.Label(label=title(info), xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                                 max_width_chars=10), True, True, 0)
+        if new:
+            tag = Gtk.Label(label='New', valign=Gtk.Align.CENTER)
+            tag.get_style_context().add_class('tag')
+            box.pack_end(tag, False, False, 0)
+        button = Gtk.Button(tooltip_text=title(info))
+        button.get_style_context().add_class('entry-row')
+        button.add(box)
+        button.connect('clicked', lambda _b, i=info.get_id(): self.open(i))
+        return button
+
+    def suggestions(self, limit=6):
+        """New installs (not opened yet) first, then recently used apps."""
+        known, now = load('known.json', {}), time.time()
+        opened = load('recent.json', [])
+        by_id = {a.get_id(): a for a in self.primary}
+        fresh = sorted((i for i in by_id if i not in opened and now - known.get(i, 0) < 7 * 86400),
+                       key=lambda i: -known[i])[:limit]
+        used = [i for i in opened if i in by_id]
+        return [(by_id[i], i in fresh) for i in (fresh + used)[:limit]]
+
     def home_page(self):
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=10)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=12)
         order = {app_id: index for index, app_id in enumerate(self.dock.pins)}
-        ranked = sorted(self.primary, key=lambda a: (order.get(a.get_id(), len(order)), title(a).lower()))
+        ranked = sorted(self.primary, key=lambda a: order.get(a.get_id(), len(order)))
         page.add(self.heading('Pinned', 'All apps  \u203a', self.show_all_apps))
-        grid = Gtk.Grid(column_homogeneous=True, row_spacing=2, column_spacing=2)
+        grid = Gtk.Grid(column_homogeneous=True, row_spacing=4, column_spacing=4)
         for index, info in enumerate(ranked[:self.COLUMNS * 2]):
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-            box.add(self.icon(info, 28))
-            box.add(Gtk.Label(label=title(info), ellipsize=Pango.EllipsizeMode.END, max_width_chars=8))
-            button = Gtk.Button(tooltip_text=info.get_description() or title(info))
-            button.get_style_context().add_class('app')
-            button.add(box)
-            button.connect('clicked', lambda _b, i=info.get_id(): self.open(i))
-            grid.attach(button, index % self.COLUMNS, index // self.COLUMNS, 1, 1)
+            grid.attach(self.tile(info), index % self.COLUMNS, index // self.COLUMNS, 1, 1)
         page.add(grid)
+        label = Gtk.Label(label='Recent', xalign=0, margin_start=8, margin_top=12)
+        label.get_style_context().add_class('heading')
+        page.add(label)
+        items = self.suggestions()
+        if not items:
+            note = Gtk.Label(label='Apps you open or install show up here', xalign=0, margin_start=8)
+            note.get_style_context().add_class('muted')
+            page.add(note)
+            return page
+        rows = Gtk.Grid(column_homogeneous=True, row_spacing=2, column_spacing=4)
+        for index, (info, new) in enumerate(items):
+            rows.attach(self.entry_row(info, new), index % 2, index // 2, 1, 1)
+        if len(items) == 1:
+            rows.attach(Gtk.Box(), 1, 0, 1, 1)
+        page.add(rows)
         return page
 
     def list_page(self):
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=10)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin=12)
         head = self.heading('All apps', '\u2039  Back', self.show_home)
         self.list_heading = head.get_children()[0]
         page.add(head)
@@ -601,7 +669,7 @@ class StartMenu:
         footer.pack_start(avatar, False, False, 0)
         footer.pack_start(Gtk.Label(label=name, xalign=0, margin_start=6,
                                     ellipsize=Pango.EllipsizeMode.END), True, True, 0)
-        for icon, tip, command in (('emblem-system-symbolic', 'Settings', ['xfce4-settings-manager']),
+        for icon, tip, command in (('emblem-system-symbolic', 'Settings', ['customos-settings']),
                                    ('system-lock-screen-symbolic', 'Lock', ['xflock4']),
                                    ('system-shutdown-symbolic', 'Power', ['xfce4-session-logout'])):
             button = Gtk.Button(tooltip_text=tip, valign=Gtk.Align.CENTER)
@@ -613,6 +681,10 @@ class StartMenu:
 
     # --- list and search -------------------------------------------------------
     def fill(self, apps, heading):
+        if self.list is None:
+            page = self.list_page()
+            page.show_all()
+            self.stack.add_named(page, 'list')
         self.list_heading.set_text(heading)
         for row in self.list.get_children():
             row.destroy()
@@ -636,11 +708,11 @@ class StartMenu:
         self.fill(self.primary, 'All apps')
 
     def show_home(self):
-        self.dock.search.set_text('')
+        self.entry.set_text('')
         self.stack.set_visible_child_name('home')
 
     def search(self):
-        query = self.dock.search.get_text().strip().lower()
+        query = self.entry.get_text().strip().lower()
         if not query:
             self.stack.set_visible_child_name('home')
             return
@@ -664,14 +736,30 @@ class StartMenu:
             self.scroller.get_vadjustment().clamp_page(bounds.y, bounds.y + bounds.height)
 
     # --- window ----------------------------------------------------------------
-    def animate(self):
+    def animate(self, _widget, clock):
         if self.win is None:
             return False
-        self.step += 1
-        ease = 1 - (1 - min(self.step / 10, 1)) ** 3
-        self.win.set_opacity(ease)
-        self.win.move(self.x, self.y + int(12 * (1 - ease)))
-        return self.step < 10
+        now = clock.get_frame_time()          # microseconds
+        self.started = self.started or now
+        progress = min((now - self.started) / 320000, 1)
+        self.place_frame(progress)
+        return progress < 1
+
+    def place_frame(self, progress):
+        """Same duration on fast and slow machines: slow ones draw fewer frames."""
+        self.win.set_opacity(min(progress * 3, 1))
+        self.win.move(self.x, self.y + round(28 * (1 - ease_back(progress))))
+        side = max(12, round(16 + 64 * (1 - ease_back(max(progress - 0.15, 0) / 0.85))))
+        if side != self.side:                 # a margin change re-lays out the menu
+            self.side = side
+            self.holder.set_margin_start(side)
+            self.holder.set_margin_end(side)
+
+    def focus(self):
+        window = self.win.get_window()
+        if isinstance(window, GdkX11.X11Window):
+            self.win.present_with_time(GdkX11.x11_get_server_time(window))
+        self.entry.grab_focus_without_selecting()
 
     def watch_focus(self):
         GLib.timeout_add(150, self.lost_focus)
@@ -692,14 +780,8 @@ class StartMenu:
         if listing and event.keyval in (Gdk.KEY_Down, Gdk.KEY_Up):
             self.move_selection(1 if event.keyval == Gdk.KEY_Down else -1)
             return True
-        # Typing while the card has focus continues in the dock's search field.
-        char = Gdk.keyval_to_unicode(event.keyval)
-        if window is self.win and char > 32 and not event.state & Gdk.ModifierType.CONTROL_MASK:
-            self.dock.focus_search()
-            position = self.dock.search.get_position()
-            position = self.dock.search.get_buffer().insert_text(position, chr(char), -1) + position
-            self.dock.search.set_position(position)
-            return True
+        if not self.entry.has_focus() and Gdk.keyval_to_unicode(event.keyval) > 32:
+            self.entry.grab_focus_without_selecting()
         return False
 
     def open(self, app_id):
@@ -710,7 +792,6 @@ class StartMenu:
         if self.win is not None:
             window, self.win = self.win, None
             window.destroy()
-            self.dock.show_search(False)
             # Delay so a click on Start that took focus does not reopen it at once.
             GLib.timeout_add(150, lambda: setattr(self.dock, 'menu', None))
 
@@ -827,7 +908,7 @@ class ControlCenter:
         footer.pack_start(custom, False, False, 0)
         for icon, tip, command in (('system-shutdown-symbolic', 'Power', ['xfce4-session-logout']),
                                    ('system-lock-screen-symbolic', 'Lock', ['xflock4']),
-                                   ('emblem-system-symbolic', 'Settings', ['xfce4-settings-manager'])):
+                                   ('emblem-system-symbolic', 'Settings', ['customos-settings'])):
             button = Gtk.Button(tooltip_text=tip)
             button.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
             button.connect('clicked', lambda _b, c=command: (self.close(), subprocess.Popen(c)))
@@ -941,6 +1022,203 @@ class Customize:
                 '-t', 'string', '-s', '%a %d %b   ' + ('%H:%M' if value else '%I:%M %p'))
 
 
+def primary_area():
+    display = Gdk.Display.get_default()
+    return (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
+
+
+class TopBar:
+    """Clock on the left, one status pill on the right."""
+
+    def __init__(self, dock):
+        self.dock = dock
+        self.calendar = None
+        self.win = Gtk.ApplicationWindow(application=dock.app, decorated=False)
+        self.win.set_title('customos-topbar')
+        self.win.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        self.win.set_keep_above(True)
+        self.win.stick()
+        transparent(self.win)
+        bar = Gtk.Box()
+        bar.get_style_context().add_class('cos-top')
+        self.clock = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False)
+        self.clock.connect('clicked', lambda *_: self.toggle_calendar())
+        bar.pack_start(self.clock, False, False, 0)
+        status = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False, tooltip_text='Quick settings')
+        icons = Gtk.Box(spacing=10)
+        names = ['network-wireless-symbolic', 'audio-volume-high-symbolic']
+        if battery():
+            names.append('battery-full-symbolic')
+        for icon in names:
+            icons.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+        status.add(icons)
+        status.connect('clicked', lambda *_: dock.toggle_control())
+        bar.pack_end(status, False, False, 0)
+        self.win.add(bar)
+        area = primary_area()
+        self.win.set_size_request(area.width, TOPBAR)
+        self.win.move(area.x, area.y)
+        self.win.show_all()
+        xid = str(self.win.get_window().get_xid())
+        subprocess.Popen(['xprop', '-id', xid, '-f', '_NET_WM_STRUT_PARTIAL', '32c', '-set',
+                          '_NET_WM_STRUT_PARTIAL',
+                          f'0, 0, {area.y + TOPBAR}, 0, 0, 0, 0, 0, {area.x}, {area.x + area.width - 1}, 0, 0'])
+        self.tick()
+        GLib.timeout_add_seconds(5, self.tick)
+
+    def tick(self):
+        clock = '%H:%M' if settings()['clock24'] else '%I:%M %p'
+        self.clock.set_label(time.strftime('%a %d %b   ' + clock))
+        return True
+
+    def toggle_calendar(self):
+        if not self.calendar:
+            self.calendar = Gtk.Popover(relative_to=self.clock)
+            widget = Gtk.Calendar(margin=8)
+            self.calendar.add(widget)
+            widget.show()
+        self.calendar.popdown() if self.calendar.is_visible() else self.calendar.popup()
+
+
+class Desktop:
+    """Paints the wallpaper and owns the right-click menu (replaces xfdesktop)."""
+
+    def __init__(self, dock):
+        self.dock = dock
+        self.menu = None
+        self.cache = None
+        self.win = Gtk.ApplicationWindow(application=dock.app, decorated=False)
+        self.win.set_title('customos-desktop')
+        self.win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        self.win.stick()
+        self.win.set_app_paintable(True)
+        area = primary_area()
+        self.win.set_size_request(area.width, area.height)
+        self.win.move(area.x, area.y)
+        self.win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.win.connect('draw', self.draw)
+        self.win.connect('button-press-event', self.press)
+        self.win.show_all()
+
+    def path(self):
+        chosen = load('wallpaper.json', '')
+        if chosen and os.path.exists(chosen):
+            return chosen
+        return os.path.join(WALLS, 'light.svg' if mode() == 'light' else 'dark.svg')
+
+    def draw(self, widget, cr):
+        width, height, path = widget.get_allocated_width(), widget.get_allocated_height(), self.path()
+        key = (path, width, height)
+        if not self.cache or self.cache[0] != key:
+            try:
+                _f, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
+                scale = max(width / w, height / h)
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, int(w * scale + 1), int(h * scale + 1), False)
+                self.cache = (key, pixbuf)
+            except (GLib.Error, TypeError, ZeroDivisionError):
+                return False
+        pixbuf = self.cache[1]
+        Gdk.cairo_set_source_pixbuf(cr, pixbuf, (width - pixbuf.get_width()) // 2, (height - pixbuf.get_height()) // 2)
+        cr.paint()
+        return False
+
+    def press(self, _widget, event):
+        self.close()
+        if event.button == 3:
+            self.popup(int(event.x_root), int(event.y_root))
+        return True
+
+    def popup(self, x, y):
+        self.menu = win = Gtk.Window(application=self.dock.app, type=Gtk.WindowType.POPUP)
+        transparent(win)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, margin=10)
+        box.get_style_context().add_class('cos-context')
+        box.get_style_context().add_class('cos-card')
+        box.set_size_request(230, -1)
+
+        def button(icon, text, action, row=None):
+            item = Gtk.Button(tooltip_text=None if text else icon)
+            content = Gtk.Box(spacing=12, halign=Gtk.Align.START if text else Gtk.Align.CENTER)
+            content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+            if text:
+                content.add(Gtk.Label(label=text))
+            item.add(content)
+            item.connect('clicked', lambda *_: (self.close(), action()))
+            (row or box).pack_start(item, row is not None, row is not None, 0)
+            return item
+
+        def start(*command):
+            return lambda: subprocess.Popen(command)
+
+        home = os.path.expanduser('~')
+        quick = Gtk.Box(spacing=4)
+        box.add(quick)
+        for icon, tip, action in (('folder-new-symbolic', 'New folder', self.new_folder),
+                                  ('utilities-terminal-symbolic', 'Terminal', start('xfce4-terminal', '--working-directory', home)),
+                                  ('system-file-manager-symbolic', 'Files', start('thunar', home)),
+                                  ('view-refresh-symbolic', 'Refresh', self.refresh)):
+            button(icon, '', action, quick).set_tooltip_text(tip)
+        box.add(Gtk.Separator())
+        button('utilities-terminal-symbolic', 'Open terminal here', start('xfce4-terminal', '--working-directory', home))
+        button('dialog-password-symbolic', 'Root terminal', start('xfce4-terminal', '--title=Root', '-x', 'sudo', '-i'))
+        button('utilities-system-monitor-symbolic', 'Running processes', start('xfce4-terminal', '-x', 'top'))
+        box.add(Gtk.Separator())
+        button('preferences-desktop-wallpaper-symbolic', 'Change wallpaper', start('customos-wallpaper'))
+        button('video-display-symbolic', 'Display settings', start('customos-settings', 'display'))
+        button('preferences-desktop-appearance-symbolic', 'Personalize', start('customos-settings', 'personalize'))
+        button('emblem-system-symbolic', 'Settings', start('customos-settings'))
+        box.add(Gtk.Separator())
+        button('system-lock-screen-symbolic', 'Lock screen', start('xflock4'))
+        win.add(box)
+        box.show_all()
+        width, height = box.get_preferred_width()[1] + 20, box.get_preferred_height()[1] + 20
+        area = primary_area()
+        x = min(x, area.x + area.width - width)
+        y = max(area.y + TOPBAR, min(y, area.y + area.height - height))
+        win.move(x, y + 8)
+        win.set_opacity(0)
+        win.show_all()
+        step = [0 if settings()['animations'] else 11]
+
+        def animate():
+            if self.menu is not win:
+                return False
+            step[0] += 1
+            win.set_opacity(min(step[0] / 6, 1))
+            win.move(x, y + int(8 * (1 - ease_back(step[0] / 12))))
+            return step[0] < 12
+        GLib.timeout_add(16, animate)
+        # Grab the pointer so that a click anywhere else closes the menu.
+        Gdk.Display.get_default().get_default_seat().grab(
+            win.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
+        win.connect('button-press-event', lambda w, e: self.outside(w, e))
+        win.connect('key-press-event', lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close() or True))
+
+    def outside(self, win, event):
+        x, y = win.get_position()
+        if not (x <= event.x_root < x + win.get_allocated_width() and y <= event.y_root < y + win.get_allocated_height()):
+            self.close()
+        return False
+
+    def close(self):
+        if self.menu:
+            win, self.menu = self.menu, None
+            Gdk.Display.get_default().get_default_seat().ungrab()
+            win.destroy()
+
+    def new_folder(self):
+        base = os.path.join(os.path.expanduser('~'), 'New folder')
+        path, number = base, 2
+        while os.path.exists(path):
+            path, number = f'{base} {number}', number + 1
+        os.mkdir(path)
+        subprocess.Popen(['thunar', os.path.expanduser('~')])
+
+    def refresh(self):
+        self.cache = None
+        self.win.queue_draw()
+
+
 class App(Gtk.Application):
     def __init__(self):
         super().__init__(application_id='org.customos.Dock', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
@@ -950,7 +1228,13 @@ class App(Gtk.Application):
         if self.dock is None:
             os.makedirs(CONF, exist_ok=True)
             self.dock = Dock(self)
+            self.dock.desktop = Desktop(self.dock)
+            self.dock.topbar = TopBar(self.dock)
         arguments = command_line.get_arguments()[1:]
+        if '--desktop-menu' in arguments:
+            pointer = Gdk.Display.get_default().get_default_seat().get_pointer().get_position()
+            self.dock.desktop.close()
+            self.dock.desktop.popup(pointer[1], pointer[2])
         if '--menu' in arguments:
             self.dock.toggle_menu()
         if '--control' in arguments:

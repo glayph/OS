@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=CustomOS Greeter
+Exec=/usr/local/bin/customos-greeter

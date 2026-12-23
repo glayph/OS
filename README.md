@@ -24,7 +24,7 @@ Every push to `main` builds two images and publishes them under **Releases**:
 | `customos-YYYY.MM.DD-x86_64.iso` | Arch network installer (text mode; downloads the desktop at install time) |
 | `customos-2.0-amd64.iso` | Ubuntu 24.04 live desktop (`build/ubuntu/build-ubuntu.sh`) |
 
-Ubuntu live login: user `custom`, password `customos`.
+Ubuntu live login: user `custom`, password `root`.
 
 The Ubuntu image adds LightDM (login screen) and the Epiphany web browser. It is live-only: the Arch installer does not work on it.
 Neither image has been tested on real hardware.

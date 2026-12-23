@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""CustomOS login and lock screen (a LightDM greeter): one quiet centred column."""
+import os
+import sys
+import time
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+gi.require_version('LightDM', '1')
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, LightDM  # noqa: E402
+
+WALL = '/usr/share/backgrounds/customos/dark.svg'
+CSS = b"""
+window { background: #0b0b0d; color: #f4f4f5; font-family: Inter, sans-serif; }
+.time { font-size: 40pt; font-weight: 300; }
+.date { font-size: 10.5pt; color: alpha(#f4f4f5, 0.6); }
+.avatar { min-width: 56px; min-height: 56px; border-radius: 28px; background: rgba(255,255,255,0.10);
+          border: 1px solid rgba(255,255,255,0.14); font-size: 17pt; font-weight: 500; }
+.name { font-size: 11pt; font-weight: 500; }
+.hint { font-size: 9pt; color: alpha(#f4f4f5, 0.5); }
+entry { min-height: 34px; border-radius: 17px; padding: 0 14px; background: rgba(255,255,255,0.08);
+        color: #f4f4f5; border: 1px solid rgba(255,255,255,0.12); box-shadow: none; }
+entry:focus { border-color: rgba(255,255,255,0.38); }
+button { background: transparent; background-image: none; color: alpha(#f4f4f5, 0.75); border: none;
+         border-radius: 16px; box-shadow: none; text-shadow: none; min-height: 32px; min-width: 32px; padding: 0; }
+button:hover { background: rgba(255,255,255,0.10); color: #f4f4f5; }
+.error { font-size: 9pt; color: #ff9a9a; }
+"""
+
+
+class Greeter:
+    def __init__(self):
+        self.ldm = LightDM.Greeter()
+        self.ldm.connect('show-prompt', self.prompt)
+        self.ldm.connect('authentication-complete', self.complete)
+        self.ldm.connect_to_daemon_sync()
+        users = LightDM.UserList.get_instance().get_users()
+        self.user = users[0].get_name() if users else 'custom'
+        full = (users[0].get_display_name() if users else '') or self.user
+        self.secret = None
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        screen = Gdk.Screen.get_default()
+        Gtk.StyleContext.add_provider_for_screen(screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        root = screen.get_root_window()
+        root.set_cursor(Gdk.Cursor.new_from_name(root.get_display(), 'default'))
+
+        width, height = screen.get_width(), screen.get_height()
+        window = Gtk.Window(decorated=False)
+        window.set_default_size(width, height)
+        layers = Gtk.Overlay()
+        if os.path.exists(WALL):
+            # Scale to cover the screen, then crop the overflow, so there are no bars.
+            _format, w, h = GdkPixbuf.Pixbuf.get_file_info(WALL)
+            scale = max(width / w, height / h)
+            big = GdkPixbuf.Pixbuf.new_from_file_at_scale(WALL, int(w * scale) + 1, int(h * scale) + 1, False)
+            crop = big.new_subpixbuf((big.get_width() - width) // 2, (big.get_height() - height) // 2, width, height)
+            layers.add(Gtk.Image.new_from_pixbuf(crop))
+        else:
+            layers.add(Gtk.Box())
+
+        clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
+                        margin_top=height // 10)
+        self.time, self.date = Gtk.Label(), Gtk.Label()
+        for label, name in ((self.time, 'time'), (self.date, 'date')):
+            label.get_style_context().add_class(name)
+            clock.add(label)
+        layers.add_overlay(clock)
+
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER,
+                            valign=Gtk.Align.CENTER)
+        avatar = Gtk.Label(label=full[:1].upper(), halign=Gtk.Align.CENTER)
+        avatar.get_style_context().add_class('avatar')
+        name = Gtk.Label(label=full)
+        name.get_style_context().add_class('name')
+        self.entry = Gtk.Entry(visibility=False, placeholder_text='Password', width_chars=22,
+                               halign=Gtk.Align.CENTER)
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, 'go-next-symbolic')
+        self.entry.connect('icon-press', self.submit)
+        self.entry.connect('activate', self.submit)
+        self.message = Gtk.Label(label='Locked' if self.ldm.get_lock_hint() else '')
+        self.message.get_style_context().add_class('hint')
+        for widget in (avatar, name, self.entry, self.message):
+            self.card.add(widget)
+        layers.add_overlay(self.card)
+
+        power = Gtk.Box(spacing=4, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=16)
+        for icon, tip, allowed, action in (
+                ('weather-clear-night-symbolic', 'Sleep', LightDM.get_can_suspend, LightDM.suspend),
+                ('view-refresh-symbolic', 'Restart', LightDM.get_can_restart, LightDM.restart),
+                ('system-shutdown-symbolic', 'Shut down', LightDM.get_can_shutdown, LightDM.shutdown)):
+            if allowed():
+                item = Gtk.Button(tooltip_text=tip)
+                item.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+                item.connect('clicked', lambda _b, a=action: a())
+                power.add(item)
+        layers.add_overlay(power)
+        window.add(layers)
+        window.show_all()
+        window.move(0, 0)
+        window.present()
+        self.entry.grab_focus()
+        self.tick()
+        GLib.timeout_add_seconds(1, self.tick)
+        self.animate(0, 40)
+        self.ldm.authenticate(self.user)
+
+    def tick(self):
+        self.time.set_text(time.strftime('%H:%M'))
+        self.date.set_text(time.strftime('%A, %d %B'))
+        return True
+
+    def animate(self, step, frames, shake=False):
+        """Entrance: the card slides in with a bounce. Wrong password: it shakes."""
+        def frame():
+            nonlocal step
+            step += 1
+            t = step / frames
+            if shake:
+                offset = int(18 * (1 - t) * (1 if (step // 3) % 2 else -1)) if t < 1 else 0
+            else:
+                u = t - 1
+                offset = int(24 * (1 - (1 + 2.70158 * u ** 3 + 1.70158 * u ** 2)))
+                self.card.set_opacity(min(t * 2, 1))
+            if shake:
+                self.card.set_margin_start(max(offset, 0) * 2)
+                self.card.set_margin_end(max(-offset, 0) * 2)
+            else:
+                self.card.set_margin_top(48 + 2 * offset)
+            return step < frames
+        GLib.timeout_add(16, frame)
+
+    def prompt(self, _ldm, _text, _kind):
+        if self.secret is not None:
+            secret, self.secret = self.secret, None
+            self.ldm.respond(secret)
+
+    def submit(self, *_):
+        text = self.entry.get_text()
+        if not text:
+            return
+        self.message.set_text('')
+        self.entry.set_sensitive(False)
+        if self.ldm.get_in_authentication() and not self.ldm.get_is_authenticated():
+            self.ldm.respond(text)
+        else:
+            self.secret = text
+            self.ldm.authenticate(self.user)
+
+    def complete(self, _ldm):
+        if self.ldm.get_is_authenticated():
+            try:
+                self.ldm.start_session_sync('xfce')
+                return
+            except GLib.Error as error:
+                print(error.message, file=sys.stderr)
+        self.message.get_style_context().add_class('error')
+        self.message.set_text('Wrong password. Try again.')
+        self.entry.set_text('')
+        self.entry.set_sensitive(True)
+        self.entry.grab_focus()
+        self.animate(0, 24, shake=True)
+        self.ldm.authenticate(self.user)
+
+
+Greeter()
+Gtk.main()
