@@ -69,6 +69,9 @@ chroot "$WORK/mp" sh -ec 'cd /tmp/b/xfce4-docklike-plugin-*/
     make -j"$(nproc)" >/dev/null && make DESTDIR=/tmp/out install >/dev/null'
 cp -a "$WORK/mp/tmp/out/usr/." "$R/usr/"
 umount "$WORK/mp/proc" "$WORK/mp/dev" "$WORK/mp"
+if chroot "$R" ldd /usr/lib/x86_64-linux-gnu/xfce4/panel/plugins/libdocklike.so | grep 'not found'; then
+    echo "dock plugin has missing libraries" >&2; exit 1
+fi
 
 echo "== CustomOS desktop files"
 install -Dm644 "$SRC/system/memory/zram-generator.conf" "$R/etc/systemd/zram-generator.conf"

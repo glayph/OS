@@ -7,3 +7,4 @@ xfce4-terminal mousepad ristretto xarchiver zip unzip p7zip-full
 xfce4-notifyd xfce4-power-manager xfce4-screensaver xfce4-whiskermenu-plugin xfce4-pulseaudio-plugin
 network-manager-gnome policykit-1-gnome pipewire pipewire-pulse wireplumber
 adwaita-icon-theme fonts-dejavu fonts-beng-extra picom libnotify-bin librsvg2-common xfce4-appfinder epiphany-browser
+libxfce4windowing-0-0
