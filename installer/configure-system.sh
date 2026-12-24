@@ -23,6 +23,8 @@ install_files() {
     run install -Dm644 "$d/fonts/Outfit.ttf" "$t/usr/share/fonts/outfit/Outfit.ttf"
     run install -Dm644 "$d/fonts/OFL.txt" "$t/usr/share/fonts/outfit/OFL.txt"
     run install -Dm644 "$d/apps/90_customos.gschema.override" "$t/usr/share/glib-2.0/schemas/90_customos.gschema.override"
+    run install -Dm755 "$d/apps/customos-app" "$t/usr/local/bin/customos-app"
+    run cp "$d/apps/customos-files.desktop" "$d/apps/customos-editor.desktop" "$d/apps/customos-photos.desktop" "$d/apps/customos-terminal.desktop" "$t/usr/share/applications/"
     run install -Dm755 "$d/themes/customos-theme" "$t/usr/local/bin/customos-theme"
     run install -Dm755 "$d/animations/customos-profile" "$t/usr/local/bin/customos-profile"
     run install -Dm755 "$d/xfce-session/customos-session" "$t/usr/local/bin/customos-session"
