@@ -12,8 +12,13 @@ Arch Linux + XFCE with a small network installer, thin status bar, taskbar/dock,
 
 Preview (XFCE configs loaded on Ubuntu 24.04, not the finished OS; the dock plugin is absent there):
 
-![light](docs/preview-light.png)
-![dark](docs/preview-dark.png)
+## Screenshots
+
+| | |
+|---|---|
+| ![Desktop](docs/screenshots/desktop.png) Desktop | ![Alt+Tab](docs/screenshots/alt-tab.png) Alt+Tab switcher |
+| ![Control center](docs/screenshots/control-center.png) Control center and Settings | ![Dock preview](docs/screenshots/dock-preview.png) Minimized window preview |
+| ![Files](docs/screenshots/files.png) Files | |
 
 ## ISO builds (GitHub Actions)
 
