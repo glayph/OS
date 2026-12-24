@@ -26,7 +26,7 @@ Every push to `main` builds two images and publishes them under **Releases**:
 
 Ubuntu live login: user `custom`, password `root`.
 
-The Ubuntu image adds LightDM (login screen) and the Epiphany web browser. It is live-only: the Arch installer does not work on it.
+The Ubuntu image adds LightDM (login screen) and the CustomOS Web browser (WebKitGTK). It is live-only: the Arch installer does not work on it.
 Neither image has been tested on real hardware.
 
 ## Desktop shell
