@@ -84,6 +84,8 @@ install -Dm644 "$D/greeter/customos-greeter.desktop" "$R/usr/share/xgreeters/cus
 printf '[Seat:*]\nuser-session=xfce\ngreeter-session=customos-greeter\n' >"$R/etc/lightdm/lightdm.conf"
 gtk-update-icon-cache -f "$R/usr/share/icons/CustomOS-Icons" 2>/dev/null || true
 install -Dm644 "$D/apps/90_customos.gschema.override" "$R/usr/share/glib-2.0/schemas/90_customos.gschema.override"
+install -Dm755 "$D/apps/customos-app" "$R/usr/local/bin/customos-app"
+install -Dm644 -t "$R/usr/share/applications" "$D"/apps/customos-*.desktop
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="CustomOS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
 echo customos >"$R/etc/hostname"

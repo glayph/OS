@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""CustomOS glass apps: customos-app files|editor|photos|terminal [path]"""
+import os, shutil, sys
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+
+CSS = b"""
+.side { background: alpha(@theme_selected_bg_color, 0.07); border-radius: 18px; margin: 10px 0 10px 10px; padding: 8px; }
+.side button { border-radius: 12px; padding: 8px 12px; background: none; border: none; box-shadow: none; }
+.side button:hover { background: alpha(@theme_selected_bg_color, 0.13); }
+.bar { padding: 10px 12px 2px; }
+.bar button { border-radius: 999px; min-width: 34px; min-height: 34px; }
+.page { margin: 10px; border-radius: 18px; border: 1px solid alpha(@theme_fg_color, 0.09); background: @theme_base_color; padding: 8px; }
+.page iconview, .page textview, .page textview text { background: transparent; }
+.status { padding: 0 16px 8px; opacity: 0.6; }
+"""
+
+
+def button(icon, tip, action, label=None):
+    b = Gtk.Button(tooltip_text=tip, relief=Gtk.ReliefStyle.NONE)
+    box = Gtk.Box(spacing=10)
+    box.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+    if label:
+        box.add(Gtk.Label(label=label))
+    b.add(box)
+    b.connect('clicked', lambda *_: action())
+    return b
+
+
+class Shell(Gtk.Window):
+    """Sidebar on the left; toolbar, content card and status line on the right."""
+    def __init__(self, title, side=(), tools=()):
+        super().__init__(title=title)
+        self.set_default_size(920, 580)
+        self.connect('destroy', Gtk.main_quit)
+        root, main = Gtk.Box(), Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if side:
+            nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            nav.get_style_context().add_class('side')
+            nav.set_size_request(170, -1)
+            for icon, label, action in side:
+                b = button(icon, label, action, label)
+                b.get_child().set_halign(Gtk.Align.START)
+                nav.add(b)
+            root.add(nav)
+        self.bar = Gtk.Box(spacing=6)
+        self.bar.get_style_context().add_class('bar')
+        for icon, tip, action in tools:
+            self.bar.add(button(icon, tip, action))
+        self.page = Gtk.ScrolledWindow()
+        self.page.get_style_context().add_class('page')
+        self.status = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.status.get_style_context().add_class('status')
+        main.add(self.bar)
+        main.pack_start(self.page, True, True, 0)
+        main.add(self.status)
+        root.pack_start(main, True, True, 0)
+        self.add(root)
+
+    def ask(self, question, text=None):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, text=question, buttons=Gtk.ButtonsType.OK_CANCEL)
+        entry = None
+        if text is not None:
+            entry = Gtk.Entry(text=text, activates_default=True)
+            d.get_message_area().add(entry)
+        d.set_default_response(Gtk.ResponseType.OK)
+        d.show_all()
+        ok = d.run() == Gtk.ResponseType.OK
+        value = entry.get_text() if entry else True
+        d.destroy()
+        return value if ok else None
+
+    def guard(self, action):
+        try:
+            action()
+        except (OSError, GLib.Error, shutil.Error, UnicodeError) as error:
+            self.status.set_text(f'Failed: {error}')
+
+
+class Files(Shell):
+    def __init__(self, path):
+        home = os.path.expanduser('~')
+        places = [('user-home', 'Home', home)] + [
+            (icon, name, os.path.join(home, name)) for icon, name in
+            (('folder-documents', 'Documents'), ('folder-download', 'Downloads'), ('folder-pictures', 'Pictures'))]
+        places.append(('drive-harddisk', 'System', '/'))
+        super().__init__('Files', [(i, n, lambda p=p: self.go(p)) for i, n, p in places], [
+            ('go-up-symbolic', 'Up', lambda: self.go(os.path.dirname(self.path))),
+            ('folder-new-symbolic', 'New folder', self.new_folder),
+            ('edit-copy-symbolic', 'Copy', lambda: self.mark(False)),
+            ('edit-cut-symbolic', 'Cut', lambda: self.mark(True)),
+            ('edit-paste-symbolic', 'Paste', self.paste),
+            ('document-edit-symbolic', 'Rename', self.rename),
+            ('user-trash-symbolic', 'Move to trash', self.trash)])
+        self.clip = None
+        self.store = Gtk.ListStore(GdkPixbuf.Pixbuf, str, str)
+        self.view = Gtk.IconView(model=self.store, pixbuf_column=0, text_column=1, item_width=104,
+                                 selection_mode=Gtk.SelectionMode.MULTIPLE)
+        self.view.connect('item-activated', lambda _v, p: self.open(self.store[p][2]))
+        self.page.add(self.view)
+        self.go(path or home)
+
+    def go(self, path):
+        if not os.path.isdir(path):
+            return
+        def load():
+            names = sorted((n for n in os.listdir(path) if not n.startswith('.')),
+                           key=lambda n: (not os.path.isdir(os.path.join(path, n)), n.lower()))
+            self.path = path
+            self.store.clear()
+            theme = Gtk.IconTheme.get_default()
+            for name in names:
+                full = os.path.join(path, name)
+                kind = 'inode/directory' if os.path.isdir(full) else Gio.content_type_guess(name, None)[0]
+                info = theme.choose_icon(Gio.content_type_get_icon(kind).get_names(), 48, Gtk.IconLookupFlags.FORCE_SIZE)
+                self.store.append([info.load_icon() if info else None, name, full])
+            self.status.set_text(f'{path}  ·  {len(names)} items')
+        self.guard(load)
+
+    def open(self, path):
+        if os.path.isdir(path):
+            self.go(path)
+        else:
+            self.guard(lambda: Gio.AppInfo.launch_default_for_uri(GLib.filename_to_uri(path), None))
+
+    def selected(self):
+        return [self.store[p][2] for p in self.view.get_selected_items()]
+
+    def mark(self, cut):
+        self.clip = (self.selected(), cut)
+        self.status.set_text(f'{len(self.clip[0])} items ready to paste')
+
+    def paste(self):
+        if not self.clip:
+            return
+        def run():
+            paths, cut = self.clip
+            for src in paths:
+                dst = os.path.join(self.path, os.path.basename(src))
+                if os.path.lexists(dst):
+                    raise FileExistsError(f'{dst} already exists')
+                if cut:
+                    shutil.move(src, dst)
+                elif os.path.isdir(src):
+                    if (self.path + os.sep).startswith(src + os.sep):
+                        raise OSError('cannot copy a folder into itself')
+                    shutil.copytree(src, dst, symlinks=True)
+                else:
+                    shutil.copy2(src, dst, follow_symlinks=False)
+            if cut:
+                self.clip = None
+            self.go(self.path)
+        self.guard(run)
+
+    def new_folder(self):
+        name = self.ask('New folder name', 'New folder')
+        if name:
+            self.guard(lambda: (os.mkdir(os.path.join(self.path, name)), self.go(self.path)))
+
+    def rename(self):
+        for src in self.selected()[:1]:
+            name = self.ask('Rename to', os.path.basename(src))
+            dst = os.path.join(self.path, name or '')
+            if name and not os.path.lexists(dst):
+                self.guard(lambda: (os.rename(src, dst), self.go(self.path)))
+
+    def trash(self):
+        paths = self.selected()
+        if paths and self.ask(f'Move {len(paths)} items to trash?'):
+            self.guard(lambda: ([Gio.File.new_for_path(p).trash(None) for p in paths], self.go(self.path)))
+
+
+class Editor(Shell):
+    def __init__(self, path):
+        super().__init__('Editor', [('document-new', 'New', self.new), ('document-open', 'Open', self.choose),
+                                    ('document-save', 'Save', self.save), ('document-save-as', 'Save as', self.save_as)])
+        self.view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, monospace=True, left_margin=18, top_margin=14)
+        self.buf = self.view.get_buffer()
+        self.page.add(self.view)
+        self.path = None
+        self.buf.connect('modified-changed', lambda *_: self.title())
+        self.connect('delete-event', lambda *_: not self.discard())
+        keys = Gtk.AccelGroup()
+        for key, action in (('<Control>s', self.save), ('<Control>o', self.choose), ('<Control>n', self.new)):
+            code, mods = Gtk.accelerator_parse(key)
+            keys.connect(code, mods, 0, lambda *_, a=action: a() or True)
+        self.add_accel_group(keys)
+        if path:
+            self.load(path)
+        self.title()
+
+    def title(self):
+        mark = '• ' if self.buf.get_modified() else ''
+        self.set_title(f'{mark}{os.path.basename(self.path or "Untitled")} - Editor')
+        self.status.set_text(self.path or 'Not saved yet')
+
+    def discard(self):
+        return not self.buf.get_modified() or bool(self.ask('Discard unsaved changes?'))
+
+    def set(self, path, text):
+        self.path = path
+        self.buf.set_text(text)
+        self.buf.set_modified(False)
+        self.title()
+
+    def load(self, path):
+        def read():
+            if not os.path.exists(path):
+                return self.set(path, '')
+            with open(path, encoding='utf-8', newline='') as f:
+                self.set(path, f.read())
+        self.guard(read)
+
+    def new(self):
+        if self.discard():
+            self.set(None, '')
+
+    def dialog(self, action):
+        d = Gtk.FileChooserNative(title='Choose a file', transient_for=self, action=action)
+        d.set_do_overwrite_confirmation(True)
+        path = d.get_filename() if d.run() == Gtk.ResponseType.ACCEPT else None
+        d.destroy()
+        return path
+
+    def choose(self):
+        if self.discard():
+            path = self.dialog(Gtk.FileChooserAction.OPEN)
+            if path:
+                self.load(path)
+
+    def save_as(self):
+        path = self.dialog(Gtk.FileChooserAction.SAVE)
+        if path:
+            self.path = path
+            self.save()
+
+    def save(self):
+        if not self.path:
+            return self.save_as()
+        def write():
+            text = self.buf.get_text(*self.buf.get_bounds(), True)
+            with open(self.path, 'w', encoding='utf-8', newline='') as f:
+                f.write(text)
+            self.buf.set_modified(False)
+            self.title()
+        self.guard(write)
+
+
+class Photos(Shell):
+    TYPES = ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp')
+
+    def __init__(self, path):
+        super().__init__('Photos', tools=[
+            ('go-previous-symbolic', 'Previous', lambda: self.step(-1)), ('go-next-symbolic', 'Next', lambda: self.step(1)),
+            ('zoom-out-symbolic', 'Zoom out', lambda: self.zoom_by(0.8)), ('zoom-in-symbolic', 'Zoom in', lambda: self.zoom_by(1.25)),
+            ('zoom-fit-best-symbolic', 'Fit', lambda: self.show_at(None))])
+        self.bar.set_halign(Gtk.Align.CENTER)
+        self.image = Gtk.Image()
+        self.page.add(self.image)
+        path = os.path.abspath(path or os.path.expanduser('~/Pictures'))
+        folder = path if os.path.isdir(path) else os.path.dirname(path)
+        self.files = sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith(self.TYPES)) \
+            if os.path.isdir(folder) else []
+        self.index = self.files.index(path) if path in self.files else 0
+        self.original, self.scale = None, 1.0
+        GLib.idle_add(self.step, 0)
+
+    def step(self, by):
+        if not self.files:
+            self.status.set_text('No pictures here')
+            return False
+        self.index = (self.index + by) % len(self.files)
+        def load():
+            self.original = GdkPixbuf.Pixbuf.new_from_file(self.files[self.index])
+            self.show_at(None)
+        self.guard(load)
+        return False
+
+    def zoom_by(self, factor):
+        self.show_at(min(max(self.scale * factor, 0.05), 6))
+
+    def show_at(self, scale):
+        if not self.original:
+            return
+        w, h = self.original.get_width(), self.original.get_height()
+        area = self.page.get_allocation()
+        self.scale = scale or min(1.0, (area.width - 30) / w, (area.height - 30) / h)
+        self.image.set_from_pixbuf(self.original.scale_simple(
+            max(1, int(w * self.scale)), max(1, int(h * self.scale)), GdkPixbuf.InterpType.BILINEAR))
+        self.status.set_text(f'{os.path.basename(self.files[self.index])}  ·  {w}×{h}  ·  {self.scale:.0%}')
+
+
+class Terminal(Shell):
+    def __init__(self, path):
+        gi.require_version('Vte', '2.91')
+        from gi.repository import Vte
+        self.Vte = Vte
+        super().__init__('Terminal', tools=[('tab-new-symbolic', 'New tab', self.tab),
+                                            ('edit-copy-symbolic', 'Copy', lambda: self.current().copy_clipboard_format(Vte.Format.TEXT)),
+                                            ('edit-paste-symbolic', 'Paste', lambda: self.current().paste_clipboard())])
+        self.cwd = path if path and os.path.isdir(path) else os.path.expanduser('~')
+        self.tabs = Gtk.Notebook(scrollable=True, show_border=False)
+        self.page.add(self.tabs)
+        self.connect('key-press-event', self.keys)
+        self.tab()
+
+    def current(self):
+        return self.tabs.get_nth_page(self.tabs.get_current_page())
+
+    def tab(self):
+        term = self.Vte.Terminal(scrollback_lines=5000)
+        term.set_font(Pango.FontDescription('JetBrains Mono 11'))
+        def rgba(value):
+            colour = Gdk.RGBA()
+            colour.parse(value)
+            return colour
+        dark = Gtk.Settings.get_default().get_property('gtk-theme-name').lower().endswith('dark')
+        fg, bg = ('#e6e7fb', '#12142a') if dark else ('#1b1e36', '#ffffff')
+        term.set_colors(rgba(fg), rgba(bg), [rgba(c) for c in (
+            '#2b2e4a #e0496e #1f9d74 #b7791f #4c6ef5 #8b5cf6 #0e8fa8 #8c90b0 '
+            '#565a7c #ff6b8a #34c79a #e0a030 #7b93ff #a78bfa #35c3da #b9bcd6').split()])
+        term.spawn_async(self.Vte.PtyFlags.DEFAULT, self.cwd, [os.environ.get('SHELL', '/bin/bash')], None,
+                         GLib.SpawnFlags.DEFAULT, None, None, -1, None, None)
+        term.connect('child-exited', self.closed)
+        term.show()
+        n = self.tabs.append_page(term, Gtk.Label(label=f'Shell {self.tabs.get_n_pages() + 1}'))
+        self.tabs.set_current_page(n)
+        self.tabs.set_show_tabs(n > 0)
+        term.grab_focus()
+
+    def closed(self, term, _status):
+        self.tabs.remove_page(self.tabs.page_num(term))
+        self.tabs.set_show_tabs(self.tabs.get_n_pages() > 1)
+        if not self.tabs.get_n_pages():
+            self.destroy()
+
+    def keys(self, _w, event):
+        both = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
+        if event.state & both == both:
+            action = {Gdk.KEY_C: lambda: self.current().copy_clipboard_format(self.Vte.Format.TEXT),
+                      Gdk.KEY_V: lambda: self.current().paste_clipboard(), Gdk.KEY_T: self.tab}.get(event.keyval)
+            if action:
+                action()
+                return True
+        return False
+
+
+if __name__ == '__main__':
+    apps = {'files': Files, 'editor': Editor, 'photos': Photos, 'terminal': Terminal}
+    if len(sys.argv) < 2 or sys.argv[1] not in apps:
+        sys.exit(__doc__)
+    provider = Gtk.CssProvider()
+    provider.load_from_data(CSS)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    arg = sys.argv[2] if len(sys.argv) > 2 else None
+    if arg and arg.startswith('file:'):
+        arg = Gio.File.new_for_uri(arg).get_path()
+    apps[sys.argv[1]](os.path.abspath(arg) if arg else None).show_all()
+    Gtk.main()
