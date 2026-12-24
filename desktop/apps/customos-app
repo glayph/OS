@@ -15,7 +15,7 @@ CSS = b"""
 .page iconview, .page textview, .page textview text { background: transparent; }
 menubar { padding: 2px 8px; background: transparent; }
 .bar separator { margin: 6px 4px; }
-.group { background: alpha(@theme_selected_bg_color, 0.06); border: 1px solid alpha(@theme_fg_color, 0.07); border-radius: 14px; padding: 4px 4px 2px; }
+.group { background: none; border: 1px solid alpha(@theme_fg_color, 0.14); border-radius: 14px; padding: 4px 4px 2px; }
 .group button { border-radius: 9px; padding: 4px 2px; min-width: 48px; }
 .group button label { font-size: 8pt; }
 .group button:hover { background: alpha(@theme_selected_bg_color, 0.15); }
