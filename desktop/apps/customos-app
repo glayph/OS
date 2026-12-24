@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """CustomOS glass apps: customos-app files|editor|photos|terminal [path]"""
-import os, shutil, subprocess, sys, time
+import json, os, shutil, subprocess, sys, time
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
@@ -9,12 +9,18 @@ CSS = b"""
 .side { background: alpha(@theme_selected_bg_color, 0.07); border-radius: 18px; margin: 10px 0 10px 10px; padding: 8px; }
 .side button { border-radius: 12px; padding: 8px 12px; background: none; border: none; box-shadow: none; }
 .side button:hover { background: alpha(@theme_selected_bg_color, 0.13); }
-.bar { padding: 4px 12px 0; }
+.bar { padding: 8px 10px 0; }
 .bar button { border-radius: 999px; min-width: 34px; min-height: 34px; }
 .page { margin: 10px; border-radius: 18px; border: 1px solid alpha(@theme_fg_color, 0.09); background: @theme_base_color; padding: 8px; }
 .page iconview, .page textview, .page textview text { background: transparent; }
 menubar { padding: 2px 8px; background: transparent; }
 .bar separator { margin: 6px 4px; }
+.group { background: alpha(@theme_selected_bg_color, 0.06); border: 1px solid alpha(@theme_fg_color, 0.07); border-radius: 14px; padding: 4px 4px 2px; }
+.group button { border-radius: 9px; padding: 4px 2px; min-width: 48px; }
+.group button label { font-size: 8pt; }
+.group button:hover { background: alpha(@theme_selected_bg_color, 0.15); }
+.group-title { font-size: 7.5pt; font-weight: bold; opacity: 0.5; }
+.page.term { padding: 0; margin: 6px; }
 .status { padding: 0 16px 8px; opacity: 0.6; }
 """
 
@@ -30,18 +36,34 @@ def button(icon, tip, action, label=None):
     return b
 
 
+PREFS = os.path.join(GLib.get_user_config_dir(), 'customos', 'apps.json')
+
+
+def load_prefs():
+    try:
+        with open(PREFS) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 class Shell(Gtk.Window):
     """Menu bar, command toolbar, sidebar, content card and status line.
 
     Each app lists its commands once: (menu, label, icon or None, shortcut, method).
-    A command with an icon is also a toolbar button; None starts a new group.
+    GROUPS lays the toolbar out as titled cards: (title, [(command, short name, icon)]).
+    The View menu can hide the whole toolbar or any one card; the choice is remembered.
     """
+    GROUPS = []
+
     def __init__(self, title):
         super().__init__(title=title)
-        self.set_default_size(920, 580)
+        self.app_name = title
+        self.set_default_size(960, 640)
         self.connect('destroy', Gtk.main_quit)
         self.outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.menubar, self.bar = Gtk.MenuBar(), Gtk.Box(spacing=2)
+        self.menubar, self.bar = Gtk.MenuBar(), Gtk.Box(spacing=6, no_show_all=True)
         self.bar.get_style_context().add_class('bar')
         body, main = Gtk.Box(), Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, no_show_all=True)
@@ -84,12 +106,68 @@ class Shell(Gtk.Window):
                 item.get_child().set_accel(code, mods)
                 self.shortcuts[(Gdk.keyval_to_lower(code), int(mods))] = action
             menus[menu].add(item)
-            if icon:
-                last = self.bar.get_children()[-1:]
-                if last and getattr(self, 'bar_group', menu) != menu:
-                    self.bar.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
-                self.bar_group = menu
-                self.bar.add(button(icon, f'{label}  {Gtk.accelerator_get_label(*Gtk.accelerator_parse(key)) if key else ""}', action))
+        if self.GROUPS:
+            self.build_toolbar(menus['View'])
+
+    def build_toolbar(self, view_menu):
+        saved = load_prefs().get(self.app_name, {})
+        hidden = saved.get('hidden', [])
+        self.cards, self.group_items = {}, {}
+        for title, items in self.GROUPS:
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            card.get_style_context().add_class('group')
+            grid = Gtk.Grid(column_homogeneous=True, row_spacing=2, column_spacing=2, valign=Gtk.Align.START, vexpand=False)
+            columns = (len(items) + 1) // 2
+            for n, (command, short, icon) in enumerate(items):
+                b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, can_focus=False, tooltip_text=self.tip(command))
+                content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+                content.add(Gtk.Label(label=short))
+                b.add(content)
+                b.connect('clicked', lambda _b, a=self.actions[command]: a())
+                grid.attach(b, n % columns, n // columns, 1, 1)
+            card.add(grid)
+            name = Gtk.Label(label=title, valign=Gtk.Align.END)
+            name.get_style_context().add_class('group-title')
+            card.add(name)
+            card.show_all()
+            card.set_no_show_all(True)
+            card.set_visible(title not in hidden)
+            self.cards[title] = card
+            self.bar.add(card)
+        view_menu.add(Gtk.SeparatorMenuItem())
+        self.toolbar_item = Gtk.CheckMenuItem(label='Show toolbar', active=saved.get('toolbar', True))
+        code, mods = Gtk.accelerator_parse('<Ctrl><Shift>b')
+        self.toolbar_item.get_child().set_accel(code, mods)
+        self.shortcuts[(code, int(mods))] = lambda: self.toolbar_item.set_active(not self.toolbar_item.get_active())
+        self.toolbar_item.connect('toggled', lambda *_: self.apply_toolbar())
+        view_menu.add(self.toolbar_item)
+        groups, menu = Gtk.MenuItem(label='Toolbar groups'), Gtk.Menu()
+        for title, card in self.cards.items():
+            item = Gtk.CheckMenuItem(label=title, active=title not in hidden)
+            item.connect('toggled', lambda i, c=card: (c.set_visible(i.get_active()), self.apply_toolbar()))
+            self.group_items[title] = item
+            menu.add(item)
+        groups.set_submenu(menu)
+        view_menu.add(groups)
+        self.bar.set_visible(self.toolbar_item.get_active())
+
+    def tip(self, command):
+        for (key, mods), action in self.shortcuts.items():
+            if action is self.actions[command]:
+                return f'{command}  ({Gtk.accelerator_get_label(key, Gdk.ModifierType(mods))})'
+        return command
+
+    def apply_toolbar(self):
+        shown = self.toolbar_item.get_active()
+        self.bar.set_visible(shown)
+        data = load_prefs()
+        data[self.app_name] = {'toolbar': shown, 'hidden': [t for t, i in self.group_items.items() if not i.get_active()]}
+        def write():
+            os.makedirs(os.path.dirname(PREFS), exist_ok=True)
+            with open(PREFS, 'w') as f:
+                json.dump(data, f)
+        self.guard(write)
 
     def on_key(self, _w, event):
         mods = int(event.state & Gtk.accelerator_get_default_mod_mask())
@@ -160,6 +238,19 @@ def human(size):
 
 
 class Files(Shell):
+    GROUPS = [
+        ('New', [('New folder', 'Folder', 'folder-new-symbolic'), ('New file', 'File', 'document-new-symbolic'),
+                 ('Open', 'Open', 'document-open-symbolic'), ('Open terminal here', 'Terminal', 'utilities-terminal-symbolic')]),
+        ('Clipboard', [('Cut', 'Cut', 'edit-cut-symbolic'), ('Copy', 'Copy', 'edit-copy-symbolic'), ('Paste', 'Paste', 'edit-paste-symbolic'),
+                       ('Copy path', 'Path', 'insert-link-symbolic'), ('Duplicate', 'Duplicate', 'view-paged-symbolic')]),
+        ('Organise', [('Rename', 'Rename', 'document-edit-symbolic'), ('Move to trash', 'Trash', 'user-trash-symbolic'),
+                      ('Delete permanently', 'Delete', 'edit-delete-symbolic'), ('Properties', 'Info', 'document-properties-symbolic')]),
+        ('Select', [('Select all', 'All', 'edit-select-all-symbolic'), ('Select none', 'None', 'edit-clear-symbolic')]),
+        ('View', [('Show hidden files', 'Hidden', 'view-reveal-symbolic'), ('Grid or list', 'Layout', 'view-list-symbolic'),
+                  ('Bigger icons', 'Bigger', 'zoom-in-symbolic'), ('Smaller icons', 'Smaller', 'zoom-out-symbolic'),
+                  ('Refresh', 'Refresh', 'view-refresh-symbolic')]),
+    ]
+
     def __init__(self, path):
         super().__init__('Files')
         home = os.path.expanduser('~')
@@ -451,6 +542,17 @@ class Files(Shell):
 
 
 class Editor(Shell):
+    GROUPS = [
+        ('File', [('New', 'New', 'document-new-symbolic'), ('Open', 'Open', 'document-open-symbolic'),
+                  ('Save', 'Save', 'document-save-symbolic'), ('Save as', 'Save as', 'document-save-as-symbolic')]),
+        ('History', [('Undo', 'Undo', 'edit-undo-symbolic'), ('Redo', 'Redo', 'edit-redo-symbolic')]),
+        ('Clipboard', [('Cut', 'Cut', 'edit-cut-symbolic'), ('Copy', 'Copy', 'edit-copy-symbolic'),
+                       ('Paste', 'Paste', 'edit-paste-symbolic'), ('Select all', 'All', 'edit-select-all-symbolic')]),
+        ('Find', [('Find and replace', 'Replace', 'edit-find-replace-symbolic'), ('Go to line', 'Line', 'go-jump-symbolic')]),
+        ('View', [('Wrap lines', 'Wrap', 'format-justify-fill-symbolic'), ('Line numbers', 'Numbers', 'view-list-symbolic'),
+                  ('Zoom in', 'Zoom in', 'zoom-in-symbolic'), ('Zoom out', 'Zoom out', 'zoom-out-symbolic')]),
+    ]
+
     def __init__(self, path):
         gi.require_version('GtkSource', '4')
         from gi.repository import GtkSource
@@ -615,6 +717,17 @@ class Editor(Shell):
 
 
 class Photos(Shell):
+    GROUPS = [
+        ('File', [('Open', 'Open', 'document-open-symbolic'), ('Save a copy', 'Save copy', 'document-save-as-symbolic'),
+                  ('Set as wallpaper', 'Wallpaper', 'preferences-desktop-wallpaper-symbolic'), ('Move to trash', 'Trash', 'user-trash-symbolic')]),
+        ('Edit', [('Rotate left', 'Left', 'object-rotate-left-symbolic'), ('Rotate right', 'Right', 'object-rotate-right-symbolic'),
+                  ('Flip', 'Flip', 'object-flip-horizontal-symbolic'), ('Copy image', 'Copy', 'edit-copy-symbolic')]),
+        ('Browse', [('Previous', 'Previous', 'go-previous-symbolic'), ('Next', 'Next', 'go-next-symbolic'),
+                    ('Slideshow', 'Play', 'media-playback-start-symbolic'), ('Full screen', 'Full', 'view-fullscreen-symbolic')]),
+        ('Zoom', [('Zoom in', 'In', 'zoom-in-symbolic'), ('Zoom out', 'Out', 'zoom-out-symbolic'),
+                  ('Fit', 'Fit', 'zoom-fit-best-symbolic'), ('Actual size', '100%', 'zoom-original-symbolic')]),
+    ]
+
     TYPES = ('.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp')
 
     def __init__(self, path):
@@ -730,7 +843,10 @@ class Terminal(Shell):
         self.Vte = Vte
         super().__init__('Terminal')
         self.cwd = path if path and os.path.isdir(path) else os.path.expanduser('~')
-        self.tabs = Gtk.Notebook(scrollable=True, show_border=False)
+        self.status.set_no_show_all(True)
+        self.status.hide()
+        self.page.get_style_context().add_class('term')
+        self.tabs = Gtk.Notebook(scrollable=True, show_border=False, show_tabs=False)
         self.page.add(self.tabs)
         self.commands([
             ('File', 'New tab', 'tab-new-symbolic', '<Ctrl><Shift>t', self.tab),

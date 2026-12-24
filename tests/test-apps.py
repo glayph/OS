@@ -78,6 +78,15 @@ for label in ('Select all', 'Select none', 'Sort by name', 'Sort by size', 'Sort
 run(f, 'Grid or list'); run(f, 'Bigger icons'); run(f, 'Smaller icons')
 f.go(tmp); f.search.set_text('a.t'); pump(0.5); check('search', names() == ['a.txt'])
 
+# ---- toolbar show/hide
+for win in (f,):
+    win.toolbar_item.set_active(False); check('toolbar hides', not win.bar.get_visible())
+    win.toolbar_item.set_active(True); check('toolbar returns', win.bar.get_visible())
+    win.group_items['Select'].set_active(False); check('group hides', not win.cards['Select'].get_visible())
+    again = app.Files(tmp); check('choice remembered', not again.group_items['Select'].get_active())
+    again.disconnect_by_func(Gtk.main_quit); again.destroy()
+    win.group_items['Select'].set_active(True)
+
 # ---- Editor
 e = app.Editor(p('a.txt')); e.show_all(); pump()
 e.ask = lambda *a: True
@@ -111,8 +120,12 @@ if shutil.which('customos-wallpaper'):
     run(v, 'Set as wallpaper'); check('wallpaper', not v.status.get_text().startswith('Failed'))
 open(p('3.png'), 'w').write('broken'); v.load_folder(p('3.png')); v.step(0); check('broken image', v.original is None)
 
+for w in (f, e, v):
+    check(w.app_name + ' toolbar fits', w.bar.get_preferred_width()[0] <= 960)
+
 # ---- Terminal
 t = app.Terminal(tmp); t.show_all(); pump(1)
+check('terminal has no toolbar', not t.bar.get_children())
 run(t, 'New tab'); check('two tabs', t.tabs.get_n_pages() == 2)
 for label in ('Copy', 'Paste', 'Select all', 'Clear', 'Zoom in', 'Zoom out', 'Normal size', 'Full screen', 'Full screen', 'Close tab'):
     run(t, label)
