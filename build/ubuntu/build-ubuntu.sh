@@ -47,6 +47,33 @@ in_root apt-get update -q
 in_root apt-get install -y -q $(grep -v '^#' "$HERE/packages.txt")
 in_root apt-get upgrade -y -q
 
+# Ubuntu's picom package autostarts picom with no config; customos-profile owns the compositor.
+rm -f "$R/etc/xdg/autostart/picom.desktop"
+# The stock failsafe session starts xfce4-panel and xfdesktop, which this image replaces and does not ship.
+in_root python3 - <<'PY'
+import xml.etree.ElementTree as ET
+path = '/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml'
+tree = ET.parse(path)
+safe = tree.find("./property[@name='sessions']/property[@name='Failsafe']")
+keep = []
+for n in range(int(safe.find("./property[@name='Count']").get('value'))):
+    group = [safe.find(f"./property[@name='Client{n}_{k}']") for k in ('Command', 'Priority', 'PerScreen')]
+    for item in group:
+        safe.remove(item)
+    if group[0][0].get('value') not in ('xfce4-panel', 'xfdesktop'):
+        keep.append(group)
+for n, group in enumerate(keep):
+    for item in group:
+        item.set('name', f"Client{n}_{item.get('name').split('_')[1]}")
+        safe.append(item)
+safe.find("./property[@name='Count']").set('value', str(len(keep)))
+tree.write(path, encoding='UTF-8', xml_declaration=True)
+PY
+# x11-common's Xsession.d scripts call has_option, which LightDM's session wrapper does not define.
+cat >"$R/etc/X11/Xsession.d/20customos_has_option" <<'SH'
+has_option() { grep -qs "^$1\$" /etc/X11/Xsession.options; }
+SH
+
 echo "== GTK theme"
 curl -sfL -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/releases/download/$ADW_VER/adw-gtk3$ADW_VER.tar.xz"
 echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c

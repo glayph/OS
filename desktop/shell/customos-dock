@@ -1277,6 +1277,16 @@ class App(Gtk.Application):
     def __init__(self):
         super().__init__(application_id='org.customos.Dock', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.dock = None
+        self.restart_id = 0
+
+    def restart_soon(self, *_):
+        if self.restart_id:
+            GLib.source_remove(self.restart_id)
+        # A profile switch toggles twice (xfwm4 off, picom on): wait for it to settle.
+        self.restart_id = GLib.timeout_add_seconds(3, self.restart)
+
+    def restart(self):
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
 
     def do_command_line(self, command_line):
         if self.dock is None:
@@ -1284,6 +1294,8 @@ class App(Gtk.Application):
             self.dock = Dock(self)
             self.dock.desktop = Desktop(self.dock)
             self.dock.topbar = TopBar(self.dock)
+            # Window visuals are fixed at creation, so a compositor switch needs a fresh process.
+            Gdk.Screen.get_default().connect('composited-changed', self.restart_soon)
         arguments = command_line.get_arguments()[1:]
         if '--desktop-menu' in arguments:
             pointer = Gdk.Display.get_default().get_default_seat().get_pointer().get_position()

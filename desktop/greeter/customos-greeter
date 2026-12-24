@@ -34,6 +34,9 @@ button:hover { background: #ffffff; }
 """
 
 
+SHADOW = 64  # room around the login card: 18px offset + 46px blur
+
+
 class Greeter:
     def __init__(self):
         self.ldm = LightDM.Greeter()
@@ -92,7 +95,13 @@ class Greeter:
         self.message.get_style_context().add_class('hint')
         for widget in (avatar, name, self.entry, self.message):
             self.card.add(widget)
-        layers.add_overlay(self.card)
+        # The margins sit inside the overlay child so the card's shadow is not clipped.
+        for side in ('start', 'end', 'bottom'):
+            self.card.set_property('margin-' + side, SHADOW)
+        self.card.set_margin_top(2 * SHADOW)
+        holder = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        holder.add(self.card)
+        layers.add_overlay(holder)
 
         power = Gtk.Box(spacing=4, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=16)
         for icon, tip, allowed, action in (
@@ -133,10 +142,10 @@ class Greeter:
                 offset = int(24 * (1 - (1 + 2.70158 * u ** 3 + 1.70158 * u ** 2)))
                 self.card.set_opacity(min(t * 2, 1))
             if shake:
-                self.card.set_margin_start(max(offset, 0) * 2)
-                self.card.set_margin_end(max(-offset, 0) * 2)
+                self.card.set_margin_start(SHADOW + max(offset, 0) * 2)
+                self.card.set_margin_end(SHADOW + max(-offset, 0) * 2)
             else:
-                self.card.set_margin_top(48 + 2 * offset)
+                self.card.set_margin_top(2 * SHADOW + 2 * offset)
             return step < frames
         GLib.timeout_add(16, frame)
 
