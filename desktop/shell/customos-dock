@@ -22,7 +22,7 @@ from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck  #
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'customos')
 PINS = os.path.join(CONF, 'dock.json')
-DEFAULT_PINS = ['customos-browser.desktop', 'thunar.desktop',
+DEFAULT_PINS = ['org.gnome.Epiphany.desktop', 'epiphany.desktop', 'thunar.desktop',
                 'xfce4-terminal.desktop']
 SETTINGS = os.path.join(CONF, 'settings.json')
 DEFAULTS = {'size': 'compact', 'float': True, 'animations': True, 'clock24': True, 'night': False}

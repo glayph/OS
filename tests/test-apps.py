@@ -132,37 +132,6 @@ for label in ('Copy', 'Paste', 'Select all', 'Clear', 'Zoom in', 'Zoom out', 'No
 check('one tab', t.tabs.get_n_pages() == 1)
 t.current().feed_child(b'echo ok > typed.txt\n'); pump(1.5); check('shell runs commands', os.path.exists(p('typed.txt')))
 
-# ---- Browser (local files only, no network)
-app.Browser.SANDBOX = os.environ.get('NO_SANDBOX') != '1'
-app.Browser.DATA = p('browser.json')
-open(p('one.html'), 'w').write('<title>One</title>hello hello <a href="two.html">two</a>')
-open(p('two.html'), 'w').write('<title>Two</title>second')
-b = app.Browser('file://' + p('one.html')); b.show_all(); pump(4)
-b.ask = lambda *a: True
-check('page loads', b.view().get_title() == 'One')
-check('address shows url', b.address.get_text().endswith('one.html'))
-for text, start in (('example.com', 'https://example.com'), ('localhost:8000', 'https://localhost'), ('two words', 'https://duckduckgo.com/?q=two%20words'), ('javascript:alert(1)', 'https://duckduckgo.com')):
-    check('address ' + text, b.target(text).startswith(start))
-b.navigate('file://' + p('two.html')); pump(2); check('navigate', b.view().get_title() == 'Two')
-run(b, 'Back'); pump(2); check('web back', b.view().get_title() == 'One')
-run(b, 'Forward'); pump(2); check('web forward', b.view().get_title() == 'Two')
-check('history saved', len(b.data['history']) == 2)
-run(b, 'Bookmark this page'); run(b, 'Bookmark this page'); check('bookmark once', len(b.data['bookmarks']) == 1)
-run(b, 'New tab'); pump(1); check('new tab', b.tabs.get_n_pages() == 2)
-run(b, 'Next tab'); run(b, 'Previous tab'); run(b, 'Close tab'); check('close tab', b.tabs.get_n_pages() == 1)
-for label in ('Reload', 'Stop', 'Zoom in', 'Zoom out', 'Normal size', 'Full screen', 'Full screen', 'Find in page', 'Copy link',
-              'Bookmarks', 'History', 'Address bar', 'Search with Google', 'Home'):
-    run(b, label)
-check('engine', b.target('x y').startswith('https://www.google.com'))
-run(b, 'JavaScript on or off'); check('js off', not b.settings.get_enable_javascript()); run(b, 'JavaScript on or off')
-b.view().load_uri('file://' + p('one.html')); pump(2); run(b, 'Page source'); pump(2); check('source tab', b.tabs.get_n_pages() == 2)
-run(b, 'Close tab'); run(b, 'Reopen closed tab'); pump(1)
-run(b, 'Clear browsing data'); check('cleared', b.data['history'] == [] and b.data['bookmarks'])
-q = app.Browser('file://' + p('one.html'), private=True); q.show_all(); pump(3)
-check('private keeps no history', q.data['history'] == [] and q.view().get_title() == 'One')
-q.disconnect_by_func(Gtk.main_quit); q.destroy()
-check('Web toolbar fits', b.bar.get_preferred_width()[0] <= 1100)
-
 shutil.rmtree(tmp)
 print(f'passed={passed} failed={len(failed)}')
 print('\n'.join(failed))
