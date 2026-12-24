@@ -5,3 +5,4 @@ Icon=system-file-manager
 Exec=customos-app files %f
 Categories=System;FileManager;
 MimeType=inode/directory
+StartupWMClass=customos-files

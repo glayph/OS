@@ -31,6 +31,7 @@ install_files() {
     run install -Dm644 "$d/animations/picom.conf" "$t/etc/xdg/customos/picom.conf"
     run install -Dm644 "$d/xfce-session/customos-session.desktop" "$t/etc/xdg/autostart/customos-session.desktop"
     run install -Dm755 "$d/shell/customos-dock" "$t/usr/local/bin/customos-dock"
+    run install -Dm644 "$d/shell/customos_windows.py" "$t/usr/local/lib/customos/customos_windows.py"
     run install -Dm755 "$d/shell/customos-wallpaper" "$t/usr/local/bin/customos-wallpaper"
     run install -Dm644 "$d/shell/customos-dock.desktop" "$t/etc/xdg/autostart/customos-dock.desktop"
     run install -Dm644 "$d/shell/customos-live.desktop" "$t/etc/xdg/autostart/customos-live.desktop"

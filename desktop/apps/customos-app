@@ -910,6 +910,9 @@ if __name__ == '__main__':
     apps = {'files': Files, 'editor': Editor, 'photos': Photos, 'terminal': Terminal}
     if len(sys.argv) < 2 or sys.argv[1] not in apps:
         sys.exit(__doc__)
+    # One window class per app, so the dock and Alt+Tab can tell them apart.
+    GLib.set_prgname('customos-' + sys.argv[1])
+    Gdk.set_program_class('customos-' + sys.argv[1])
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

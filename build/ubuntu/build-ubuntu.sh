@@ -68,11 +68,24 @@ for n, group in enumerate(keep):
         safe.append(item)
 safe.find("./property[@name='Count']").set('value', str(len(keep)))
 tree.write(path, encoding='UTF-8', xml_declaration=True)
+
+# Alt+Tab belongs to the CustomOS switcher.
+path = '/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml'
+tree = ET.parse(path)
+for parent in tree.iter('property'):
+    for item in list(parent):
+        if item.get('name') in ('<Alt>Tab', '<Alt><Shift>Tab'):
+            parent.remove(item)
+tree.write(path, encoding='UTF-8', xml_declaration=True)
 PY
 # x11-common's Xsession.d scripts call has_option, which LightDM's session wrapper does not define.
 cat >"$R/etc/X11/Xsession.d/20customos_has_option" <<'SH'
 has_option() { grep -qs "^$1\$" /etc/X11/Xsession.options; }
 SH
+
+if [[ -f $R/etc/xdg/autostart/blueman.desktop ]]; then
+    sed -i 's|^Exec=.*|Exec=sh -c "ls /sys/class/bluetooth/hci* >/dev/null 2>\&1 \&\& exec blueman-applet"|' "$R/etc/xdg/autostart/blueman.desktop"
+fi
 
 echo "== GTK theme"
 curl -sfL -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/releases/download/$ADW_VER/adw-gtk3$ADW_VER.tar.xz"
@@ -97,6 +110,7 @@ install -Dm755 "$D/animations/customos-profile" "$R/usr/local/bin/customos-profi
 install -Dm755 "$D/xfce-session/customos-session" "$R/usr/local/bin/customos-session"
 install -Dm644 "$D/animations/picom.conf" "$R/etc/xdg/customos/picom.conf"
 install -Dm644 "$D/xfce-session/customos-session.desktop" "$R/etc/xdg/autostart/customos-session.desktop"
+install -Dm644 "$D/shell/customos_windows.py" "$R/usr/local/lib/customos/customos_windows.py"
 for f in customos-dock customos-wallpaper; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
 for f in customos-dock customos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
 install -Dm644 "$D/shell/customos-wallpaper.desktop" "$R/usr/share/applications/customos-wallpaper.desktop"
@@ -128,6 +142,7 @@ PICOM_VER=v12.5
 curl -sfL -o "$WORK/dl/picom.tar.gz" "https://codeload.github.com/yshui/picom/tar.gz/refs/tags/$PICOM_VER"
 echo "627fa5d7c590df3ba8d2c41eb35d3859f7826bd28fa49e92a0e04fb60ed77904  $WORK/dl/picom.tar.gz" | sha256sum -c
 mkdir -p "$WORK/picom" && tar -xf "$WORK/dl/picom.tar.gz" -C "$WORK/picom" --strip-components=1
+patch -d "$WORK/picom" -p1 <"$HERE/picom-shadow-strength.patch"
 meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"
@@ -178,11 +193,11 @@ if loadfont /boot/grub/fonts/unicode.pf2; then
     set color_highlight=white/blue
 fi
 menuentry "CustomOS 2.0 (live)" {
-    linux /casper/vmlinuz boot=casper quiet splash ---
+    linux /casper/vmlinuz boot=casper fsck.mode=skip quiet splash ---
     initrd /casper/initrd
 }
 menuentry "CustomOS 2.0 (safe graphics)" {
-    linux /casper/vmlinuz boot=casper nomodeset ---
+    linux /casper/vmlinuz boot=casper fsck.mode=skip nomodeset ---
     initrd /casper/initrd
 }
 EOT

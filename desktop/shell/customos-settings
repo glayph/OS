@@ -1,35 +1,32 @@
 #!/usr/bin/env python3
-"""CustomOS Settings: sidebar on the left, one page of cards on the right.
+"""CustomOS Settings: a sidebar with coloured icons, grouped rows on the right.
 
 customos-settings [system|display|sound|network|personalize|taskbar|apps]
 """
-import glob
 import json
 import os
 import platform
 import shutil
 import subprocess
 import sys
+import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'customos')
+ACCENTS = [('none', '#8a8a93'), ('#3b82f6', '#3b82f6'), ('#8b5cf6', '#8b5cf6'), ('#ec4899', '#ec4899'),
+           ('#ef4444', '#ef4444'), ('#f59e0b', '#f59e0b'), ('#22c55e', '#22c55e'), ('#14b8a6', '#14b8a6')]
 
-CSS = b"""
-.cs-side { background: alpha(@accent_color, 0.06); padding: 14px 10px; margin: 12px 0 12px 12px; border-radius: 18px;
-           border: 1px solid alpha(@theme_fg_color, 0.07); }
-.cs-side row { border-radius: 12px; padding: 10px 14px; margin-bottom: 2px; }
-.cs-side row:hover { background: alpha(@accent_color, 0.09); }
-.cs-side row:selected { color: white; background-image: linear-gradient(135deg, @accent_color, #4fa8e8);
-                        box-shadow: 0 4px 12px alpha(@accent_color, 0.30); }
-.cs-title { font-size: 22pt; font-weight: 300; }
-.cs-card { background-image: linear-gradient(160deg, alpha(white, 0.75), alpha(white, 0.25));
-           background-color: alpha(@theme_fg_color, 0.03); border: 1px solid alpha(@theme_fg_color, 0.08);
-           border-radius: 16px; padding: 16px 20px; box-shadow: 0 2px 10px alpha(#383478, 0.07); }
-.cs-note { color: alpha(@theme_fg_color, 0.6); font-size: 9pt; }
-"""
+
+def read(name, default=''):
+    try:
+        with open(os.path.join(CONF, name)) as f:
+            return f.read().strip()
+    except OSError:
+        return default
 
 
 def run(*command):
@@ -39,6 +36,11 @@ def run(*command):
         return ''
 
 
+def later(work, done):
+    """Run a slow command off the UI thread so pages open at once."""
+    threading.Thread(target=lambda: GLib.idle_add(done, work()), daemon=True).start()
+
+
 def spawn(*command):
     if shutil.which(command[0]):
         subprocess.Popen(command)
@@ -46,9 +48,8 @@ def spawn(*command):
 
 def saved():
     try:
-        with open(os.path.join(CONF, 'settings.json')) as f:
-            return json.load(f)
-    except (OSError, ValueError):
+        return json.loads(read('settings.json', '{}'))
+    except ValueError:
         return {}
 
 
@@ -60,20 +61,96 @@ def save(key, value):
         json.dump(data, f)
 
 
-def card(title, control=None, note=''):
-    box = Gtk.Box(spacing=16)
-    box.get_style_context().add_class('cs-card')
+def styled(widget, *names):
+    for name in names:
+        widget.get_style_context().add_class(name)
+    return widget
+
+
+def css(dark):
+    bg, side, card, fg = (('#1b1d2b', '#232537', '#272a3e', '#eef0ff') if dark
+                          else ('#f3f4f9', '#e9eaf3', '#ffffff', '#171a2e'))
+    accent = read('accent') or ('#8b7cff' if dark else '#5b48e0')
+    tiles = ''.join(f'.cs .tile-{n} {{ background: {c}; }}\n' for n, c in (
+        ('system', '#6b7280'), ('display', '#0ea5e9'), ('sound', '#ec4899'), ('network', '#3b82f6'),
+        ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b')))
+    dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
+    return f"""
+    .cs {{ background: {bg}; color: {fg}; font-family: Inter, sans-serif; font-size: 10pt; }}
+    .cs label {{ color: {fg}; }}
+    .cs .side {{ background: {side}; padding: 12px 10px; }}
+    .cs .side list, .cs scrolledwindow, .cs viewport {{ background: transparent; }}
+    .cs .side row {{ border-radius: 9px; padding: 6px 8px; margin: 1px 0; background: transparent; outline: none; }}
+    .cs .side row:hover {{ background: alpha({fg}, 0.06); }}
+    .cs .side row:selected {{ background: {accent}; }}
+    .cs .side row:selected label {{ color: #ffffff; }}
+    .cs .tile {{ border-radius: 7px; min-width: 24px; min-height: 24px; }}
+    .cs .tile image {{ color: #ffffff; }}
+    {tiles}
+    .cs .avatar {{ min-width: 38px; min-height: 38px; border-radius: 19px; background: {accent}; color: #ffffff;
+                  font-weight: 700; font-size: 13pt; }}
+    .cs .avatar label, .cs label.avatar {{ color: #ffffff; }}
+    .cs .title {{ font-size: 18pt; font-weight: 700; }}
+    .cs .section {{ font-size: 8.5pt; font-weight: 600; color: alpha({fg}, 0.55); }}
+    .cs .group {{ background: {card}; border-radius: 12px; border: 1px solid alpha({fg}, 0.07); }}
+    .cs .item {{ padding: 9px 14px; min-height: 30px; }}
+    .cs .item.divided {{ border-top: 1px solid alpha({fg}, 0.07); }}
+    .cs .note, .cs .value {{ color: alpha({fg}, 0.55); }}
+    .cs .note {{ font-size: 8.5pt; }}
+    .cs button {{ background: alpha({fg}, 0.07); color: {fg}; border: none; box-shadow: none; text-shadow: none;
+                 border-radius: 8px; padding: 2px 12px; min-height: 26px; }}
+    .cs button:hover {{ background: alpha({fg}, 0.13); }}
+    .cs entry {{ background: alpha({fg}, 0.06); color: {fg}; border: 1px solid alpha({fg}, 0.08); box-shadow: none;
+                border-radius: 8px; min-height: 28px; }}
+    .cs entry:focus {{ border-color: {accent}; }}
+    .cs switch {{ border-radius: 12px; border: none; background: alpha({fg}, 0.18); box-shadow: none; }}
+    .cs switch:checked {{ background: {accent}; }}
+    .cs switch slider {{ border-radius: 10px; min-width: 20px; min-height: 20px; margin: 2px; border: none;
+                        background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }}
+    .cs switch image {{ color: transparent; }}
+    .cs .segments button {{ border-radius: 0; margin: 0; }}
+    .cs .segments button:first-child {{ border-radius: 8px 0 0 8px; }}
+    .cs .segments button:last-child {{ border-radius: 0 8px 8px 0; }}
+    .cs .segments button:checked {{ background: {accent}; }}
+    .cs .segments button:checked label {{ color: #ffffff; }}
+    .cs button.dot {{ min-width: 20px; min-height: 20px; padding: 0; border-radius: 10px; border: 2px solid transparent; }}
+    .cs button.dot.chosen {{ border-color: {fg}; }}
+    {dots}
+    .cs scale trough {{ min-height: 6px; border-radius: 3px; border: none; background: alpha({fg}, 0.12); }}
+    .cs scale highlight {{ min-height: 6px; border-radius: 3px; border: none; background: {accent}; }}
+    .cs scale slider {{ min-width: 18px; min-height: 18px; margin: -6px; border-radius: 9px; border: none;
+                       background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }}
+    """.encode()
+
+
+def row(title, control=None, note=''):
+    box = styled(Gtk.Box(spacing=12), 'item')
     text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
-    text.add(Gtk.Label(label=title, xalign=0))
+    text.add(Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END))
     if note:
-        label = Gtk.Label(label=note, xalign=0, wrap=True, max_width_chars=46)
-        label.get_style_context().add_class('cs-note')
-        text.add(label)
+        text.add(styled(Gtk.Label(label=note, xalign=0, wrap=True, max_width_chars=48), 'note'))
     box.pack_start(text, True, True, 0)
     if control:
         control.set_valign(Gtk.Align.CENTER)
         box.pack_end(control, False, False, 0)
     return box
+
+
+def group(*rows, heading=''):
+    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    if heading:
+        outer.add(styled(Gtk.Label(label=heading.upper(), xalign=0, margin_start=14), 'section'))
+    card = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), 'group')
+    for index, item in enumerate(rows):
+        if index:
+            styled(item, 'divided')
+        card.add(item)
+    outer.add(card)
+    return outer
+
+
+def value(text):
+    return styled(Gtk.Label(label=text, selectable=False), 'value')
 
 
 def button(label, *command):
@@ -88,136 +165,192 @@ def switch(active, action):
     return widget
 
 
-def combo(choices, active, action):
-    widget = Gtk.ComboBoxText()
+def segments(choices, active, action):
+    box = styled(Gtk.Box(), 'segments')
+    first = None
     for key, label in choices:
-        widget.append(key, label)
-    widget.set_active_id(active)
-    widget.connect('changed', lambda w: action(w.get_active_id()))
-    return widget
+        item = Gtk.RadioButton(group=first, label=label, draw_indicator=False)
+        first = first or item
+        item.set_active(key == active)
+        item.connect('toggled', lambda w, k=key: w.get_active() and action(k))
+        box.add(item)
+    return box
 
 
 def system():
     with open('/proc/meminfo') as f:
-        memory = int(f.readline().split()[1]) / 1048576
+        info = dict((line.split(':')[0], int(line.split()[1])) for line in f)
     disk = shutil.disk_usage('/')
-    return [card('Device name', Gtk.Label(label=platform.node())),
-            card('Memory', Gtk.Label(label=f'{memory:.1f} GB')),
-            card('Storage', Gtk.Label(label=f'{disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB')),
-            card('Kernel', Gtk.Label(label=platform.release())),
-            card('Power', button('Open', 'xfce4-power-manager-settings'), 'Sleep, lid and battery behaviour')]
+    used = 1 - info['MemAvailable'] / info['MemTotal']
+    return [group(row('Device name', value(platform.node())),
+                  row('Kernel', value(platform.release())), heading='About'),
+            group(row('Memory', value(f"{info['MemTotal'] / 1048576:.1f} GB · {used:.0%} in use")),
+                  row('Storage', value(f'{disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB')),
+                  heading='Hardware'),
+            group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'))]
 
 
 def display():
-    return [card('Resolution and monitors', button('Open', 'xfce4-display-settings')),
-            card('Night light', switch(saved().get('night', False), lambda v: save('night', v)),
-                 'Warmer colours in the evening')]
+    return [group(row('Night light', switch(saved().get('night', False), lambda v: save('night', v)),
+                      'Warmer colours in the evening'),
+                  row('Resolution and monitors', button('Open', 'xfce4-display-settings')))]
 
 
 def sound():
-    parts = run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@').split()
     scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-    scale.set_size_request(220, -1)
+    scale.set_size_request(240, -1)
     scale.set_draw_value(False)
-    scale.set_value(float(parts[1]) * 100 if len(parts) > 1 else 0)
-    scale.set_sensitive(len(parts) > 1)
-    scale.connect('value-changed', lambda s: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@',
-                                                 f'{s.get_value() / 100:.2f}'))
-    return [card('Volume', scale, '' if len(parts) > 1 else 'No sound output found')]
+    scale.set_sensitive(False)
+
+    def fill(parts):
+        if len(parts) > 1:
+            scale.set_value(float(parts[1]) * 100)
+            scale.set_sensitive(True)
+            scale.connect('value-changed', lambda s: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@',
+                                                         f'{s.get_value() / 100:.2f}'))
+    later(lambda: run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@').split(), fill)
+    return [group(row('Output volume', scale), heading='Output')]
 
 
 def network():
-    cards = [card('Wi-Fi', switch(run('nmcli', 'radio', 'wifi') == 'enabled',
-                                  lambda v: run('nmcli', 'radio', 'wifi', 'on' if v else 'off')))]
-    names = [n for n in dict.fromkeys(run('nmcli', '-g', 'SSID', 'device', 'wifi', 'list').splitlines()) if n]
-    for name in names[:12]:
-        row = Gtk.Box(spacing=6)
-        secret = Gtk.Entry(placeholder_text='Password', visibility=False, width_chars=14)
-        connect = Gtk.Button(label='Connect')
+    radio = Gtk.Switch(sensitive=False)
+    networks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
-        def join(widget, ssid=name, field=secret):
-            command = ['nmcli', 'device', 'wifi', 'connect', ssid.replace('\\:', ':')]
-            if field.get_text():
-                command += ['password', field.get_text()]
-            widget.set_label('Connected' if 'success' in run(*command) else 'Try again')
-        connect.connect('clicked', join)
-        row.add(secret)
-        row.add(connect)
-        cards.append(card(name.replace('\\:', ':'), row))
-    if not names:
-        cards.append(card('No wireless networks found', button('Edit connections', 'nm-connection-editor')))
-    return cards
+    def probe():
+        return (run('nmcli', 'radio', 'wifi') == 'enabled',
+                [n for n in dict.fromkeys(run('nmcli', '-g', 'SSID', 'device', 'wifi', 'list').splitlines()) if n])
+
+    def fill(found):
+        enabled, names = found
+        radio.set_active(enabled)
+        radio.set_sensitive(True)
+        radio.connect('notify::active', lambda w, _p: run('nmcli', 'radio', 'wifi', 'on' if w.get_active() else 'off'))
+        rows = []
+        for name in names[:12]:
+            controls = Gtk.Box(spacing=6)
+            secret = Gtk.Entry(placeholder_text='Password', visibility=False, width_chars=14)
+            connect = Gtk.Button(label='Connect')
+
+            def join(widget, ssid=name.replace('\\:', ':'), field=secret):
+                command = ['nmcli', 'device', 'wifi', 'connect', ssid]
+                if field.get_text():
+                    command += ['password', field.get_text()]
+                widget.set_label('Connecting…')
+                later(lambda: run(*command), lambda out: widget.set_label(
+                    'Connected' if 'success' in out else 'Try again'))
+            connect.connect('clicked', join)
+            controls.add(secret)
+            controls.add(connect)
+            rows.append(row(name.replace('\\:', ':'), controls))
+        if not rows:
+            rows = [row('No wireless networks found', button('Edit connections', 'nm-connection-editor'))]
+        networks.add(group(*rows, heading='Available networks'))
+        networks.show_all()
+    later(probe, fill)
+    return [group(row('Wi-Fi', radio)), networks]
 
 
 def personalize():
-    try:
-        with open(os.path.join(CONF, 'mode')) as f:
-            mode = f.read().strip()
-    except OSError:
-        mode = 'dark'
-    swatches = Gtk.Box(spacing=6)
-    for name, colour in (('Mono', 'none'), ('Blue', '#3b82f6'), ('Violet', '#8b5cf6'), ('Pink', '#ec4899'),
-                         ('Green', '#22c55e')):
-        swatches.add(button(name, 'customos-theme', 'accent', colour))
-    return [card('Theme', combo([('dark', 'Dark'), ('light', 'Light'), ('auto', 'Auto')], mode,
-                                lambda v: spawn('customos-theme', v))),
-            card('Accent colour', swatches),
-            card('Wallpaper', button('Choose', 'customos-wallpaper'))]
+    swatches = Gtk.Box(spacing=8)
+    current = read('accent') or 'none'
+    dots = []
+
+    def choose(widget, colour):
+        for dot in dots:
+            dot.get_style_context().remove_class('chosen')
+        styled(widget, 'chosen')
+        spawn('customos-theme', 'accent', colour)
+    for index, (colour, _hex) in enumerate(ACCENTS):
+        dot = styled(Gtk.Button(valign=Gtk.Align.CENTER), 'dot', f'dot-{index}')
+        if colour == current:
+            styled(dot, 'chosen')
+        dot.connect('clicked', choose, colour)
+        dots.append(dot)
+        swatches.add(dot)
+    return [group(row('Appearance', segments([('light', 'Light'), ('dark', 'Dark'), ('auto', 'Auto')],
+                                             read('mode', 'dark'), lambda v: spawn('customos-theme', v))),
+                  row('Accent colour', swatches)),
+            group(row('Wallpaper', button('Choose…', 'customos-wallpaper'))),
+            group(row('Effects', segments([('eco', 'Eco'), ('balanced', 'Balanced'), ('smooth', 'Smooth'),
+                                           ('auto', 'Auto')], read('profile', 'auto'),
+                                          lambda v: spawn('customos-profile', v)),
+                      'Eco saves memory; Smooth adds blur'))]
 
 
 def taskbar():
     data = saved()
-    return [card('Dock size', combo([('compact', 'Compact'), ('medium', 'Medium'), ('large', 'Large')],
-                                    data.get('size', 'compact'), lambda v: save('size', v))),
-            card('Floating dock', switch(data.get('float', True), lambda v: save('float', v))),
-            card('Animations', switch(data.get('animations', True), lambda v: save('animations', v))),
-            card('24-hour clock', switch(data.get('clock24', True), lambda v: save('clock24', v)))]
+    return [group(row('Dock size', segments([('compact', 'Compact'), ('medium', 'Medium'), ('large', 'Large')],
+                                            data.get('size', 'compact'), lambda v: save('size', v))),
+                  row('Floating dock', switch(data.get('float', True), lambda v: save('float', v))),
+                  heading='Dock'),
+            group(row('Animations', switch(data.get('animations', True), lambda v: save('animations', v))),
+                  row('24-hour clock', switch(data.get('clock24', True), lambda v: save('clock24', v))),
+                  heading='Behaviour')]
 
 
 def apps():
-    found = sorted((a for a in Gio.AppInfo.get_all() if a.should_show()), key=lambda a: a.get_display_name().lower())
-    cards = []
-    for info in found:
+    rows = []
+    for info in sorted((a for a in Gio.AppInfo.get_all() if a.should_show()),
+                       key=lambda a: a.get_display_name().lower()):
         open_button = Gtk.Button(label='Open')
         open_button.connect('clicked', lambda _b, i=info: i.launch([], None))
-        cards.append(card(info.get_display_name(), open_button, info.get_description() or ''))
-    return cards
+        item = row(info.get_display_name(), open_button, info.get_description() or '')
+        icon = Gtk.Image.new_from_gicon(info.get_icon() or Gio.ThemedIcon.new('application-x-executable'),
+                                        Gtk.IconSize.DND)
+        icon.set_pixel_size(28)
+        item.pack_start(icon, False, False, 0)
+        item.reorder_child(icon, 0)
+        rows.append(item)
+    return [group(*rows)]
 
 
 PAGES = [('system', 'System', 'computer-symbolic', system),
          ('display', 'Display', 'video-display-symbolic', display),
          ('sound', 'Sound', 'audio-volume-high-symbolic', sound),
          ('network', 'Network', 'network-wireless-symbolic', network),
-         ('personalize', 'Personalization', 'preferences-desktop-wallpaper-symbolic', personalize),
-         ('taskbar', 'Taskbar', 'view-app-grid-symbolic', taskbar),
+         ('personalize', 'Appearance', 'preferences-desktop-wallpaper-symbolic', personalize),
+         ('taskbar', 'Dock & Bar', 'view-app-grid-symbolic', taskbar),
          ('apps', 'Apps', 'application-x-executable-symbolic', apps)]
 
 
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title='Settings')
-        self.set_default_size(860, 560)
+        self.set_default_size(820, 540)
         self.set_position(Gtk.WindowPosition.CENTER)
-        header = Gtk.HeaderBar(title='Settings', show_close_button=True)
-        self.set_titlebar(header)
+        styled(self, 'cs')
         body = Gtk.Box()
+        side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), 'side')
+        side.set_size_request(208, -1)
+        user = GLib.get_real_name() if GLib.get_real_name() != 'Unknown' else GLib.get_user_name()
+        profile = Gtk.Box(spacing=10, margin_start=6, margin_bottom=4)
+        profile.add(styled(Gtk.Label(label=user[:1].upper()), 'avatar'))
+        profile.add(Gtk.Label(label=user, ellipsize=Pango.EllipsizeMode.END, max_width_chars=14))
+        side.add(profile)
+        self.search = Gtk.SearchEntry(placeholder_text='Search')
+        self.search.connect('search-changed', lambda *_: self.side.invalidate_filter())
+        side.add(self.search)
         self.side = Gtk.ListBox()
-        self.side.get_style_context().add_class('cs-side')
-        self.side.set_size_request(210, -1)
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_UP_DOWN, transition_duration=260)
+        self.side.set_filter_func(lambda item: self.search.get_text().lower() in item.label.lower())
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140)
         self.built = set()
         for key, label, icon, _build in PAGES:
-            row = Gtk.ListBoxRow()
-            row.key = key
-            content = Gtk.Box(spacing=12)
-            content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+            item = Gtk.ListBoxRow()
+            item.key, item.label = key, label
+            content = Gtk.Box(spacing=10)
+            tile = styled(Gtk.Box(), 'tile', f'tile-{key}')
+            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU)
+            image.set_halign(Gtk.Align.CENTER)
+            tile.set_center_widget(image)
+            content.add(tile)
             content.add(Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END))
-            row.add(content)
-            self.side.add(row)
+            item.add(content)
+            self.side.add(item)
             scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             self.stack.add_named(scroller, key)
-        self.side.connect('row-selected', lambda _l, row: row and self.show_page(row.key))
-        body.add(self.side)
+        self.side.connect('row-selected', lambda _l, item: item and self.show_page(item.key))
+        side.pack_start(self.side, True, True, 0)
+        body.add(side)
         body.pack_start(self.stack, True, True, 0)
         self.add(body)
         self.show_all()
@@ -227,18 +360,16 @@ class Window(Gtk.ApplicationWindow):
         self.side.select_row(self.side.get_row_at_index(keys.index(key) if key in keys else 0))
 
     def show_page(self, key):
+        scroller = self.stack.get_child_by_name(key)
         if key not in self.built:
             self.built.add(key)
             _key, label, _icon, build = next(p for p in PAGES if p[0] == key)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=28)
-            title = Gtk.Label(label=label, xalign=0, margin_bottom=8)
-            title.get_style_context().add_class('cs-title')
-            page.add(title)
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=24)
+            page.add(styled(Gtk.Label(label=label, xalign=0), 'title'))
             for item in build():
                 page.add(item)
-            self.stack.get_child_by_name(key).add(page)
-            page.show_all()
-            self.stack.get_child_by_name(key).show_all()
+            scroller.add(page)
+            scroller.show_all()
         self.stack.set_visible_child_name(key)
 
 
@@ -246,16 +377,23 @@ class App(Gtk.Application):
     def __init__(self):
         super().__init__(application_id='org.customos.Settings', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.window = None
+        self.provider = Gtk.CssProvider()
+
+    def restyle(self, *_):
+        self.provider.load_from_data(css(read('applied', 'light') != 'light'))
+        return False
 
     def do_command_line(self, line):
         if not self.window:
-            provider = Gtk.CssProvider()
-            dark = Gtk.Settings.get_default().get_property('gtk-theme-name').endswith('dark')
-            provider.load_from_data(CSS.replace(b'alpha(white, 0.75), alpha(white, 0.25)',
-                                                b'alpha(white, 0.09), alpha(white, 0.02)') if dark else CSS)
+            self.restyle()
+            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
+                                                     Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+            os.makedirs(CONF, exist_ok=True)
+            # Follow theme and accent changes while the window is open.
+            self.watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self.watch.connect('changed', lambda _m, f, *_: f.get_basename() in ('applied', 'accent')
+                               and GLib.timeout_add(200, self.restyle))
             self.window = Window(self)
-            Gtk.StyleContext.add_provider_for_screen(self.window.get_screen(), provider,
-                                                     Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         arguments = line.get_arguments()[1:]
         self.window.select(arguments[0] if arguments else 'system')
         self.window.present()

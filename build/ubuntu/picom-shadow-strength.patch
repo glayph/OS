@@ -1,0 +1,99 @@
+diff -ru a/src/config.h b/src/config.h
+--- a/src/config.h	2026-12-24 08:02:26.240717046 +0000
++++ b/src/config.h	2026-12-24 08:02:34.044179159 +0000
+@@ -173,6 +173,9 @@
+ 	/// Window dim level, NaN means not set.
+ 	double dim;
+ 
++	/// Shadow opacity multiplier, NaN means not set.
++	double shadow_strength;
++
+ 	/// The name of the custom fragment shader for this window. NULL means not set.
+ 	const char *shader;
+ 
+@@ -214,6 +217,8 @@
+ 	bool clip_shadow_above;
+ 	bool paint;
+ 	bool full_shadow;
++	/// Multiplier for the shadow opacity of matching windows.
++	double shadow_strength;
+ 
+ 	struct win_script animations[ANIMATION_TRIGGER_COUNT];
+ };
+@@ -228,7 +233,8 @@
+ 	       a->shadow == b->shadow && a->invert_color == b->invert_color &&
+ 	       a->blur_background == b->blur_background && a->fade == b->fade &&
+ 	       a->clip_shadow_above == b->clip_shadow_above && a->paint == b->paint &&
+-	       a->full_shadow == b->full_shadow && a->shader == b->shader;
++	       a->full_shadow == b->full_shadow && a->shader == b->shader &&
++	       a->shadow_strength == b->shadow_strength;
+ }
+ 
+ /// Structure representing all options.
+diff -ru a/src/config_libconfig.c b/src/config_libconfig.c
+--- a/src/config_libconfig.c	2026-12-24 08:02:26.240734029 +0000
++++ b/src/config_libconfig.c	2026-12-24 08:02:34.047251044 +0000
+@@ -614,6 +614,9 @@
+ 	if (config_setting_lookup_float(setting, "dim", &fval)) {
+ 		wopts->dim = normalize_d(fval);
+ 	}
++	if (config_setting_lookup_float(setting, "shadow-strength", &fval)) {
++		wopts->shadow_strength = fval;
++	}
+ 	if (config_setting_lookup_int(setting, "corner-radius", &ival)) {
+ 		wopts->corner_radius = ival;
+ 	}
+diff -ru a/src/picom.c b/src/picom.c
+--- a/src/picom.c	2026-12-24 08:02:26.241267793 +0000
++++ b/src/picom.c	2026-12-24 08:02:34.047789358 +0000
+@@ -2030,6 +2030,7 @@
+ 	    .corner_radius = (unsigned)opts->corner_radius,
+ 	    .transparent_clipping = opts->transparent_clipping,
+ 	    .dim = 0,
++	    .shadow_strength = 1,
+ 	    .fade = opts->fading_enable,
+ 	    .shader = opts->window_shader_fg,
+ 	    .invert_color = false,
+diff -ru a/src/renderer/layout.c b/src/renderer/layout.c
+--- a/src/renderer/layout.c	2026-12-24 08:02:26.241693829 +0000
++++ b/src/renderer/layout.c	2026-12-24 08:02:34.047457219 +0000
+@@ -97,6 +97,10 @@
+ 	out_layer->blur_opacity = (float)win_animatable_get(w, WIN_SCRIPT_BLUR_OPACITY);
+ 	out_layer->shadow_opacity = (float)(win_animatable_get(w, WIN_SCRIPT_SHADOW_OPACITY) *
+ 	                                    w->shadow_opacity * w->frame_opacity);
++	double strength = win_options(w).shadow_strength;
++	if (!safe_isnan(strength)) {
++		out_layer->shadow_opacity *= (float)strength;
++	}
+ 	if (out_layer->opacity == 0 && out_layer->blur_opacity == 0) {
+ 		goto out;
+ 	}
+diff -ru a/src/wm/win.h b/src/wm/win.h
+--- a/src/wm/win.h	2026-12-24 08:02:26.243581192 +0000
++++ b/src/wm/win.h	2026-12-24 08:02:34.045799071 +0000
+@@ -325,6 +325,7 @@
+     .invert_color = TRI_UNKNOWN,
+     .paint = TRI_UNKNOWN,
+     .dim = NAN,
++    .shadow_strength = NAN,
+     .opacity = NAN,
+     .shader = NULL,
+     .corner_radius = -1,
+@@ -356,6 +357,8 @@
+ 	        tri_or(upper.transparent_clipping, lower.transparent_clipping),
+ 	    .opacity = !safe_isnan(upper.opacity) ? upper.opacity : lower.opacity,
+ 	    .dim = !safe_isnan(upper.dim) ? upper.dim : lower.dim,
++	    .shadow_strength = !safe_isnan(upper.shadow_strength) ? upper.shadow_strength
++	                                                          : lower.shadow_strength,
+ 	    .shader = upper.shader ? upper.shader : lower.shader,
+ 	    .corner_radius = upper.corner_radius >= 0 ? upper.corner_radius : lower.corner_radius,
+ 	};
+@@ -383,6 +386,8 @@
+ 	        tri_or_bool(maybe.transparent_clipping, def.transparent_clipping),
+ 	    .opacity = !safe_isnan(maybe.opacity) ? maybe.opacity : def.opacity,
+ 	    .dim = !safe_isnan(maybe.dim) ? maybe.dim : def.dim,
++	    .shadow_strength = !safe_isnan(maybe.shadow_strength) ? maybe.shadow_strength
++	                                                          : def.shadow_strength,
+ 	    .shader = maybe.shader ? maybe.shader : def.shader,
+ 	};
+ 	win_script_fold(maybe.animations, def.animations, ret.animations);

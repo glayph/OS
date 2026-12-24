@@ -5,3 +5,4 @@ Icon=accessories-text-editor
 Exec=customos-app editor %f
 Categories=Utility;TextEditor;
 MimeType=text/plain;
+StartupWMClass=customos-editor
