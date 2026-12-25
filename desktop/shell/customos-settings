@@ -316,11 +316,14 @@ class UpdatePage(Gtk.Box):
         self.busy = False
         self.check = Gtk.Button(label='Check for updates')
         self.check.connect('clicked', lambda *_: self.run('Checking for updates…', 'check'))
+        self.setup = Gtk.Button(label='Set up this PC')
+        self.setup.connect('clicked', lambda *_: self.run('Setting up: downloading what this PC needs…', 'setup'))
         self.status = Gtk.Label(label='Looking at this PC…', xalign=0, wrap=True, max_width_chars=60,
                                 margin_start=14)
         self.progress = Gtk.ProgressBar(no_show_all=True, margin_start=14, margin_end=14)
         self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        for widget in (group(row('Software updates', self.check, 'From the signed Ubuntu repositories')),
+        for widget in (group(row('Complete setup', self.setup, 'All drivers and updates in one step'),
+                             row('Software updates', self.check, 'From the signed Ubuntu repositories')),
                        self.status, self.progress, self.lists):
             self.add(widget)
         self.refresh('Press “Check for updates” to get the newest list.')
@@ -369,6 +372,7 @@ class UpdatePage(Gtk.Box):
             return
         self.busy = True
         self.check.set_sensitive(False)
+        self.setup.set_sensitive(False)
         self.lists.set_sensitive(False)
         self.status.set_text(message)
         self.progress.set_fraction(0)
@@ -407,6 +411,7 @@ class UpdatePage(Gtk.Box):
     def finish(self, message):
         self.busy = False
         self.check.set_sensitive(True)
+        self.setup.set_sensitive(True)
         self.lists.set_sensitive(True)
         self.progress.hide()
         self.refresh(message)

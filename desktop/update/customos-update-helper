@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Root side of Update & Security. Started through pkexec; see org.customos.update.policy.
 
-customos-update-helper check | upgrade | install PACKAGE...
+customos-update-helper check | setup | upgrade | install PACKAGE...
 Exit codes: 1 failed, 3 no network, 4 not enough disk space, 5 another update is running.
 """
 import fcntl
@@ -61,6 +61,18 @@ def change(arguments):
         fail(1, 'The installation failed. Nothing was removed; you can try again.')
 
 
+def setup():
+    """Everything a new installation needs, behind one password prompt."""
+    check()
+    # Root-owned on an installed system; the second entry serves a source checkout.
+    sys.path[:0] = ['/usr/local/lib/customos', os.path.dirname(os.path.realpath(__file__))]
+    import customos_updates
+    missing = [package for package, _reason in customos_updates.drivers()]
+    if missing:
+        change(['install'] + missing)
+    change(['upgrade', '--with-new-pkgs'])
+
+
 def main(arguments):
     if os.geteuid():
         fail(1, 'Run through pkexec.')
@@ -71,6 +83,8 @@ def main(arguments):
         fail(5, 'Another update is already running.')
     if arguments == ['check']:
         check()
+    elif arguments == ['setup']:
+        setup()
     elif arguments == ['upgrade']:
         change(['upgrade', '--with-new-pkgs'])
     elif len(arguments) > 1 and arguments[0] == 'install':

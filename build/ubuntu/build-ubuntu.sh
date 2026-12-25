@@ -87,6 +87,12 @@ if [[ -f $R/etc/xdg/autostart/blueman.desktop ]]; then
     sed -i 's|^Exec=.*|Exec=sh -c "ls /sys/class/bluetooth/hci* >/dev/null 2>\&1 \&\& exec blueman-applet"|' "$R/etc/xdg/autostart/blueman.desktop"
 fi
 
+# Without its firmware nouveau can leave NVIDIA cards with a black screen: stay on the
+# firmware framebuffer until Update & Security has installed it.
+cat >"$R/etc/modprobe.d/customos-nouveau.conf" <<'CONF'
+install nouveau if [ -d /lib/firmware/nvidia/tu102 ]; then /sbin/modprobe --ignore-install nouveau $CMDLINE_OPTS; fi
+CONF
+
 echo "== GTK theme"
 curl -sfL -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/releases/download/$ADW_VER/adw-gtk3$ADW_VER.tar.xz"
 echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c

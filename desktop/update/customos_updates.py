@@ -41,11 +41,22 @@ def devices(root='/sys/bus/pci/devices'):
             for d in glob.glob(root + '/*')]
 
 
+# Firmware left out of the image, by PCI vendor.
+FIRMWARE = {'0x10de': ('linux-firmware-nvidia-graphics', 'Firmware for NVIDIA graphics'),
+            '0x11ab': ('linux-firmware-marvell-prestera', 'Firmware for Marvell network switches'),
+            '0x15b3': ('linux-firmware-mellanox-spectrum', 'Firmware for Mellanox network hardware'),
+            '0x1077': ('linux-firmware-qlogic', 'Firmware for QLogic adapters'),
+            '0x19ee': ('linux-firmware-netronome', 'Firmware for Netronome adapters')}
+
+
 def wanted(found, cpu, bluetooth):
     """{package: reason} for this hardware."""
     need = {}
     for vendor, kind, _driver in found:
         display, audio = kind.startswith('0x03'), kind.startswith('0x04')
+        if vendor in FIRMWARE:
+            package, reason = FIRMWARE[vendor]
+            need[package] = reason
         if display and vendor == '0x8086':
             need['intel-media-va-driver'] = 'Video acceleration for Intel graphics'
             need['mesa-vulkan-drivers'] = '3D (Vulkan) for your graphics'
