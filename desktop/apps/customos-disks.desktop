@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Manager
+Icon=customos-disks
+Exec=customos-disks
+Categories=System;Utility;
+StartupWMClass=customos-disks

@@ -5,9 +5,14 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}/customos
 mkdir -p "$conf"
 sleep 2
 if [[ ! -e $conf/initialised ]]; then
-    xfconf-query -c xfce4-keyboard-shortcuts -p '/commands/custom/Super_L' -n -t string -s 'customos-dock --menu'
+    keys=/commands/custom
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/Super_L" -r 2>/dev/null
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary>Escape" -n -t string -s 'customos-dock --menu'
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary><Shift>Escape" -n -t string -s 'customos-tasks'
     touch "$conf/initialised"
 fi
+# Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
+command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
 customos-theme apply
 customos-profile start
 # Auto theme: a systemd user timer, so nothing of ours stays resident.

@@ -6,4 +6,7 @@ case $1 in prereqs) prereqs; exit 0 ;; esac
 . /etc/casper.conf
 echo "$USERNAME:root" | chroot /root chpasswd
 [ -f /root/etc/lightdm/lightdm.conf ] && sed -i '/^autologin-/d' /root/etc/lightdm/lightdm.conf
+# The installer needs root; on the live system it starts without a password.
+printf '%s ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares\n' "$USERNAME" >/root/etc/sudoers.d/customos-install
+chmod 0440 /root/etc/sudoers.d/customos-install
 exit 0

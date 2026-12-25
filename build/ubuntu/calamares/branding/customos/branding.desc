@@ -1,0 +1,30 @@
+---
+componentName: customos
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+windowExpanding: normal
+windowSize: 860px,560px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+    productName: CustomOS
+    shortProductName: CustomOS
+    version: "2.0"
+    shortVersion: "2.0"
+    versionedName: CustomOS 2.0
+    shortVersionedName: CustomOS 2.0
+    bootloaderEntryName: CustomOS
+    productUrl: https://github.com/glayph/OS
+    supportUrl: https://github.com/glayph/OS/issues
+images:
+    productIcon: logo.png
+    productLogo: logo.png
+    productWelcome: logo.png
+style:
+    SidebarBackground: "#1b1d36"
+    SidebarText: "#d6d8f0"
+    SidebarTextCurrent: "#ffffff"
+    SidebarBackgroundCurrent: "#6a5cf0"
+slideshow: show.qml
+slideshowAPI: 1

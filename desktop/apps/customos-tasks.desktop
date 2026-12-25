@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Icon=customos-tasks
+Exec=customos-tasks
+Categories=System;Monitor;
+StartupWMClass=customos-tasks

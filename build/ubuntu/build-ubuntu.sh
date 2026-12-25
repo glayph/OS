@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the CustomOS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
 #   sudo build/ubuntu/build-ubuntu.sh [workdir]
-# Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin
+# Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin fonts-dejavu-core
 # For picom: meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev
 #   libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev libxcb-*-dev uthash-dev
 set -euo pipefail
@@ -69,12 +69,12 @@ for n, group in enumerate(keep):
 safe.find("./property[@name='Count']").set('value', str(len(keep)))
 tree.write(path, encoding='UTF-8', xml_declaration=True)
 
-# Alt+Tab belongs to the CustomOS switcher.
+# Alt+Tab, Super+Tab and Ctrl+Esc (Start) belong to the CustomOS shell.
 path = '/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml'
 tree = ET.parse(path)
 for parent in tree.iter('property'):
     for item in list(parent):
-        if item.get('name') in ('<Alt>Tab', '<Alt><Shift>Tab'):
+        if item.get('name') in ('<Alt>Tab', '<Alt><Shift>Tab', '<Primary>Escape', '<Super>Tab'):
             parent.remove(item)
 tree.write(path, encoding='UTF-8', xml_declaration=True)
 PY
@@ -111,6 +111,9 @@ install -Dm755 "$D/xfce-session/customos-session" "$R/usr/local/bin/customos-ses
 install -Dm644 "$D/animations/picom.conf" "$R/etc/xdg/customos/picom.conf"
 install -Dm644 "$D/xfce-session/customos-session.desktop" "$R/etc/xdg/autostart/customos-session.desktop"
 install -Dm644 "$D/shell/customos_windows.py" "$R/usr/local/lib/customos/customos_windows.py"
+for f in customos-tasks customos-disks; do
+    install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
+done
 for f in customos-dock customos-wallpaper; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
 for f in customos-dock customos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
 install -Dm644 "$D/shell/customos-wallpaper.desktop" "$R/usr/share/applications/customos-wallpaper.desktop"
@@ -148,8 +151,21 @@ ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"
 
 install -Dm644 "$D/boot/customos.plymouth" "$R/usr/share/plymouth/themes/customos/customos.plymouth"
+# Our own copy of the spinner frames, without the Ubuntu watermark.
+cp "$R"/usr/share/plymouth/themes/spinner/*.png "$R/usr/share/plymouth/themes/customos/"
+rm -f "$R/usr/share/plymouth/themes/customos/watermark.png" "$R/usr/share/plymouth/themes/customos/bgrt-fallback.png"
 in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth 200
 in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth
+
+echo "== installer"
+install -d "$R/etc/calamares"
+cp -r "$HERE/calamares/settings.conf" "$HERE/calamares/modules" "$HERE/calamares/branding" "$R/etc/calamares/"
+install -Dm755 "$HERE/calamares/customos-finish-install" "$R/usr/local/sbin/customos-finish-install"
+install -Dm755 "$HERE/calamares/customos-install" "$R/usr/local/bin/customos-install"
+install -Dm644 "$HERE/calamares/customos-install.desktop" "$R/usr/share/applications/customos-install.desktop"
+rsvg-convert -w 256 -h 256 "$D/icons/CustomOS-Icons/scalable/apps/customos-install.svg" -o "$R/etc/calamares/branding/customos/logo.png"
+# calamares ships its own launcher; ours replaces it.
+rm -f "$R/usr/share/applications/calamares.desktop"
 
 echo "== live boot"
 cat >"$R/etc/casper.conf" <<EOT
@@ -166,7 +182,7 @@ echo "== trim"
 fw=$R/usr/lib/firmware
 # Drop server NIC, datacentre and Arm SoC firmware; keep PC Wi-Fi, Bluetooth, wired, GPU and audio.
 (cd "$fw" && rm -rf netronome liquidio qed mellanox mrvl/prestera dpaa2 cxgb3 cxgb4 bnx2x qcom ti-connectivity \
-    nvidia amlogic meson imx nxp arm cirrus/*.wmfw.bak ueagle-atm vsc myricom slicoss tigon)
+    amlogic meson imx nxp arm cirrus/*.wmfw.bak ueagle-atm vsc myricom slicoss tigon)
 rm -rf "$R"/usr/share/{doc,man,info}/* "$R"/usr/include/*
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 in_root apt-get clean
@@ -179,29 +195,15 @@ cp "$(ls -v "$R"/boot/vmlinuz-* | tail -1)" "$WORK/iso/casper/vmlinuz"
 cp "$(ls -v "$R"/boot/initrd.img-* | tail -1)" "$WORK/iso/casper/initrd"
 mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -noappend -comp xz -Xbcj x86 -b 1M -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
 echo "CustomOS 2.0 amd64" >"$WORK/iso/.disk/info"
-cat >"$WORK/iso/boot/grub/grub.cfg" <<'EOT'
-set default=0
-set timeout=5
-insmod all_video
-insmod gfxterm
-insmod png
-if loadfont /boot/grub/fonts/unicode.pf2; then
-    set gfxmode=auto
-    terminal_output gfxterm
-    background_image /boot/grub/aurora.png
-    set color_normal=light-gray/black
-    set color_highlight=white/blue
-fi
-menuentry "CustomOS 2.0 (live)" {
-    linux /casper/vmlinuz boot=casper fsck.mode=skip quiet splash ---
-    initrd /casper/initrd
-}
-menuentry "CustomOS 2.0 (safe graphics)" {
-    linux /casper/vmlinuz boot=casper fsck.mode=skip nomodeset ---
-    initrd /casper/initrd
-}
-EOT
-rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$WORK/iso/boot/grub/aurora.png"
+cp "$HERE/grub/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
+mkdir -p "$WORK/iso/boot/grub/themes/customos"
+cp "$HERE/grub/theme.txt" "$WORK/iso/boot/grub/themes/customos/"
+rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$WORK/iso/boot/grub/themes/customos/background.png"
+rsvg-convert -w 16 -h 16 "$HERE/grub/select.svg" -o "$WORK/iso/boot/grub/themes/customos/select_c.png"
+for size in 16 20 36; do
+    grub-mkfont -s "$size" -n "CustomOS $size" -o "$WORK/iso/boot/grub/themes/customos/sans$size.pf2" \
+        /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+done
 (cd "$WORK/iso" && find . -type f ! -name md5sum.txt ! -path './boot/grub/*' -exec md5sum {} + >md5sum.txt)
 iso=$WORK/out/customos-2.0-amd64.iso
 grub-mkrescue -o "$iso" "$WORK/iso" -volid CUSTOMOS

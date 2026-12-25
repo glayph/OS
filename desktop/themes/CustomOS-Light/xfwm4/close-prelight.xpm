@@ -1,9 +1,9 @@
 /* XPM */
 static char *i[] = {
 "18 28 60 1",
-". c #e0e4f2",
-"+ c #f6f8fc",
-"# c #f4f6fc",
+". c #b2b8d2",
+"+ c #f4f4fa",
+"# c #f6f6fe",
 "@ c #f4f4fc",
 "$ c #f4f2fa",
 "% c #f4f2fc",
@@ -60,7 +60,7 @@ static char *i[] = {
 "s c #f4e6f0",
 "t c #f6d0de",
 "u c #f2f2fc",
-"v c #e0e2f2",
+"v c #e0e2f0",
 "..................",
 "++++++++++++++++++",
 "##################",

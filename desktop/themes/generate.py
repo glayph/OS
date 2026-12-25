@@ -96,7 +96,7 @@ def make_title_slice(bg_hex: str, top_hi: str, border_hex: str) -> Image.Image:
     for x in range(4):
         px[x, 0] = bd
         px[x, 1] = th
-        px[x, H - 1] = bd
+        px[x, H - 1] = (*blend(hex_to_rgb(bg_hex), hex_to_rgb(border_hex), 0.3), 255)
     return img
 
 
@@ -138,7 +138,8 @@ def make_button_img(
     draw = ImageDraw.Draw(img)
     draw.rectangle([0, 0, SZ * SS, SS - 1], fill=(*hex_to_rgb(border_hex), 255))
     draw.rectangle([0, SS, SZ * SS, 2 * SS - 1], fill=(*hex_to_rgb(hi_hex), 255))
-    draw.rectangle([0, (H - 1) * SS, SZ * SS, H * SS], fill=(*hex_to_rgb(border_hex), 255))
+    line = blend(hex_to_rgb(bg_hex), hex_to_rgb(border_hex), 0.3)
+    draw.rectangle([0, (H - 1) * SS, SZ * SS, H * SS], fill=(*line, 255))
 
     cx = (SZ * SS) / 2.0
     cy = (H * SS) / 2.0 + SS * 0.2
@@ -172,7 +173,8 @@ def generate_xfwm4() -> None:
         out.mkdir(parents=True, exist_ok=True)
         bg_act = t["bg_titlebar"]
         bg_ina = t["bg_titlebar_inactive"]
-        border = t["border"]
+        # Window outline: darker than UI dividers so tiled windows stay distinct.
+        border = "#aeb3d0" if mode_key == "light" else "#4b5080"
         fg = t["text_primary"]
         fg_ina = t["text_muted"]
         idle = t["inactive_dot"]

@@ -18,7 +18,9 @@ Preview (XFCE configs loaded on Ubuntu 24.04, not the finished OS; the dock plug
 |---|---|
 | ![Desktop](docs/screenshots/desktop.png) Desktop | ![Alt+Tab](docs/screenshots/alt-tab.png) Alt+Tab switcher |
 | ![Control center](docs/screenshots/control-center.png) Control center and Settings | ![Dock preview](docs/screenshots/dock-preview.png) Minimized window preview |
-| ![Files](docs/screenshots/files.png) Files | |
+| ![Files](docs/screenshots/files.png) Files | ![Task view](docs/screenshots/task-view.png) Super+Tab task view |
+| ![Task Manager](docs/screenshots/task-manager.png) Task Manager | ![Lock screen](docs/screenshots/lock-screen.png) Lock screen |
+| ![Boot menu](docs/screenshots/boot-menu.png) Boot menu | ![Installer](docs/screenshots/installer.png) Installer |
 
 ## ISO builds (GitHub Actions)
 

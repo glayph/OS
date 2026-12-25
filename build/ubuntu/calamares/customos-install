@@ -1,0 +1,3 @@
+#!/bin/sh
+# Start the graphical installer (live system only).
+exec sudo --preserve-env=DISPLAY,XAUTHORITY /usr/bin/calamares

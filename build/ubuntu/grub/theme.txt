@@ -1,0 +1,46 @@
+title-text: ""
+desktop-image: "background.png"
+terminal-font: "CustomOS 16 Regular 16"
+
++ label {
+    left = 0
+    top = 12%
+    width = 100%
+    align = "center"
+    text = "CustomOS"
+    font = "CustomOS 36 Regular 36"
+    color = "#ffffff"
+}
++ boot_menu {
+    left = 20%
+    top = 26%
+    width = 60%
+    height = 56%
+    item_font = "CustomOS 20 Regular 20"
+    item_color = "#c9cbe6"
+    selected_item_color = "#ffffff"
+    selected_item_pixmap_style = "select_*.png"
+    item_height = 40
+    item_padding = 16
+    item_spacing = 6
+    scrollbar = false
+}
++ label {
+    id = "__timeout__"
+    left = 0
+    top = 85%
+    width = 100%
+    align = "center"
+    text = "Starting in %d seconds"
+    font = "CustomOS 16 Regular 16"
+    color = "#aeb1d6"
+}
++ label {
+    left = 0
+    top = 93%
+    width = 100%
+    align = "center"
+    text = "Up/Down to choose, Enter to start, E to edit"
+    font = "CustomOS 16 Regular 16"
+    color = "#8f93bd"
+}

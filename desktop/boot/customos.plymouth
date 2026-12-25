@@ -4,7 +4,7 @@ Description=Aurora Glass boot splash
 ModuleName=two-step
 
 [two-step]
-ImageDir=/usr/share/plymouth/themes/spinner
+ImageDir=/usr/share/plymouth/themes/customos
 Font=Inter 12
 HorizontalAlignment=.5
 VerticalAlignment=.7

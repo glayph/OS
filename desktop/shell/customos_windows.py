@@ -341,6 +341,7 @@ class Switcher:
         self.shown = GLib.get_monotonic_time()
         win = overlay_window('customos-switcher')
         win.set_default_size(width, height)
+        win.add_events(Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.KEY_RELEASE_MASK)
         win.connect('draw', self.draw)
         win.connect('key-press-event', self.key)
         win.connect('key-release-event', self.release)
@@ -408,6 +409,246 @@ class Switcher:
         self.close()
         if target in self.thumbs.screen.get_windows():
             target.activate(stamp)
+
+    def close(self):
+        if self.win is not None:
+            Gdk.Display.get_default().get_default_seat().ungrab()
+            win, self.win = self.win, None
+            win.destroy()
+
+
+class TaskView:
+    """Super+Tab: the windows of this desktop, with a strip of all desktops below.
+
+    Click a window or desktop to go there, drag a window onto a desktop to move it,
+    Ctrl+Super+arrows stay with the window manager.
+    """
+    CARD_W, CARD_H, GAP = THUMB_W, THUMB_H + 30, 26
+    DESK_W, DESK_H = 172, 104
+
+    def __init__(self, thumbs, is_dark):
+        self.thumbs = thumbs
+        self.is_dark = is_dark
+        self.win = None
+        self.hits = []             # (x, y, w, h, kind, value), later entries are on top
+        self.pointer = (-1, -1)
+        self.dragging = None
+        self.selected = 0
+        if Keybinder is not None:
+            Keybinder.init()
+            release(('<Super>Tab',))
+            bind_soon('<Super>Tab', lambda *_: self.toggle())
+
+    def toggle(self):
+        self.close() if self.win else self.open()
+
+    def open(self):
+        display = Gdk.Display.get_default()
+        self.area = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
+        active = self.thumbs.screen.get_active_window()
+        if active is not None:
+            self.thumbs.grab(active)
+        self.selected = 0
+        self.dragging = None
+        win = overlay_window('customos-taskview')
+        win.set_default_size(self.area.width, self.area.height)
+        win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                       | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+        win.connect('draw', self.draw)
+        win.connect('key-press-event', self.key)
+        win.connect('button-press-event', self.press)
+        win.connect('button-release-event', self.drop)
+        win.connect('motion-notify-event', self.motion)
+        win.move(self.area.x, self.area.y)
+        win.show_all()
+        self.win = win
+        display.get_default_seat().grab(win.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
+
+    def current(self):
+        screen = self.thumbs.screen
+        return screen.get_active_workspace() or screen.get_workspaces()[0]
+
+    def windows(self, workspace):
+        return [w for w in self.thumbs.mru() if w.is_pinned() or w.get_workspace() == workspace]
+
+    def draw(self, widget, cr):
+        dark = self.is_dark()
+        fg = (0.95, 0.95, 1.0) if dark else (0.08, 0.09, 0.17)
+        width, height = self.area.width, self.area.height
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(*((0.05, 0.06, 0.12) if dark else (0.84, 0.85, 0.93)), 0.94)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        self.hits = []
+
+        workspaces = self.thumbs.screen.get_workspaces()
+        current = self.current()
+        found = self.windows(current)
+        columns = max(1, min(len(found), (width - 80) // (self.CARD_W + self.GAP)))
+        rows = math.ceil(len(found) / columns) if found else 0
+        top = max(40, (height - self.DESK_H - 90 - rows * (self.CARD_H + self.GAP)) // 2)
+        for index, window in enumerate(found):
+            row, column = divmod(index, columns)
+            in_row = min(columns, len(found) - row * columns)
+            x = (width - in_row * (self.CARD_W + self.GAP) + self.GAP) // 2 + column * (self.CARD_W + self.GAP)
+            y = top + row * (self.CARD_H + self.GAP)
+            if y + self.CARD_H > height - self.DESK_H - 70:
+                break
+            box = (x - 8, y - 8, self.CARD_W + 16, self.CARD_H + 16)
+            hover = self.inside(box)
+            rounded(cr, *box, 14)
+            cr.set_source_rgba(0.45, 0.40, 1.0, 0.28 if hover or index == self.selected else 0.07)
+            cr.fill()
+            draw_card(cr, widget, window, self.thumbs.cache.get(window.get_xid()), x, y, dark,
+                      'Minimized' if window.is_minimized() else '')
+            self.hits.append((*box, 'window', window))
+            if hover:
+                self.cross(cr, x + self.CARD_W - 6, y + 6, 'close', window)
+        if not found:
+            self.text(cr, widget, 'No open windows on this desktop', width // 2, height // 2 - 60, fg, 14)
+
+        count = len(workspaces)
+        total = (count + 1) * (self.DESK_W + 14) - 14
+        x = (width - total) // 2
+        y = height - self.DESK_H - 50
+        for index, workspace in enumerate(workspaces):
+            box = (x, y, self.DESK_W, self.DESK_H)
+            rounded(cr, *box, 12)
+            cr.set_source_rgba(*fg, 0.14 if self.inside(box) else 0.07)
+            cr.fill_preserve()
+            if workspace == current:
+                cr.set_source_rgb(0.45, 0.40, 1.0)
+                cr.set_line_width(2)
+                cr.stroke()
+            else:
+                cr.new_path()
+            for n, window in enumerate(self.windows(workspace)[:8]):
+                pixbuf = window.get_mini_icon()
+                Gdk.cairo_set_source_pixbuf(cr, pixbuf, x + 22 + (n % 4) * 34, y + 28 + (n // 4) * 32)
+                cr.paint()
+            self.text(cr, widget, f'Desktop {index + 1}', x + self.DESK_W // 2, y + self.DESK_H + 8, fg, 10)
+            self.hits.append((*box, 'desk', workspace))
+            if count > 1 and self.inside(box):
+                self.cross(cr, x + self.DESK_W - 12, y + 12, 'remove', workspace)
+            x += self.DESK_W + 14
+        box = (x, y, self.DESK_W, self.DESK_H)
+        rounded(cr, *box, 12)
+        cr.set_source_rgba(*fg, 0.14 if self.inside(box) else 0.05)
+        cr.fill()
+        self.text(cr, widget, '+', x + self.DESK_W // 2, y + 30, fg, 22)
+        self.text(cr, widget, 'New desktop', x + self.DESK_W // 2, y + self.DESK_H + 8, fg, 10)
+        self.hits.append((*box, 'add', None))
+
+        if self.dragging is not None:
+            cr.save()
+            cr.translate(self.pointer[0] - self.CARD_W // 4, self.pointer[1] - self.CARD_H // 4)
+            cr.scale(0.5, 0.5)
+            draw_card(cr, widget, self.dragging, self.thumbs.cache.get(self.dragging.get_xid()), 0, 0, dark)
+            cr.restore()
+        return True
+
+    def inside(self, box):
+        x, y, w, h = box
+        return x <= self.pointer[0] < x + w and y <= self.pointer[1] < y + h
+
+    def cross(self, cr, x, y, kind, value):
+        cr.arc(x, y, 10, 0, 2 * math.pi)
+        cr.set_source_rgb(0.92, 0.28, 0.33)
+        cr.fill()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(1.6)
+        for dx in (-4, 4):
+            cr.move_to(x - dx, y - 4)
+            cr.line_to(x + dx, y + 4)
+        cr.stroke()
+        self.hits.append((x - 10, y - 10, 20, 20, kind, value))
+
+    @staticmethod
+    def text(cr, widget, value, centre, y, colour, size):
+        layout = widget.create_pango_layout(value)
+        layout.set_font_description(Pango.FontDescription(f'Inter {size}'))
+        width, _height = layout.get_pixel_size()
+        cr.set_source_rgba(*colour, 0.9)
+        cr.move_to(centre - width // 2, y)
+        PangoCairo.show_layout(cr, layout)
+
+    def hit(self, x, y, kinds=None):
+        for bx, by, bw, bh, kind, value in reversed(self.hits):
+            if bx <= x < bx + bw and by <= y < by + bh and (kinds is None or kind in kinds):
+                return kind, value
+        return None, None
+
+    def redraw_soon(self):
+        GLib.timeout_add(120, lambda: (self.win and self.win.queue_draw(), False)[1])
+
+    def motion(self, widget, event):
+        self.pointer = (event.x, event.y)
+        if self.pressed and event.state & Gdk.ModifierType.BUTTON1_MASK:
+            if abs(event.x - self.pressed[1]) + abs(event.y - self.pressed[2]) > 12:
+                self.dragging = self.pressed[0]
+        widget.queue_draw()
+
+    pressed = None
+
+    def press(self, _widget, event):
+        kind, value = self.hit(event.x, event.y)
+        self.pointer = (event.x, event.y)
+        self.pressed = (value, event.x, event.y) if kind == 'window' and event.button == 1 else None
+        return True
+
+    def drop(self, widget, event):
+        kind, value = self.hit(event.x, event.y)
+        dragged, self.dragging, self.pressed = self.dragging, None, None
+        screen = self.thumbs.screen
+        if dragged is not None:
+            if kind == 'desk':
+                dragged.move_to_workspace(value)
+                self.redraw_soon()
+        elif kind == 'window':
+            self.go(value, event.time)
+        elif kind == 'close':
+            value.close(event.time)
+            self.redraw_soon()
+        elif kind == 'desk':
+            value.activate(event.time)
+            self.close()
+        elif kind == 'add':
+            screen.change_workspace_count(len(screen.get_workspaces()) + 1)
+            self.redraw_soon()
+        elif kind == 'remove':
+            # The window manager moves the windows of a removed desktop to the last one left.
+            workspaces = screen.get_workspaces()
+            for index in range(value.get_number(), len(workspaces) - 1):
+                for window in screen.get_windows():
+                    if usable(window) and window.get_workspace() == workspaces[index + 1]:
+                        window.move_to_workspace(workspaces[index])
+            screen.change_workspace_count(len(workspaces) - 1)
+            self.redraw_soon()
+        else:
+            self.close()
+        widget.queue_draw()
+        return True
+
+    def go(self, window, stamp):
+        self.close()
+        workspace = window.get_workspace()
+        if workspace is not None and workspace != self.current():
+            workspace.activate(stamp)
+        window.activate(stamp)
+
+    def key(self, widget, event):
+        found = self.windows(self.current())
+        if event.keyval == Gdk.KEY_Escape or (event.keyval == Gdk.KEY_Tab and event.state & Gdk.ModifierType.SUPER_MASK):
+            self.close()
+        elif event.keyval in (Gdk.KEY_Tab, Gdk.KEY_Right) and found:
+            self.selected = (self.selected + 1) % len(found)
+            widget.queue_draw()
+        elif event.keyval == Gdk.KEY_Left and found:
+            self.selected = (self.selected - 1) % len(found)
+            widget.queue_draw()
+        elif event.keyval == Gdk.KEY_Return and found:
+            self.go(found[self.selected % len(found)], event.time)
+        return True
 
     def close(self):
         if self.win is not None:

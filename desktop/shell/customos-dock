@@ -27,6 +27,7 @@ import customos_windows  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'customos')
 PINS = os.path.join(CONF, 'dock.json')
+INSTALLER = 'customos-install.desktop'
 DEFAULT_PINS = ['org.gnome.Epiphany.desktop', 'epiphany.desktop', 'customos-files.desktop',
                 'customos-terminal.desktop']
 SETTINGS = os.path.join(CONF, 'settings.json')
@@ -335,11 +336,19 @@ class Dock:
         self.preview = customos_windows.Preview(self.thumbs, lambda: mode() != 'light', lambda: BAR)
         self.switcher = customos_windows.Switcher(self.thumbs, lambda: mode() != 'light',
                                                   lambda: settings()['animations'])
+        self.taskview = customos_windows.TaskView(self.thumbs, lambda: mode() != 'light')
         self.win.show_all()
         self.refresh()
 
     # --- state -------------------------------------------------------------
     def load_pins(self):
+        pins = self.saved_pins()
+        # The live system keeps the installer at the front of the dock.
+        if os.path.exists('/cdrom/casper') and INSTALLER in self.apps and INSTALLER not in pins:
+            pins.insert(0, INSTALLER)
+        return pins
+
+    def saved_pins(self):
         try:
             with open(PINS) as f:
                 return [p for p in json.load(f) if p in self.apps]
@@ -464,7 +473,7 @@ class Dock:
         groups = self.windows_by_app()
         for child in self.head.get_children() + self.items.get_children():
             child.destroy()
-        self.start = self.button(Gio.ThemedIcon.new('view-app-grid-symbolic'), 'Start', self.toggle_menu)
+        self.start = self.button(Gio.ThemedIcon.new('customos-start'), 'Start', self.toggle_menu)
         self.head.add(self.start)
         self.head.show_all()
         active = self.screen.get_active_window()

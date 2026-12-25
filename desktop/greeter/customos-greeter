@@ -13,7 +13,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, LightDM  # noqa: E402
 WALL = '/usr/share/backgrounds/customos/greeter.jpg'
 CSS = b"""
 window { background: #dfe3f8; color: #15172b; font-family: Inter, sans-serif; }
-.time { font-family: Outfit, Inter, sans-serif; font-size: 76pt; font-weight: 200; color: #1d1f42;
+.time { font-family: 'Lobster Two', Outfit, cursive; font-size: 88pt; font-weight: 400; color: #1d1f42;
         text-shadow: 0 1px 0 rgba(255,255,255,0.8); }
 .date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: alpha(#1d1f42, 0.72); }
 .card { padding: 28px 40px 18px; border-radius: 28px; border: 1px solid rgba(255,255,255,0.90);
@@ -34,7 +34,7 @@ button:hover { background: #ffffff; }
 """
 
 
-SHADOW = 64  # room around the login card: 18px offset + 46px blur
+SHADOW = 96  # room around the login card: 18px offset + 46px blur
 
 
 class Greeter:
