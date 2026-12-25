@@ -30,7 +30,7 @@ sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS 2.0 (Arch base)"/' "$R/usr/lib/os
 for f in Regular:be3d8ce18188bc559de37e4355f5f902b4960a7b65a99efb78c03bb65bb782e6 \
          Bold:5255b383fc8aa432e4e7e5f8005210477c0983370adc6ad6205c9bd2cd1ceb76; do
     ttf=LobsterTwo-${f%:*}.ttf
-    curl -sfL -o "$WORK/dl/$ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/lobstertwo/$ttf"
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$WORK/dl/$ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/lobstertwo/$ttf"
     echo "${f#*:}  $WORK/dl/$ttf" | sha256sum -c
     install -Dm644 "$WORK/dl/$ttf" "$R/usr/share/fonts/lobstertwo/$ttf"
 done
@@ -51,7 +51,7 @@ printf '[Daemon]\nTheme=meowos\nShowDelay=0\n' >"$R/etc/plymouth/plymouthd.conf"
 meowos_boot_theme
 
 echo "== installer"
-curl -sfL "https://github.com/calamares/calamares/archive/refs/tags/$CALAMARES_VER.tar.gz" -o "$WORK/dl/calamares.tar.gz"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/calamares/calamares/archive/refs/tags/$CALAMARES_VER.tar.gz" -o "$WORK/dl/calamares.tar.gz"
 mkdir -p "$WORK/calamares" && tar -xf "$WORK/dl/calamares.tar.gz" -C "$WORK/calamares" --strip-components=1
 cmake -S "$WORK/calamares" -B "$WORK/calamares/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DWITH_QT6=ON -DBUILD_TESTING=OFF -DINSTALL_CONFIG=ON

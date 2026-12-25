@@ -78,7 +78,7 @@ HERE_UBUNTU=$HERE
 meowos_session_defaults
 
 echo "== GTK theme"
-curl -sfL -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/releases/download/$ADW_VER/adw-gtk3$ADW_VER.tar.xz"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/releases/download/$ADW_VER/adw-gtk3$ADW_VER.tar.xz"
 echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c
 tar -xf "$WORK/dl/adw.tar.xz" -C "$R/usr/share/themes"
 

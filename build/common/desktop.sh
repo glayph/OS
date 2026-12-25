@@ -127,7 +127,7 @@ done
 
 meowos_picom() {
 PICOM_VER=v12.5
-curl -sfL -o "$WORK/dl/picom.tar.gz" "https://codeload.github.com/yshui/picom/tar.gz/refs/tags/$PICOM_VER"
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$WORK/dl/picom.tar.gz" "https://codeload.github.com/yshui/picom/tar.gz/refs/tags/$PICOM_VER"
 echo "627fa5d7c590df3ba8d2c41eb35d3859f7826bd28fa49e92a0e04fb60ed77904  $WORK/dl/picom.tar.gz" | sha256sum -c
 mkdir -p "$WORK/picom" && tar -xf "$WORK/dl/picom.tar.gz" -C "$WORK/picom" --strip-components=1
 patch -d "$WORK/picom" -p1 <"$HERE_UBUNTU/picom-shadow-strength.patch"
