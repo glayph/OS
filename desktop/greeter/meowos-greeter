@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Meow OS login and lock screen (a LightDM greeter): one quiet centred column."""
 import os
+import subprocess
 import sys
 import time
 
@@ -62,6 +63,14 @@ class Greeter:
             root.set_cursor(Gdk.Cursor.new_from_name(root.get_display(), 'default'))
 
         display = screen.get_display()
+        # Screens of different sizes that mirror each other show the card off-centre
+        # on the larger one: lay them side by side before measuring.
+        try:
+            subprocess.run(['meowos-displays', '--login'], timeout=15)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'meowos-greeter: screen setup failed: {error}', file=sys.stderr)
+        while Gtk.events_pending():
+            Gtk.main_iteration()
         monitor = display.get_primary_monitor()
         if monitor is None and display.get_n_monitors() > 0:
             monitor = display.get_monitor(0)
