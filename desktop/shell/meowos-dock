@@ -328,7 +328,7 @@ def transparent(window):
     if visual and screen.is_composited():
         window.set_visual(visual)
     window.get_style_context().add_class('cos')
-    if blurred():
+    if blurred() or not screen.is_composited():
         window.connect('size-allocate', clip_to_glass)
         window.connect('draw', clip_to_glass)
 
@@ -356,6 +356,8 @@ class Dock:
         self.control = None
         self.control_closed = 0
         self.night_applied = False
+        if software_brightness() < 100:     # X forgets it between sessions
+            WORKER.submit('screen', apply_screen)
         self.pins = self.load_pins()
         self.track_new()
         self.apply_settings()
@@ -438,7 +440,8 @@ class Dock:
         now = connectors()
         if now != self.plugged:
             self.plugged = now
-            WORKER.submit('displays', lambda: run('meowos-displays', '--hotplug'))
+            # A new screen starts without the night light and dimming.
+            WORKER.submit('displays', lambda: (run('meowos-displays', '--hotplug'), apply_screen()))
         return True
 
     # --- state -------------------------------------------------------------
@@ -1294,8 +1297,7 @@ class ControlCenter:
 
         self.light = Brightness()
         display_box, self.brightness = self.slider('Display', self.light.set)
-        sound_box, self.volume = self.slider('Sound', lambda v: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@',
-                                                                    f'{v / 100:.2f}'))
+        sound_box, self.volume = self.slider('Sound', set_volume)
         root.add(display_box)
         root.add(sound_box)
 
@@ -1597,8 +1599,35 @@ def network_icon(root='/sys/class/net'):
     return 'network-wireless-symbolic' if wireless else 'network-offline-symbolic'
 
 
+def volume_icon(words):
+    """words is `wpctl get-volume` split up: ['Volume:', '0.40'] plus '[MUTED]' when muted."""
+    try:
+        level = float(words[1])
+    except (IndexError, ValueError):
+        return 'audio-volume-muted-symbolic'
+    if '[MUTED]' in words or level <= 0:
+        return 'audio-volume-muted-symbolic'
+    name = 'low' if level < 0.34 else 'medium' if level < 0.67 else 'high'
+    return f'audio-volume-{name}-symbolic'
+
+
+VOLUME = []
+
+
+def read_volume():
+    VOLUME[:] = run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@').split()
+
+
+def set_volume(percent):
+    """Moving the slider also unmutes, or it would seem to do nothing."""
+    if percent > 0:
+        run('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '0')
+    run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f'{percent / 100:.2f}')
+    read_volume()
+
+
 def status_icons():
-    names = [network_icon(), 'audio-volume-high-symbolic']
+    names = [network_icon(), volume_icon(VOLUME)]
     charge = battery()
     if charge:
         level = int(''.join(c for c in charge.split('%')[0] if c.isdigit()) or 100)
@@ -1682,7 +1711,9 @@ class TopBar:
             self.clock.set_label(text)
             self.dock.clock.set_label(time.strftime(clock))
         self.ticks += 1
-        if force or self.ticks % 5 == 0:
+        if self.ticks % 2 == 1:      # volume keys change it behind our back
+            WORKER.submit('volume-state', read_volume)
+        if force or self.ticks % 2 == 0:
             names = status_icons()
             show_status(self.status, names)
             show_status(self.dock.status, names)
