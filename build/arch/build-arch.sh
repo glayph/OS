@@ -85,7 +85,7 @@ chmod 440 "$R/etc/sudoers.d/10-wheel" "$R/etc/sudoers.d/meowos-install"
 in_root systemctl enable lightdm.service NetworkManager.service bluetooth.service systemd-timesyncd.service
 in_root systemctl set-default graphical.target
 echo 'HOOKS=(base udev plymouth microcode modconf kms archiso archiso_loop_mnt block filesystems keyboard)' >"$R/etc/mkinitcpio.conf.d/archiso.conf"
-printf 'COMPRESSION=\"zstd\"\nCOMPRESSION_OPTIONS=(-6)\n' >>"$R/etc/mkinitcpio.conf.d/archiso.conf"
+printf 'COMPRESSION="zstd"\nCOMPRESSION_OPTIONS=(-6)\n' >>"$R/etc/mkinitcpio.conf.d/archiso.conf"
 version=$(ls "$R/usr/lib/modules" | sort -V | tail -1)
 in_root mkinitcpio -k "$version" -g /boot/initramfs-live.img
 

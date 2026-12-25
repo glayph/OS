@@ -95,7 +95,6 @@ if [[ $now == dark ]]; then
     wm=MeowOS-Dark
     accent='#8b7cff'
     accent_fg='#09090b'
-    panel1_rgba=(0.05 0.05 0.06 0.78)
     bg_base='#0e1020'
     bg_surface='#1b1e36'
     bg_sidebar='#161830'
@@ -119,7 +118,6 @@ else
     wm=MeowOS-Light
     accent='#5b48e0'
     accent_fg='#ffffff'
-    panel1_rgba=(0.99 0.99 0.99 0.76)
     bg_base='#eef0fa'
     bg_surface='#fbfbff'
     bg_sidebar='#eef0fb'

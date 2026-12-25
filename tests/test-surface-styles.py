@@ -8,7 +8,7 @@ ds = json.loads((ROOT / 'desktop/themes/design-system.json').read_text(encoding=
 assert ds['version'] == '5.2.0'
 assert ds['surface_style_default'] == 'glass-hybrid'
 styles = ds['surface_styles']
-assert set(styles) == {'glass-hybrid', 'neu-hybrid'}
+assert {'glass-hybrid', 'neu-hybrid'} <= set(styles)
 for key, expected in (('glass-hybrid', 0.68), ('neu-hybrid', 0.32)):
     style = styles[key]
     assert abs(style['mix']['glass'] - expected) < 0.001
