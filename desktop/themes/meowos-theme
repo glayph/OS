@@ -114,6 +114,7 @@ if [[ $now == dark ]]; then
     gtk=adw-gtk3-dark
     prefer_dark=1
     wm=MeowOS-Dark
+    window_line='rgba(255, 255, 255, 0.24)'
     accent='#8b7cff'
     accent_fg='#09090b'
     bg_base='#0e1020'
@@ -138,6 +139,7 @@ else
     gtk=adw-gtk3
     prefer_dark=0
     wm=MeowOS-Light
+    window_line='rgba(91, 96, 150, 0.48)'
     accent='#5b48e0'
     accent_fg='#ffffff'
     bg_base='#eef0fa'
@@ -517,6 +519,9 @@ dialog .dialog-action-area button { min-width: 88px; border-radius: 999px; }
 frame > border { border-radius: 14px; border-color: $border_subtle; }
 #XfceNotifyWindow { border-radius: 18px; background-image: linear-gradient(160deg, $bg_elevated, $bg_surface); }
 $surface_style_css
+/* Apps that draw their own titlebar get the same hairline edge as xfwm4's frames. */
+window.csd:not(.popup):not(.tooltip) > decoration { box-shadow: 0 0 0 1px $window_line, 0 6px 18px alpha(black, 0.22); }
+window.csd.maximized > decoration, window.csd.fullscreen > decoration { box-shadow: none; }
 /* Explicit interaction layers: material gradients must not hide hover/pressed feedback. */
 button:hover {
   background-image: none;
