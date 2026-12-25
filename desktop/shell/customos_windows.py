@@ -159,10 +159,28 @@ def overlay_window(title):
     return win
 
 
-def paint_panel(cr, width, height, dark, alpha=1.0):
+def screenshot(area):
+    """The screen as it looks now. Dimming a picture of it works with or without a compositor."""
+    root = Gdk.get_default_root_window()
+    return Gdk.pixbuf_get_from_window(root, area.x, area.y, area.width, area.height)
+
+
+def paint_dimmed(cr, pixbuf, amount):
     cr.set_operator(cairo.OPERATOR_SOURCE)
-    cr.set_source_rgba(0, 0, 0, 0)
+    cr.set_source_rgb(0, 0, 0)
+    if pixbuf is not None:
+        Gdk.cairo_set_source_pixbuf(cr, pixbuf, 0, 0)
     cr.paint()
+    cr.set_operator(cairo.OPERATOR_OVER)
+    cr.set_source_rgba(0.01, 0.01, 0.04, amount)
+    cr.paint()
+
+
+def paint_panel(cr, width, height, dark, alpha=1.0, clear=True):
+    if clear:
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
     cr.set_operator(cairo.OPERATOR_OVER)
     rounded(cr, 0.5, 0.5, width - 1, height - 1, 18)
     base = (0.12, 0.13, 0.22) if dark else (0.98, 0.98, 1.0)
@@ -339,13 +357,15 @@ class Switcher:
         height = 2 * self.PAD + rows * (THUMB_H + 30 + self.GAP) - self.GAP
         self.glide = list(self.cell(0 if active in self.items else self.index))
         self.shown = GLib.get_monotonic_time()
+        self.backdrop = screenshot(area)
+        self.panel = ((area.width - width) // 2, (area.height - height) // 2, width, height)
         win = overlay_window('customos-switcher')
-        win.set_default_size(width, height)
+        win.set_default_size(area.width, area.height)
         win.add_events(Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.KEY_RELEASE_MASK)
         win.connect('draw', self.draw)
         win.connect('key-press-event', self.key)
         win.connect('key-release-event', self.release)
-        win.move(area.x + (area.width - width) // 2, area.y + (area.height - height) // 2)
+        win.move(area.x, area.y)
         win.show_all()
         self.win = win
         seat = display.get_default_seat()
@@ -372,8 +392,10 @@ class Switcher:
         dark = self.is_dark()
         age = (GLib.get_monotonic_time() - self.shown) / 160000
         alpha = min(1, age) if self.animations() else 1
-        width, height = widget.get_allocated_width(), widget.get_allocated_height()
-        paint_panel(cr, width, height, dark, alpha)
+        left, top, width, height = self.panel
+        paint_dimmed(cr, self.backdrop, 0.55 * alpha)
+        cr.translate(left, top)
+        paint_panel(cr, width, height, dark, alpha, clear=False)
         cr.push_group()
         x, y = self.glide
         rounded(cr, x - 7, y - 7, THUMB_W + 14, THUMB_H + 42, 14)
@@ -450,6 +472,7 @@ class TaskView:
             self.thumbs.grab(active)
         self.selected = 0
         self.dragging = None
+        self.backdrop = screenshot(self.area)
         win = overlay_window('customos-taskview')
         win.set_default_size(self.area.width, self.area.height)
         win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
@@ -472,13 +495,10 @@ class TaskView:
         return [w for w in self.thumbs.mru() if w.is_pinned() or w.get_workspace() == workspace]
 
     def draw(self, widget, cr):
-        dark = self.is_dark()
-        fg = (0.95, 0.95, 1.0) if dark else (0.08, 0.09, 0.17)
+        dark = True                # the backdrop is dimmed in both themes
+        fg = (0.95, 0.95, 1.0)
         width, height = self.area.width, self.area.height
-        cr.set_operator(cairo.OPERATOR_SOURCE)
-        cr.set_source_rgba(*((0.05, 0.06, 0.12) if dark else (0.84, 0.85, 0.93)), 0.94)
-        cr.paint()
-        cr.set_operator(cairo.OPERATOR_OVER)
+        paint_dimmed(cr, self.backdrop, 0.68)
         self.hits = []
 
         workspaces = self.thumbs.screen.get_workspaces()
