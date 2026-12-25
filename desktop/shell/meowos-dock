@@ -1234,6 +1234,7 @@ class StartMenu:
         self._focus_timer = 0
         self._lost_focus_timer = 0
         self._close_timer = 0
+        self.busy = False       # a popup or dialog of ours holds the focus
         self.win = Gtk.Window(application=dock.app, decorated=False, resizable=False)
         self.win.set_title('meowos-menu')
         self.win.set_type_hint(Gdk.WindowTypeHint.DOCK)
@@ -1315,6 +1316,7 @@ class StartMenu:
         button.get_style_context().add_class('app')
         button.add(box)
         button.connect('clicked', lambda _b, i=info.get_id(): self.open(i))
+        self.right_click(button, info.get_id())
         return button
 
     def entry_row(self, info, new):
@@ -1330,7 +1332,109 @@ class StartMenu:
         button.get_style_context().add_class('entry-row')
         button.add(box)
         button.connect('clicked', lambda _b, i=info.get_id(): self.open(i))
+        self.right_click(button, info.get_id())
         return button
+
+    # --- right click -----------------------------------------------------------
+    def right_click(self, widget, app_id):
+        def pressed(_widget, event):
+            if event.button != 3:
+                return False
+            self.popup(self.app_items(app_id), event)
+            return True
+        widget.connect('button-press-event', pressed)
+
+    def app_items(self, app_id):
+        """(label, action) pairs; a list as the action makes a submenu, None a separator."""
+        dock = self.dock
+        items = [('Open', lambda: self.open(app_id)), None]
+        if app_id in dock.pins:
+            items.append(('Unpin from dock', lambda: self.set_pinned(app_id, False)))
+        else:
+            items.append(('Pin to dock', lambda: self.set_pinned(app_id, True)))
+        items += [None, ('App details', lambda: self.details(app_id))]
+        return items
+
+    def popup(self, items, event):
+        menu = Gtk.Menu()
+        menu.attach_to_widget(self.win, None)
+
+        def fill(target, entries):
+            for entry in entries:
+                if entry is None:
+                    target.append(Gtk.SeparatorMenuItem())
+                    continue
+                label, action = entry
+                item = Gtk.MenuItem(label=label)
+                if isinstance(action, list):
+                    sub = Gtk.Menu()
+                    fill(sub, action)
+                    item.set_submenu(sub)
+                else:
+                    # After the menu has closed, so that the action may rebuild the page.
+                    item.connect('activate', lambda _i, a=action: GLib.idle_add(lambda: a() and False))
+                target.append(item)
+
+        def closed(popup):
+            def finish():
+                popup.destroy()
+                if self.win is not None:
+                    self.busy = False
+                    self.focus()
+                return False
+            GLib.timeout_add(100, finish)
+
+        fill(menu, items)
+        self.busy = True
+        menu.connect('deactivate', closed)
+        menu.show_all()
+        menu.popup_at_pointer(event)
+
+    def set_pinned(self, app_id, pinned):
+        if pinned and app_id not in self.dock.pins:
+            self.dock.pins.append(app_id)
+        elif not pinned and app_id in self.dock.pins:
+            self.dock.pins.remove(app_id)
+        self.dock.save_pins()
+        self.dock.queue()
+        self.refresh_home()
+
+    def details(self, app_id):
+        info = self.dock.apps.get(app_id)
+        if info is None or self.win is None:
+            return
+        lines = [info.get_description() or 'No description', '',
+                 f'Command: {info.get_commandline() or "unknown"}', f'ID: {app_id}']
+        dialog = Gtk.MessageDialog(transient_for=self.win, modal=True, buttons=Gtk.ButtonsType.CLOSE,
+                                   text=title(info))
+        dialog.format_secondary_text('\n'.join(lines))
+        self.run_dialog(dialog)
+
+    def run_dialog(self, dialog):
+        self.busy = True
+        dialog.set_keep_above(True)
+        response = dialog.run()
+        dialog.destroy()
+        if self.win is not None:
+            self.busy = False
+            self.focus()
+        return response
+
+    def refresh_home(self):
+        """Rebuild the first page in place and keep the card sitting on the dock."""
+        if self.win is None:
+            return
+        visible = self.stack.get_visible_child_name()
+        self.stack.get_child_by_name('home').destroy()
+        page = self.home_page()
+        page.show_all()
+        self.stack.add_named(page, 'home')
+        self.stack.set_visible_child_name('list' if visible == 'list' else 'home')
+        height = self.win.get_child().get_preferred_height()[1]
+        area = primary_area()
+        self.y = area.y + area.height - BAR - height
+        self.win.resize(1, 1)
+        self.win.move(self.x, self.y)
 
     def suggestions(self, limit=6):
         """New installs (not opened yet) first, then recently used apps."""
@@ -1375,6 +1479,7 @@ class StartMenu:
         page.add(head)
         self.list = Gtk.ListBox(activate_on_single_click=True)
         self.list.connect('row-activated', lambda _l, row: self.open(row.app_id))
+        self.list.connect('button-press-event', self.list_click)
         empty = Gtk.Label(label='No matching apps')
         empty.get_style_context().add_class('muted')
         empty.show()
@@ -1383,6 +1488,14 @@ class StartMenu:
         self.scroller.add(self.list)
         page.add(self.scroller)
         return page
+
+    def list_click(self, listbox, event):
+        row = listbox.get_row_at_y(int(event.y))
+        if event.button != 3 or row is None:
+            return False
+        listbox.select_row(row)
+        self.popup(self.app_items(row.app_id), event)
+        return True
 
     def footer(self):
         footer = Gtk.Box(spacing=2)
@@ -1499,7 +1612,7 @@ class StartMenu:
 
     def lost_focus(self):
         self._lost_focus_timer = 0
-        if self.win is not None and not self.win.is_active() and not self.dock.win.is_active():
+        if self.win is not None and not self.busy and not self.win.is_active() and not self.dock.win.is_active():
             self.close()
         return False
 
