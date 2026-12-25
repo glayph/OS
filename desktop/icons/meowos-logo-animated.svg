@@ -1,112 +1,597 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" width="320" height="260" role="img" aria-label="Meow OS Animated Vector Logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 360" width="400" height="360" role="img" aria-label="Meow OS Ultra Detailed Animated Vector Logo">
   <defs>
+    <!-- 1. Fur: warm luminous ivory to soft peach-cream -->
+    <linearGradient id="furCream" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="52%" stop-color="#FFF3E4"/>
+      <stop offset="100%" stop-color="#FDE1C7"/>
+    </linearGradient>
+
+    <!-- 2. Fur shade: deeper warm beige-apricot -->
+    <linearGradient id="furCreamShade" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F6D5B6"/>
+      <stop offset="58%" stop-color="#EBBF98"/>
+      <stop offset="100%" stop-color="#DFA97F"/>
+    </linearGradient>
+
+    <!-- 3. Fur ginger: rich velvety apricot-tangerine -->
+    <linearGradient id="furGinger" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFC284"/>
+      <stop offset="48%" stop-color="#F59B56"/>
+      <stop offset="100%" stop-color="#DC7738"/>
+    </linearGradient>
+
+    <!-- 4. Fur ginger dark: deep cinnamon-ginger for tabby stripes -->
+    <linearGradient id="furGingerDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D77234"/>
+      <stop offset="55%" stop-color="#B95422"/>
+      <stop offset="100%" stop-color="#963D16"/>
+    </linearGradient>
+
+    <!-- 5. Inner ear: soft warm blush-rose to peach -->
+    <linearGradient id="innerEar" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#F8B0A7"/>
+      <stop offset="55%" stop-color="#FCC7BA"/>
+      <stop offset="100%" stop-color="#FDE2D0"/>
+    </linearGradient>
+
+    <!-- 6. Eye iris: deep espresso top to glowing warm honey-amber bottom -->
+    <radialGradient id="eyeIris" cx="50%" cy="62%" r="60%" fx="50%" fy="32%">
+      <stop offset="0%" stop-color="#2D1912"/>
+      <stop offset="46%" stop-color="#4A2B1D"/>
+      <stop offset="76%" stop-color="#B46E2F"/>
+      <stop offset="100%" stop-color="#F2B85E"/>
+    </radialGradient>
+
+    <!-- 7. Eye glow: translucent golden bottom-iris crescent -->
+    <linearGradient id="eyeGlow" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFE49C" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#FFD273" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FFF0BF" stop-opacity="0.9"/>
+    </linearGradient>
+
+    <!-- 8. Nose: soft glossy coral-rose -->
+    <radialGradient id="noseGrad" cx="38%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FFB8B0"/>
+      <stop offset="55%" stop-color="#EE857C"/>
+      <stop offset="100%" stop-color="#CE625B"/>
+    </radialGradient>
+
+    <!-- 9. Tongue: sweet warm berry-pink to soft rose -->
+    <linearGradient id="tongueGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#E56B7A"/>
+      <stop offset="60%" stop-color="#F48E99"/>
+      <stop offset="100%" stop-color="#FAB8B9"/>
+    </linearGradient>
+
+    <!-- 10. Blush: feathered coral-pink fading to transparent -->
+    <radialGradient id="blushGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF9B8E" stop-opacity="0.62"/>
+      <stop offset="55%" stop-color="#FFB4A5" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFD0C2" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 11. Ground shadow: soft warm cocoa fading to transparent -->
+    <radialGradient id="shadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7B5038" stop-opacity="0.28"/>
+      <stop offset="58%" stop-color="#9A6B4F" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#B98E72" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 12. Collar silk: rich coral-terracotta -->
+    <linearGradient id="collarSilk" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EA7158"/>
+      <stop offset="50%" stop-color="#D45742"/>
+      <stop offset="100%" stop-color="#A83A2B"/>
+    </linearGradient>
+
+    <!-- 13. Collar highlight: subtle translucent warm sheen -->
+    <linearGradient id="collarHighlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2E6" stop-opacity="0.58"/>
+      <stop offset="45%" stop-color="#FFD5BD" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#FFD5BD" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- 14. Bell gold: 3D metallic gold -->
+    <radialGradient id="bellGold" cx="35%" cy="30%" r="72%" fx="32%" fy="26%">
+      <stop offset="0%" stop-color="#FFF0A8"/>
+      <stop offset="38%" stop-color="#F7C74B"/>
+      <stop offset="76%" stop-color="#D89624"/>
+      <stop offset="100%" stop-color="#A56614"/>
+    </radialGradient>
+
+    <!-- 15. Bell shine: bright pale champagne-gold highlight -->
+    <radialGradient id="bellShine" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFDF0" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#FFF1BD" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FFE18A" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 16. Toe beans: soft muted pastel pink -->
+    <linearGradient id="toePink" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#F8C2BC"/>
+      <stop offset="100%" stop-color="#E79A96"/>
+    </linearGradient>
+
+    <!-- 17. Soft blur filter -->
+    <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.5"/>
+    </filter>
+
+    <!-- 18. Sparkle glow filter: soft golden/peach aura -->
+    <filter id="sparkleGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="2.4" result="blur"/>
+      <feColorMatrix in="blur" type="matrix"
+        values="1 0 0 0 0.06
+                0 0.88 0 0 0.02
+                0 0 0.65 0 0
+                0 0 0 0.95 0" result="tintedBlur"/>
+      <feMerge>
+        <feMergeNode in="tintedBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Body, Tail & Head Clip Paths -->
+    <clipPath id="body-clip">
+      <path d="M 144 200
+               Q 200 196 256 200
+               C 268 214, 286 248, 286 280
+               C 286 302, 266 314, 238 314
+               L 162 314
+               C 134 314, 114 302, 114 280
+               C 114 248, 132 214, 144 200 Z" />
+    </clipPath>
+
+    <clipPath id="tail-clip">
+      <path d="M 130 299
+               C 98 308, 66 290, 60 256
+               C 56 232, 62 212, 56 184
+               C 52 164, 68 136, 94 134
+               C 109 133, 116 144, 109 156
+               C 103 166, 90 163, 85 176
+               C 79 192, 88 214, 92 238
+               C 96 260, 112 272, 134 274 Z" />
+    </clipPath>
+
+    <clipPath id="head-clip">
+      <path d="M 200 80
+               C 226 80, 250 86, 266 102
+               C 278 114, 286 130, 287 144
+               C 292 146, 297 150, 297 154
+               C 297 158, 291 162, 286 164
+               C 291 168, 294 173, 292 178
+               C 290 183, 283 185, 278 185
+               C 270 202, 244 216, 200 216
+               C 156 216, 130 202, 122 185
+               C 117 185, 110 183, 108 178
+               C 106 173, 109 168, 114 164
+               C 109 162, 103 158, 103 154
+               C 103 150, 108 146, 113 144
+               C 114 130, 122 114, 134 102
+               C 150 86, 174 80, 200 80 Z" />
+    </clipPath>
+
     <style>
-      .body-bob { transform-origin: 170px 185px; animation: bob 2.8s ease-in-out infinite; }
-      .head-tilt { transform-origin: 196px 145px; animation: tilt 3.4s ease-in-out infinite; }
-      .tail-wag { transform-origin: 86px 190px; animation: wag 2.4s ease-in-out infinite; }
-      .ear-l { transform-origin: 150px 92px; animation: earL 4.0s ease-in-out infinite; }
-      .ear-r { transform-origin: 238px 88px; animation: earR 4.4s ease-in-out infinite; }
-      .eyes { transform-origin: 198px 118px; animation: blink 3.8s ease-in-out infinite; }
-      .mouth-talk { transform-origin: 204px 136px; animation: meow 2.8s ease-in-out infinite; }
-      .blush-pulse { animation: blush 2.8s ease-in-out infinite; }
-      .whisker-l { transform-origin: 146px 130px; animation: wL 2.2s ease-in-out infinite; }
-      .whisker-r { transform-origin: 256px 128px; animation: wR 2.2s ease-in-out infinite; }
-      @keyframes bob { 0%,100% { transform: translateY(0px) scale(1,1); } 50% { transform: translateY(-4px) scale(1.015,0.985); } }
-      @keyframes tilt { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(2deg); } }
-      @keyframes wag { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg); } }
-      @keyframes earL { 0%,84%,100% { transform: rotate(0deg); } 89% { transform: rotate(-8deg); } 94% { transform: rotate(2deg); } }
-      @keyframes earR { 0%,86%,100% { transform: rotate(0deg); } 91% { transform: rotate(8deg); } 96% { transform: rotate(-2deg); } }
-      @keyframes blink { 0%,86%,100% { transform: scaleY(1); } 91% { transform: scaleY(0.18); } }
-      @keyframes meow { 0%,100% { transform: scaleY(0.92); } 45% { transform: scaleY(1.08); } 65% { transform: scaleY(0.96); } }
-      @keyframes blush { 0%,100% { opacity: 0.52; } 50% { opacity: 0.85; } }
-      @keyframes wL { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-4deg); } }
-      @keyframes wR { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(4deg); } }
+      .ground-shadow,
+      .body-breath,
+      .tail-sway,
+      .bell-swing,
+      .head-motion,
+      .ear-left,
+      .ear-right,
+      .eyes-blink,
+      .eye-sparkle,
+      .blush-pulse,
+      .tongue-peek,
+      .whisker-left,
+      .whisker-right,
+      .sparkle-1,
+      .sparkle-2,
+      .sparkle-3,
+      .heart-float-1,
+      .heart-float-2,
+      .mote-1,
+      .mote-2,
+      .mote-3 {
+        transform-box: view-box;
+        will-change: transform, opacity;
+      }
+
+      .ground-shadow { transform-origin: 200px 316px; animation: shadowBreath 3.6s ease-in-out infinite; }
+      .body-breath   { transform-origin: 200px 312px; animation: bodyBreath 3.6s ease-in-out infinite; }
+      .tail-sway     { transform-origin: 128px 284px; animation: tailSway 4.0s ease-in-out infinite; }
+      .bell-swing    { transform-origin: 200px 224px; animation: bellSwing 3.6s ease-in-out -0.35s infinite; }
+      .head-motion   { transform-origin: 200px 206px; animation: headMotion 4.4s ease-in-out infinite; }
+      .ear-left      { transform-origin: 144px 104px; animation: earLeftTwitch 5.6s ease-in-out infinite; }
+      .ear-right     { transform-origin: 256px 104px; animation: earRightTwitch 6.4s ease-in-out -1.4s infinite; }
+      .eyes-blink    { transform-origin: 200px 148px; animation: eyesBlink 4.8s ease-in-out infinite; }
+      .eye-sparkle   { transform-origin: 200px 146px; animation: eyeSparkle 2.8s ease-in-out infinite; }
+      .blush-pulse   { transform-origin: 200px 168px; animation: blushPulse 3.6s ease-in-out infinite; }
+      .tongue-peek   { transform-origin: 200px 176px; animation: tonguePeek 4.2s ease-in-out infinite; }
+      .whisker-left  { transform-origin: 128px 166px; animation: whiskerLeftTwitch 3.8s ease-in-out infinite; }
+      .whisker-right { transform-origin: 272px 166px; animation: whiskerRightTwitch 3.8s ease-in-out -0.9s infinite; }
+
+      .sparkle-1     { transform-origin: 62px 108px; animation: sparkleFloat1 4.2s ease-in-out infinite; }
+      .sparkle-2     { transform-origin: 338px 98px; animation: sparkleFloat2 4.8s ease-in-out -1.3s infinite; }
+      .sparkle-3     { transform-origin: 70px 268px; animation: sparkleFloat3 3.9s ease-in-out -2.1s infinite; }
+      .heart-float-1 { transform-origin: 76px 178px; animation: heartFloat1 5.2s ease-in-out infinite; }
+      .heart-float-2 { transform-origin: 326px 198px; animation: heartFloat2 5.6s ease-in-out -2.4s infinite; }
+      .mote-1        { animation: moteDrift1 4.6s ease-in-out infinite; }
+      .mote-2        { animation: moteDrift2 5.4s ease-in-out -1.7s infinite; }
+      .mote-3        { animation: moteDrift3 6.0s ease-in-out -3.1s infinite; }
+
+      @keyframes shadowBreath { 0%, 100% { transform: scaleX(1); opacity: 0.92; } 50% { transform: scaleX(1.045); opacity: 0.78; } }
+      @keyframes bodyBreath { 0%, 100% { transform: translateY(0px) scale(1, 1); } 50% { transform: translateY(-1.8px) scale(1.016, 1.022); } }
+      @keyframes tailSway { 0%, 100% { transform: rotate(0deg); } 28% { transform: rotate(5.5deg) skewY(-1.2deg); } 56% { transform: rotate(-3.5deg) skewY(0.8deg); } 80% { transform: rotate(3.2deg) skewY(-0.6deg); } }
+      @keyframes bellSwing { 0%, 100% { transform: rotate(-2.2deg); } 50% { transform: rotate(2.8deg); } }
+      @keyframes headMotion { 0%, 100% { transform: translateY(0px) rotate(-1.2deg); } 50% { transform: translateY(-2.4px) rotate(1.6deg); } }
+      @keyframes earLeftTwitch { 0%, 74%, 100% { transform: rotate(0deg); } 77% { transform: rotate(-7.5deg); } 80% { transform: rotate(1.2deg); } 83% { transform: rotate(-5.5deg); } 87% { transform: rotate(0deg); } }
+      @keyframes earRightTwitch { 0%, 82%, 100% { transform: rotate(0deg); } 86% { transform: rotate(7deg); } 90% { transform: rotate(-1deg); } 94% { transform: rotate(0deg); } }
+      @keyframes eyesBlink { 0%, 89%, 96.5%, 100% { transform: scaleY(1); } 92.5% { transform: scaleY(0.08); } 94.5% { transform: scaleY(0.12); } }
+      @keyframes eyeSparkle { 0%, 100% { transform: scale(1); opacity: 0.92; } 50% { transform: scale(1.12); opacity: 1; } }
+      @keyframes blushPulse { 0%, 100% { opacity: 0.72; transform: scale(1); } 50% { opacity: 0.98; transform: scale(1.04); } }
+      @keyframes tonguePeek { 0%, 66%, 100% { transform: translateY(0px) scaleY(0.88); opacity: 0.92; } 76%, 86% { transform: translateY(1.4px) scaleY(1.06); opacity: 1; } }
+      @keyframes whiskerLeftTwitch { 0%, 68%, 100% { transform: rotate(0deg); } 72% { transform: rotate(-3.2deg); } 76% { transform: rotate(1.4deg); } 81% { transform: rotate(0deg); } }
+      @keyframes whiskerRightTwitch { 0%, 70%, 100% { transform: rotate(0deg); } 74% { transform: rotate(3.2deg); } 78% { transform: rotate(-1.4deg); } 83% { transform: rotate(0deg); } }
+      @keyframes sparkleFloat1 { 0%, 100% { transform: translateY(0px) scale(0.82) rotate(0deg); opacity: 0.45; } 50% { transform: translateY(-7px) scale(1.12) rotate(12deg); opacity: 1; } }
+      @keyframes sparkleFloat2 { 0%, 100% { transform: translateY(0px) scale(0.75) rotate(0deg); opacity: 0.38; } 50% { transform: translateY(-9px) scale(1.16) rotate(-14deg); opacity: 0.98; } }
+      @keyframes sparkleFloat3 { 0%, 100% { transform: translateY(0px) scale(0.8) rotate(0deg); opacity: 0.42; } 50% { transform: translateY(-5px) scale(1.08) rotate(10deg); opacity: 0.92; } }
+      @keyframes heartFloat1 { 0%, 100% { transform: translate(0px, 2px) scale(0.88) rotate(-8deg); opacity: 0.52; } 50% { transform: translate(-3px, -9px) scale(1.06) rotate(-2deg); opacity: 0.94; } }
+      @keyframes heartFloat2 { 0%, 100% { transform: translate(0px, 2px) scale(0.84) rotate(7deg); opacity: 0.48; } 50% { transform: translate(3px, -8px) scale(1.05) rotate(1deg); opacity: 0.9; } }
+      @keyframes moteDrift1 { 0%, 100% { transform: translateY(0px) scale(0.8); opacity: 0.25; } 50% { transform: translateY(-8px) scale(1.22); opacity: 0.78; } }
+      @keyframes moteDrift2 { 0%, 100% { transform: translate(0px, 0px) scale(0.75); opacity: 0.2; } 50% { transform: translate(3px, -10px) scale(1.18); opacity: 0.72; } }
+      @keyframes moteDrift3 { 0%, 100% { transform: translate(0px, 0px) scale(0.82); opacity: 0.22; } 50% { transform: translate(-3px, -7px) scale(1.15); opacity: 0.68; } }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ground-shadow, .body-breath, .tail-sway, .bell-swing, .head-motion,
+        .ear-left, .ear-right, .eyes-blink, .eye-sparkle, .blush-pulse,
+        .tongue-peek, .whisker-left, .whisker-right, .sparkle-1, .sparkle-2,
+        .sparkle-3, .heart-float-1, .heart-float-2, .mote-1, .mote-2, .mote-3 {
+          animation: none !important;
+          transform: none !important;
+        }
+      }
     </style>
   </defs>
 
-  <!-- Soft warm ground shadow -->
-  <ellipse cx="164" cy="218" rx="108" ry="12" fill="#e8d8d0" opacity="0.55"/>
+  <!-- Ambient floating cute sparkles, pastel hearts & dust motes -->
+  <g class="ambient-fx" aria-hidden="true">
+    <g class="sparkle-1" filter="url(#sparkleGlow)">
+      <path d="M62 96 C63.2 103.8 66.2 106.8 74 108 C66.2 109.2 63.2 112.2 62 120 C60.8 112.2 57.8 109.2 50 108 C57.8 106.8 60.8 103.8 62 96 Z" fill="#FFE29A"/>
+    </g>
+    <g class="sparkle-2" filter="url(#sparkleGlow)">
+      <path d="M338 85 C339.4 93.6 342.4 96.6 351 98 C342.4 99.4 339.4 102.4 338 111 C336.6 102.4 333.6 99.4 325 98 C333.6 96.6 336.6 93.6 338 85 Z" fill="#FFD1A9"/>
+    </g>
+    <g class="sparkle-3" filter="url(#sparkleGlow)">
+      <path d="M70 259 C70.9 264.6 73.4 267.1 79 268 C73.4 268.9 70.9 271.4 70 277 C69.1 271.4 66.6 268.9 61 268 C66.6 267.1 69.1 264.6 70 259 Z" fill="#FFF0B8"/>
+    </g>
+    <g class="heart-float-1" filter="url(#sparkleGlow)">
+      <path d="M76 185.5 C76 185.5 67 179.6 67 173.4 C67 170.3 69.4 168 72.3 168 C74.1 168 75.4 169 76 170.3 C76.6 169 77.9 168 79.7 168 C82.6 168 85 170.3 85 173.4 C85 179.6 76 185.5 76 185.5 Z" fill="#F9A8A8"/>
+    </g>
+    <g class="heart-float-2" filter="url(#sparkleGlow)">
+      <path d="M326 204.5 C326 204.5 318.2 199.4 318.2 194 C318.2 191.3 320.3 189.3 322.8 189.3 C324.4 189.3 325.5 190.2 326 191.3 C326.5 190.2 327.6 189.3 329.2 189.3 C331.7 189.3 333.8 191.3 333.8 194 C333.8 199.4 326 204.5 326 204.5 Z" fill="#FFB8A6"/>
+    </g>
+    <circle class="mote-1" style="transform-origin: 44px 214px;" cx="44" cy="214" r="3.4" fill="#FFE6AC" filter="url(#softBlur)"/>
+    <circle class="mote-1" style="transform-origin: 342px 262px;" cx="342" cy="262" r="3.1" fill="#FFD3B0" filter="url(#softBlur)"/>
+    <circle class="mote-2" style="transform-origin: 82px 72px;" cx="82" cy="72" r="2.8" fill="#FFF0C4" filter="url(#softBlur)"/>
+    <circle class="mote-2" style="transform-origin: 356px 152px;" cx="356" cy="152" r="3.2" fill="#FFE0A6" filter="url(#softBlur)"/>
+    <circle class="mote-3" style="transform-origin: 152px 26px;" cx="152" cy="26" r="2.6" fill="#FFE8B5" filter="url(#softBlur)"/>
+    <circle class="mote-3" style="transform-origin: 248px 24px;" cx="248" cy="24" r="2.4" fill="#FFD5B8" filter="url(#softBlur)"/>
+    <circle class="mote-3" style="transform-origin: 318px 66px;" cx="318" cy="66" r="2.4" fill="#FFF2CA" filter="url(#softBlur)"/>
+  </g>
 
-  <g class="body-bob">
-    <!-- Striped wagging tail -->
-    <g class="tail-wag">
-      <path d="M90 192 C44 196 28 148 52 114 C68 92 100 94 106 112"
-            fill="none" stroke="#f3e4dd" stroke-width="20" stroke-linecap="round"/>
-      <!-- Ginger tail stripes -->
-      <path d="M40 156 L58 152" stroke="#c8744f" stroke-width="11" stroke-linecap="butt"/>
-      <path d="M55 110 L69 124" stroke="#c8744f" stroke-width="11" stroke-linecap="butt"/>
-      <path d="M84 96 L83 114" stroke="#c8744f" stroke-width="11" stroke-linecap="butt"/>
+  <!-- Layered ground contact shadow -->
+  <g class="ground-shadow">
+    <ellipse cx="200" cy="316" rx="118" ry="16" fill="url(#shadowGrad)" opacity="0.58" filter="url(#softBlur)" />
+    <ellipse cx="118" cy="311" rx="34" ry="7" fill="url(#shadowGrad)" opacity="0.32" filter="url(#softBlur)" />
+    <ellipse cx="200" cy="315" rx="74" ry="8.5" fill="url(#shadowGrad)" opacity="0.78" />
+    <ellipse cx="172" cy="314" rx="22" ry="4.2" fill="url(#shadowGrad)" opacity="0.65" />
+    <ellipse cx="228" cy="314" rx="22" ry="4.2" fill="url(#shadowGrad)" opacity="0.65" />
+  </g>
+
+  <!-- Outer breathing body + head assembly -->
+  <g class="body-breath">
+
+    <!-- Plush S-curved tail -->
+    <g class="tail-sway" style="transform-origin: 128px 284px;">
+      <path d="M 130 299 C 98 308, 66 290, 60 256 C 56 232, 62 212, 56 184 C 52 164, 68 136, 94 134 C 109 133, 116 144, 109 156 C 103 166, 90 163, 85 176 C 79 192, 88 214, 92 238 C 96 260, 112 272, 134 274 Z"
+            fill="url(#shadowGrad)" opacity="0.22" transform="translate(3, 5)" filter="url(#softBlur)" />
+      <g clip-path="url(#tail-clip)">
+        <path d="M 130 299 C 98 308, 66 290, 60 256 C 56 232, 62 212, 56 184 C 52 164, 68 136, 94 134 C 109 133, 116 144, 109 156 C 103 166, 90 163, 85 176 C 79 192, 88 214, 92 238 C 96 260, 112 272, 134 274 Z"
+              fill="url(#furCream)" />
+        <path d="M 136 270 C 106 270, 90 254, 88 226 C 86 202, 74 186, 86 168 C 94 156, 112 158, 116 150 L 124 272 Z"
+              fill="url(#furCreamShade)" opacity="0.52" filter="url(#softBlur)" />
+        <path d="M 54 186 C 52 156, 70 128, 102 128 C 120 128, 122 156, 106 168 C 92 178, 86 170, 74 176 C 65 180, 60 185, 54 186 Z"
+              fill="url(#furGinger)" />
+        <path d="M 74 138 C 90 129, 114 132, 112 152 C 105 144, 90 142, 74 150 Z"
+              fill="url(#furGingerDark)" opacity="0.55" />
+        <path d="M 50 202 C 62 194, 78 196, 92 204 C 86 214, 72 214, 54 220 Z" fill="url(#furGinger)" />
+        <path d="M 52 207 C 64 200, 78 202, 88 208 C 83 213, 70 212, 54 217 Z" fill="url(#furGingerDark)" opacity="0.45" />
+        <path d="M 54 234 C 68 225, 84 227, 98 236 C 92 248, 76 247, 56 254 Z" fill="url(#furGinger)" />
+        <path d="M 56 240 C 70 232, 83 234, 94 241 C 88 247, 74 246, 58 251 Z" fill="url(#furGingerDark)" opacity="0.45" />
+        <path d="M 64 268 C 78 258, 94 258, 108 268 C 102 281, 86 284, 70 288 Z" fill="url(#furGinger)" />
+        <path d="M 68 274 C 80 266, 94 266, 104 273 C 98 279, 86 281, 72 284 Z" fill="url(#furGingerDark)" opacity="0.42" />
+        <path d="M 96 290 C 105 278, 118 274, 132 278 L 132 300 C 118 304, 106 300, 96 290 Z" fill="url(#furGinger)" opacity="0.88" />
+        <path d="M 65 258 C 60 234, 65 212, 60 184 C 57 166, 70 144, 92 140"
+              fill="none" stroke="#FFF9F0" stroke-width="5" stroke-linecap="round" opacity="0.62" filter="url(#softBlur)" />
+      </g>
+      <path d="M 130 299 C 98 308, 66 290, 60 256 C 56 232, 62 212, 56 184 C 52 164, 68 136, 94 134 C 109 133, 116 144, 109 156 C 103 166, 90 163, 85 176 C 79 192, 88 214, 92 238 C 96 260, 112 272, 134 274 Z"
+            fill="none" stroke="#6E4432" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" opacity="0.72" />
     </g>
 
-    <!-- Resting cream body -->
-    <path d="M82 194 C82 146 114 128 164 128 L210 128 C236 128 248 154 248 186 C248 206 232 214 202 214 L112 214 C90 214 82 206 82 194 Z"
-          fill="#f3e4dd"/>
-    <!-- Body back stripes -->
-    <path d="M104 148 C100 162 106 170 112 162 C116 154 114 142 112 142 Z" fill="#df9472"/>
-    <path d="M122 136 C118 152 124 162 130 154 C135 144 134 132 132 132 Z" fill="#df9472"/>
-    <path d="M142 130 C138 144 144 152 150 146 C154 138 153 128 150 128 Z" fill="#df9472"/>
+    <!-- Rear-left peeking back paw curl -->
+    <g class="back-paw-left">
+      <path d="M 132 292 C 116 292, 109 300, 112 308 C 115 314, 128 315, 140 313 Z"
+            fill="url(#furCreamShade)" stroke="#6E4432" stroke-width="1.8" stroke-linejoin="round" opacity="0.9" />
+      <ellipse cx="118" cy="306" rx="4.5" ry="2.2" fill="url(#toePink)" opacity="0.45" />
+      <path d="M 121 301 C 118 304, 118 309, 120 312" fill="none" stroke="#6E4432" stroke-width="1.2" stroke-linecap="round" opacity="0.52" />
+    </g>
 
-    <!-- Subtle paw lines -->
-    <path d="M114 212 C112 184 132 168 156 174 C166 177 170 194 170 212" fill="none" stroke="#d8bfb4" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M236 186 L278 202 C284 205 280 214 272 212 L226 206" fill="#f3e4dd"/>
-    <path d="M268 207 L276 211 M260 209 L268 213" stroke="#d8bfb4" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M210 210 L218 214 M200 210 L208 214" stroke="#d8bfb4" stroke-width="2.2" stroke-linecap="round"/>
-
-    <!-- Cute tilting head -->
-    <g class="head-tilt">
-      <!-- Left ear -->
-      <g class="ear-l">
-        <path d="M138 106 C132 82 134 54 143 52 C152 50 168 68 176 80 Z" fill="#df9472"/>
-        <path d="M146 98 C142 82 144 66 149 65 C154 64 164 76 168 85 Z" fill="#f8c0b4"/>
+    <!-- Main plump sitting body -->
+    <g class="body-core">
+      <g clip-path="url(#body-clip)">
+        <path d="M 144 200 Q 200 196 256 200 C 268 214, 286 248, 286 280 C 286 302, 266 314, 238 314 L 162 314 C 134 314, 114 302, 114 280 C 114 248, 132 214, 144 200 Z"
+              fill="url(#furCream)" />
+        <ellipse cx="200" cy="309" rx="92" ry="22" fill="url(#furCreamShade)" opacity="0.58" filter="url(#softBlur)" />
+        <!-- Left shoulder patch + stripes -->
+        <path d="M 110 210 C 136 206, 154 220, 158 242 C 162 262, 154 278, 142 292 C 130 304, 116 300, 108 296 Z" fill="url(#furGinger)" />
+        <path d="M 114 228 C 128 224, 144 230, 152 240 C 142 244, 128 242, 114 242 Z" fill="url(#furGingerDark)" opacity="0.45" />
+        <path d="M 110 254 C 126 248, 144 252, 155 262 C 144 268, 126 268, 110 268 Z" fill="url(#furGingerDark)" opacity="0.48" />
+        <path d="M 112 278 C 126 274, 140 278, 147 286 C 138 292, 124 292, 112 290 Z" fill="url(#furGingerDark)" opacity="0.38" />
+        <!-- Right shoulder patch + stripes -->
+        <path d="M 290 210 C 264 206, 246 220, 242 242 C 238 262, 246 278, 258 292 C 270 304, 284 300, 292 296 Z" fill="url(#furGinger)" />
+        <path d="M 286 228 C 272 224, 256 230, 248 240 C 258 244, 272 242, 286 242 Z" fill="url(#furGingerDark)" opacity="0.45" />
+        <path d="M 290 254 C 274 248, 256 252, 245 262 C 256 268, 274 268, 290 268 Z" fill="url(#furGingerDark)" opacity="0.48" />
+        <path d="M 288 278 C 274 274, 260 278, 253 286 C 262 292, 276 292, 288 290 Z" fill="url(#furGingerDark)" opacity="0.38" />
+        <!-- Cream belly & haunch depth -->
+        <ellipse cx="200" cy="274" rx="44" ry="38" fill="#FFFBF4" opacity="0.74" filter="url(#softBlur)" />
+        <path d="M 152 252 C 166 266, 168 290, 152 314" fill="none" stroke="url(#furCreamShade)" stroke-width="10" stroke-linecap="round" opacity="0.46" filter="url(#softBlur)" />
+        <path d="M 248 252 C 234 266, 232 290, 248 314" fill="none" stroke="url(#furCreamShade)" stroke-width="10" stroke-linecap="round" opacity="0.46" filter="url(#softBlur)" />
+        <path d="M 152 262 C 161 275, 161 290, 154 302" fill="none" stroke="#8C593F" stroke-width="1.6" stroke-linecap="round" opacity="0.38" />
+        <path d="M 248 262 C 239 275, 239 290, 246 302" fill="none" stroke="#8C593F" stroke-width="1.6" stroke-linecap="round" opacity="0.38" />
+        <!-- Shadow beneath collar -->
+        <path d="M 142 204 Q 200 248 258 204 L 258 220 Q 200 264 142 220 Z" fill="url(#shadowGrad)" opacity="0.22" filter="url(#softBlur)" />
+        <!-- Scalloped chest fluff tufts -->
+        <path d="M 164 234 C 162 246, 170 256, 178 250 C 182 260, 194 264, 200 255 C 206 264, 218 260, 222 250 C 230 256, 238 246, 236 234 Q 200 248 164 234 Z"
+              fill="url(#furCreamShade)" opacity="0.42" filter="url(#softBlur)" />
+        <path d="M 168 232 C 166 243, 173 251, 180 246 C 184 256, 195 258, 200 250 C 205 258, 216 256, 220 246 C 227 251, 234 243, 232 232 Q 200 244 168 232 Z"
+              fill="#FFFBF3" opacity="0.92" />
+        <path d="M 176 244 C 180 252, 189 253, 194 247" fill="none" stroke="#C49A78" stroke-width="1.2" stroke-linecap="round" opacity="0.36" />
+        <path d="M 224 244 C 220 252, 211 253, 206 247" fill="none" stroke="#C49A78" stroke-width="1.2" stroke-linecap="round" opacity="0.36" />
+        <!-- Rim highlights -->
+        <path d="M 134 218 C 122 236, 118 258, 120 278" fill="none" stroke="#FFF9EE" stroke-width="4" stroke-linecap="round" opacity="0.38" filter="url(#softBlur)" />
+        <path d="M 266 218 C 278 236, 282 258, 280 278" fill="none" stroke="#FFF9EE" stroke-width="4" stroke-linecap="round" opacity="0.38" filter="url(#softBlur)" />
       </g>
-      <!-- Right ear -->
-      <g class="ear-r">
-        <path d="M220 82 C228 64 242 46 250 48 C258 50 264 78 260 104 Z" fill="#df9472"/>
-        <path d="M228 84 C233 72 241 60 246 61 C251 62 254 78 252 94 Z" fill="#f8c0b4"/>
+      <path d="M 144 200 Q 200 196 256 200 C 268 214, 286 248, 286 280 C 286 302, 266 314, 238 314 L 162 314 C 134 314, 114 302, 114 280 C 114 248, 132 214, 144 200 Z"
+            fill="none" stroke="#6E4432" stroke-width="2.4" stroke-linejoin="round" opacity="0.72" />
+    </g>
+
+    <!-- Tucked Front Left Paw -->
+    <g class="paw-left" style="transform-origin: 172px 304px;">
+      <ellipse cx="172" cy="312" rx="19" ry="4" fill="url(#shadowGrad)" opacity="0.28" filter="url(#softBlur)" />
+      <path d="M 157 291 C 151 298, 151 312, 162 314 L 182 314 C 193 312, 193 298, 187 291 C 182 288, 162 288, 157 291 Z"
+            fill="url(#furCream)" stroke="#6E4432" stroke-width="2" stroke-linejoin="round" opacity="0.88" />
+      <path d="M 154 306 C 160 313, 184 313, 190 306 L 188 312 C 180 315, 164 315, 156 312 Z" fill="url(#furCreamShade)" opacity="0.48" />
+      <ellipse cx="161" cy="310" rx="3.4" ry="2.2" fill="url(#toePink)" opacity="0.52" />
+      <ellipse cx="172" cy="311" rx="3.8" ry="2.3" fill="url(#toePink)" opacity="0.56" />
+      <ellipse cx="183" cy="310" rx="3.4" ry="2.2" fill="url(#toePink)" opacity="0.52" />
+      <path d="M 166 303 C 165 307, 165 310, 166 313" fill="none" stroke="#6E4432" stroke-width="1.5" stroke-linecap="round" opacity="0.62" />
+      <path d="M 178 303 C 179 307, 179 310, 178 313" fill="none" stroke="#6E4432" stroke-width="1.5" stroke-linecap="round" opacity="0.62" />
+      <ellipse cx="172" cy="296" rx="10" ry="3.5" fill="#FFFFFF" opacity="0.52" filter="url(#softBlur)" />
+    </g>
+
+    <!-- Tucked Front Right Paw -->
+    <g class="paw-right" style="transform-origin: 228px 304px;">
+      <ellipse cx="228" cy="312" rx="19" ry="4" fill="url(#shadowGrad)" opacity="0.28" filter="url(#softBlur)" />
+      <path d="M 213 291 C 207 298, 207 312, 218 314 L 238 314 C 249 312, 249 298, 243 291 C 238 288, 218 288, 213 291 Z"
+            fill="url(#furCream)" stroke="#6E4432" stroke-width="2" stroke-linejoin="round" opacity="0.88" />
+      <path d="M 210 306 C 216 313, 240 313, 246 306 L 244 312 C 236 315, 220 315, 212 312 Z" fill="url(#furCreamShade)" opacity="0.48" />
+      <ellipse cx="217" cy="310" rx="3.4" ry="2.2" fill="url(#toePink)" opacity="0.52" />
+      <ellipse cx="228" cy="311" rx="3.8" ry="2.3" fill="url(#toePink)" opacity="0.56" />
+      <ellipse cx="239" cy="310" rx="3.4" ry="2.2" fill="url(#toePink)" opacity="0.52" />
+      <path d="M 222 303 C 221 307, 221 310, 222 313" fill="none" stroke="#6E4432" stroke-width="1.5" stroke-linecap="round" opacity="0.62" />
+      <path d="M 234 303 C 235 307, 235 310, 234 313" fill="none" stroke="#6E4432" stroke-width="1.5" stroke-linecap="round" opacity="0.62" />
+      <ellipse cx="228" cy="296" rx="10" ry="3.5" fill="#FFFFFF" opacity="0.52" filter="url(#softBlur)" />
+    </g>
+
+    <!-- Stitched silk coral-terracotta collar -->
+    <g class="collar">
+      <path d="M 144 195 Q 200 242 256 195 L 256 206 Q 200 254 144 206 Z"
+            fill="url(#collarSilk)" stroke="#8B3B2B" stroke-width="1.5" stroke-linejoin="round" />
+      <path d="M 147 197 Q 200 241 253 197 L 252 200.5 Q 200 244.5 148 200.5 Z"
+            fill="url(#collarHighlight)" opacity="0.65" />
+      <path d="M 148 198.5 Q 200 243.5 252 198.5"
+            fill="none" stroke="#FFF4E6" stroke-width="1" stroke-linecap="round" stroke-dasharray="2.4 2.6" opacity="0.88" />
+      <path d="M 148 204 Q 200 250 252 204"
+            fill="none" stroke="#FFF4E6" stroke-width="1" stroke-linecap="round" stroke-dasharray="2.4 2.6" opacity="0.72" />
+      <!-- Mini silk bow -->
+      <path d="M 199 224 C 192 217, 184 218, 185 225 C 186 231, 194 230, 199 225 Z" fill="url(#collarSilk)" stroke="#8B3B2B" stroke-width="1.1" stroke-linejoin="round" />
+      <path d="M 201 224 C 208 217, 216 218, 215 225 C 214 231, 206 230, 201 225 Z" fill="url(#collarSilk)" stroke="#8B3B2B" stroke-width="1.1" stroke-linejoin="round" />
+      <path d="M 197 222.5 C 192 219, 187 220, 188 223" fill="none" stroke="url(#collarHighlight)" stroke-width="1.1" stroke-linecap="round" opacity="0.75" />
+      <path d="M 203 222.5 C 208 219, 213 220, 212 223" fill="none" stroke="url(#collarHighlight)" stroke-width="1.1" stroke-linecap="round" opacity="0.75" />
+      <ellipse cx="200" cy="224" rx="3.2" ry="2.8" fill="url(#collarSilk)" stroke="#8B3B2B" stroke-width="1.1" />
+    </g>
+
+    <!-- Sculpted golden jingle bell & mini star charm -->
+    <g class="bell-swing" style="transform-origin: 200px 224px;">
+      <circle cx="200" cy="235" r="10.2" fill="url(#shadowGrad)" opacity="0.28" filter="url(#softBlur)" />
+      <circle cx="200" cy="223.5" r="3.4" fill="none" stroke="url(#bellGold)" stroke-width="2" />
+      <circle cx="200" cy="223.5" r="3.4" fill="none" stroke="#9A6B16" stroke-width="0.6" opacity="0.7" />
+      <circle cx="200" cy="232" r="9.8" fill="url(#bellGold)" stroke="#9A6B16" stroke-width="1.3" />
+      <path d="M 190.4 231.5 Q 200 234.8 209.6 231.5" fill="none" stroke="#9A6B16" stroke-width="1.6" stroke-linecap="round" opacity="0.58" />
+      <path d="M 190.6 232.6 Q 200 235.8 209.4 232.6" fill="none" stroke="url(#bellShine)" stroke-width="0.9" stroke-linecap="round" opacity="0.82" />
+      <line x1="200" y1="234.6" x2="200" y2="238.4" stroke="#6E470A" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="200" cy="238.8" r="2.1" fill="#6E470A" />
+      <path d="M 194.2 227.6 C 195.8 224.8, 199.4 223.8, 202.8 224.6" fill="none" stroke="url(#bellShine)" stroke-width="2.2" stroke-linecap="round" opacity="0.92" />
+      <circle cx="195.4" cy="230.2" r="1" fill="#FFFFFF" opacity="0.78" />
+      <path d="M 213.5 232 L 214.6 235 L 217.5 236 L 214.6 237 L 213.5 240 L 212.4 237 L 209.5 236 L 212.4 235 Z"
+            fill="url(#bellGold)" stroke="#9A6B16" stroke-width="0.7" stroke-linejoin="round" />
+      <circle cx="213.5" cy="236" r="0.9" fill="#FFFFFF" opacity="0.85" />
+    </g>
+
+    <!-- Ultra-Detailed Kawaii Head & Face -->
+    <g class="head-motion">
+      <!-- Left Ear -->
+      <g class="ear-left">
+        <path d="M 124 120 C 118 98, 117 64, 123 50 C 125 45, 131 43, 136 46 C 151 55, 166 72, 174 88 C 157 96, 139 107, 124 120 Z"
+              fill="url(#furGinger)" stroke="#5A3628" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+        <path d="M 123 50 C 125 45, 131 43, 136 46 C 145 51, 152 59, 158 67 C 146 65, 133 69, 121 76 C 120 65, 121 56, 123 50 Z"
+              fill="url(#furGingerDark)" opacity="0.52" />
+        <path d="M 126 108 C 121 88, 121 63, 126 52 C 128 48, 131 47, 135 49"
+              fill="none" stroke="#FFD6B0" stroke-width="2.2" stroke-linecap="round" opacity="0.45" />
+        <path d="M 131 108 C 127 92, 127 68, 131 59 C 132.5 56, 135.5 55.5, 138 57.5 C 148 65, 158 78, 163 90 C 152 96, 141 102, 131 108 Z"
+              fill="url(#innerEar)" />
+        <path d="M 131 105 C 127.5 91, 127.5 68, 131.5 59.5 C 133 56.5, 135.5 56, 138 58 C 145 63.5, 153 73, 159 83 C 151 77, 143 70, 137 67 C 133 74, 132 90, 134 103 Z"
+              fill="#C26E73" opacity="0.34" />
+        <path d="M 127 109 C 132 100, 139 95, 146 93 C 141 98, 138 103, 136 108 C 141 101, 147 96, 155 94 C 149 101, 145 107, 142 112 C 136 113, 131 112, 127 109 Z"
+              fill="url(#furCream)" opacity="0.96" />
+        <path d="M 134 104 C 139 99, 145 96, 151 95 M 131 106 C 135 101, 139 97, 144 95"
+              fill="none" stroke="#E8C6AE" stroke-width="1" stroke-linecap="round" opacity="0.55" />
       </g>
 
-      <!-- Head base (warm cream) -->
-      <ellipse cx="198" cy="128" rx="68" ry="54" fill="#f3e4dd"/>
-      <!-- Warm peach face patches with cream forehead stripe -->
-      <path d="M130 128 C130 92 158 74 188 74 L188 106 C174 128 156 140 132 142 C131 137 130 133 130 128 Z" fill="#df9472"/>
-      <path d="M266 128 C266 92 238 74 206 74 L206 106 C220 128 240 140 264 142 C265 137 266 133 266 128 Z" fill="#df9472"/>
-      <!-- Ginger eyebrows -->
-      <ellipse cx="174" cy="96" rx="10" ry="4.5" transform="rotate(-12 174 96)" fill="#c8744f"/>
-      <ellipse cx="222" cy="94" rx="10" ry="4.5" transform="rotate(10 222 94)" fill="#c8744f"/>
-
-      <!-- Soft flat vector blush cheeks -->
-      <ellipse class="blush-pulse" cx="154" cy="134" rx="12" ry="7" fill="#f8c0b4"/>
-      <ellipse class="blush-pulse" cx="242" cy="132" rx="12" ry="7" fill="#f8c0b4"/>
-
-      <!-- Happy curved blinking eyes -->
-      <g class="eyes" fill="none" stroke="#3a221c" stroke-width="3.6" stroke-linecap="round">
-        <path d="M158 119 Q172 106 184 118"/>
-        <path d="M214 116 Q226 104 240 115"/>
+      <!-- Right Ear -->
+      <g class="ear-right">
+        <path d="M 276 120 C 282 98, 283 64, 277 50 C 275 45, 269 43, 264 46 C 249 55, 234 72, 226 88 C 243 96, 261 107, 276 120 Z"
+              fill="url(#furGinger)" stroke="#5A3628" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+        <path d="M 277 50 C 275 45, 269 43, 264 46 C 255 51, 248 59, 242 67 C 254 65, 267 69, 279 76 C 280 65, 279 56, 277 50 Z"
+              fill="url(#furGingerDark)" opacity="0.52" />
+        <path d="M 274 108 C 279 88, 279 63, 274 52 C 272 48, 269 47, 265 49"
+              fill="none" stroke="#FFD6B0" stroke-width="2.2" stroke-linecap="round" opacity="0.45" />
+        <path d="M 269 108 C 273 92, 273 68, 269 59 C 267.5 56, 264.5 55.5, 262 57.5 C 252 65, 242 78, 237 90 C 248 96, 259 102, 269 108 Z"
+              fill="url(#innerEar)" />
+        <path d="M 269 105 C 272.5 91, 272.5 68, 268.5 59.5 C 267 56.5, 264.5 56, 262 58 C 255 63.5, 247 73, 241 83 C 249 77, 257 70, 263 67 C 267 74, 268 90, 266 103 Z"
+              fill="#C26E73" opacity="0.34" />
+        <path d="M 273 109 C 268 100, 261 95, 254 93 C 259 98, 262 103, 264 108 C 259 101, 253 96, 245 94 C 251 101, 255 107, 258 112 C 264 113, 269 112, 273 109 Z"
+              fill="url(#furCream)" opacity="0.96" />
+        <path d="M 266 104 C 261 99, 255 96, 249 95 M 269 106 C 265 101, 261 97, 256 95"
+              fill="none" stroke="#E8C6AE" stroke-width="1" stroke-linecap="round" opacity="0.55" />
       </g>
 
-      <!-- Tiny dark cocoa nose -->
-      <path d="M193 122 C193 118 207 118 207 122 C207 128 202 132 200 132 C198 132 193 128 193 122 Z" fill="#3a221c"/>
+      <!-- Fluffy Head Base Silhouette -->
+      <path d="M 200 80 C 226 80, 250 86, 266 102 C 278 114, 286 130, 287 144 C 292 146, 297 150, 297 154 C 297 158, 291 162, 286 164 C 291 168, 294 173, 292 178 C 290 183, 283 185, 278 185 C 270 202, 244 216, 200 216 C 156 216, 130 202, 122 185 C 117 185, 110 183, 108 178 C 106 173, 109 168, 114 164 C 109 162, 103 158, 103 154 C 103 150, 108 146, 113 144 C 114 130, 122 114, 134 102 C 150 86, 174 80, 200 80 Z"
+            fill="url(#furCream)" />
 
-      <!-- Animated happy meowing mouth with tiny white fangs & coral tongue -->
-      <g class="mouth-talk">
-        <path d="M182 135 Q200 126 218 135 C218 162 212 172 200 172 C188 172 182 162 182 135 Z" fill="#552720"/>
-        <!-- Coral red tongue -->
-        <ellipse cx="200" cy="162" rx="13" ry="9.5" fill="#b84a3c"/>
-        <!-- Tiny white fangs -->
-        <polygon points="186,134 191,134 188.5,142" fill="#ffffff"/>
-        <polygon points="209,134 214,134 211.5,142" fill="#ffffff"/>
+      <!-- Clipped head fur markings, tabby M & shading -->
+      <g clip-path="url(#head-clip)">
+        <path d="M 102 162 C 106 196, 146 218, 200 218 C 254 218, 294 196, 298 162 C 286 186, 248 206, 200 206 C 152 206, 114 186, 102 162 Z"
+              fill="url(#furCreamShade)" opacity="0.72" />
+        <!-- Left & right ginger ear-cap patches -->
+        <path d="M 96 76 L 190 76 C 188 86, 180 96, 170 100 C 172 104, 168 109, 162 111 C 154 114, 147 113, 142 120 C 138 125, 131 124, 127 132 C 123 139, 112 140, 102 145 Z" fill="url(#furGinger)" />
+        <path d="M 102 82 L 182 80 C 174 91, 163 97, 152 99 C 143 101, 134 109, 125 117 C 118 123, 110 124, 102 127 Z" fill="url(#furGingerDark)" opacity="0.32" />
+        <path d="M 304 76 L 210 76 C 212 86, 220 96, 230 100 C 228 104, 232 109, 238 111 C 246 114, 253 113, 258 120 C 262 125, 269 124, 273 132 C 277 139, 288 140, 298 145 Z" fill="url(#furGinger)" />
+        <path d="M 298 82 L 218 80 C 226 91, 237 97, 248 99 C 257 101, 266 109, 275 117 C 282 123, 290 124, 298 127 Z" fill="url(#furGingerDark)" opacity="0.32" />
+        <path d="M 155 103 C 151 107, 148 110, 144 111 M 245 103 C 249 107, 252 110, 256 111" fill="none" stroke="url(#furCream)" stroke-width="2.2" stroke-linecap="round" opacity="0.7" />
+        <!-- Tabby M forehead stripes -->
+        <path d="M 200 81 C 205.5 81, 207 95, 204.2 107 C 203.2 111.5, 201.8 114, 200 114 C 198.2 114, 196.8 111.5, 195.8 107 C 193 95, 194.5 81, 200 81 Z" fill="url(#furGinger)" />
+        <path d="M 200 82 C 203.2 82, 204 93, 202.2 103 C 201.5 106.5, 200.8 108.5, 200 108.5 C 199.2 108.5, 198.5 106.5, 197.8 103 C 196 93, 196.8 82, 200 82 Z" fill="url(#furGingerDark)" opacity="0.72" />
+        <path d="M 183 84 C 188 84, 191 96, 189.5 108 C 188.9 113, 187.2 116, 185 116 C 182.6 116, 181.5 112.5, 181 107 C 179.8 96, 178 84, 183 84 Z" fill="url(#furGinger)" transform="rotate(-9 185 100)" />
+        <path d="M 183.5 86 C 186.5 86, 188.2 95, 187.2 104 C 186.8 108, 185.8 110, 184.5 110 C 183 110, 182.4 107.5, 182 103.5 C 181.2 95, 180.5 86, 183.5 86 Z" fill="url(#furGingerDark)" opacity="0.65" transform="rotate(-9 185 100)" />
+        <path d="M 217 84 C 212 84, 209 96, 210.5 108 C 211.1 113, 212.8 116, 215 116 C 217.4 116, 218.5 112.5, 219 107 C 220.2 96, 222 84, 217 84 Z" fill="url(#furGinger)" transform="rotate(9 215 100)" />
+        <path d="M 216.5 86 C 213.5 86, 211.8 95, 212.8 104 C 213.2 108, 214.2 110, 215.5 110 C 217 110, 217.6 107.5, 218 103.5 C 218.8 95, 219.5 86, 216.5 86 Z" fill="url(#furGingerDark)" opacity="0.65" transform="rotate(9 215 100)" />
+        <!-- Brow flicks & cheek stripes -->
+        <path d="M 171 112 C 167 114, 164 117, 162 121 C 165.5 119, 169 117.5, 173 116 C 174 114, 173 111.5, 171 112 Z" fill="url(#furGinger)" opacity="0.82" />
+        <path d="M 229 112 C 233 114, 236 117, 238 121 C 234.5 119, 231 117.5, 227 116 C 226 114, 227 111.5, 229 112 Z" fill="url(#furGinger)" opacity="0.82" />
+        <path d="M 103 147 C 112 146.5, 121 148, 128 151.5 C 121 153, 111 153.5, 102 152.5 Z" fill="url(#furGinger)" opacity="0.88" />
+        <path d="M 105 159 C 113 158.5, 120 159.5, 125 162 C 119 163.5, 111 164.5, 104 164 Z" fill="url(#furGingerDark)" opacity="0.62" />
+        <path d="M 109 172 C 115 170.5, 121 170.5, 126 172 C 121 174.5, 115 176.5, 108 177 Z" fill="url(#furGinger)" opacity="0.68" />
+        <path d="M 297 147 C 288 146.5, 279 148, 272 151.5 C 279 153, 289 153.5, 298 152.5 Z" fill="url(#furGinger)" opacity="0.88" />
+        <path d="M 295 159 C 287 158.5, 280 159.5, 275 162 C 281 163.5, 289 164.5, 296 164 Z" fill="url(#furGingerDark)" opacity="0.62" />
+        <path d="M 291 172 C 285 170.5, 279 170.5, 274 172 C 279 174.5, 285 176.5, 292 177 Z" fill="url(#furGinger)" opacity="0.68" />
+        <!-- Crown & chin soft rim glow -->
+        <path d="M 164 89 C 178 82, 222 82, 236 89" fill="none" stroke="#FFFDF9" stroke-width="4.5" stroke-linecap="round" filter="url(#softBlur)" opacity="0.68" />
+        <ellipse cx="200" cy="204" rx="28" ry="8" fill="#FFFDF9" filter="url(#softBlur)" opacity="0.6" />
       </g>
 
-      <!-- Animated whiskers -->
-      <g class="whisker-l" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">
-        <line x1="120" y1="120" x2="148" y2="128"/>
-        <line x1="116" y1="132" x2="146" y2="134"/>
-        <line x1="122" y1="144" x2="148" y2="140"/>
+      <!-- Crisp head outline + crown tufts -->
+      <path d="M 200 80 C 226 80, 250 86, 266 102 C 278 114, 286 130, 287 144 C 292 146, 297 150, 297 154 C 297 158, 291 162, 286 164 C 291 168, 294 173, 292 178 C 290 183, 283 185, 278 185 C 270 202, 244 216, 200 216 C 156 216, 130 202, 122 185 C 117 185, 110 183, 108 178 C 106 173, 109 168, 114 164 C 109 162, 103 158, 103 154 C 103 150, 108 146, 113 144 C 114 130, 122 114, 134 102 C 150 86, 174 80, 200 80 Z"
+            fill="none" stroke="#5A3628" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+      <path d="M 193 80.5 C 195 75.5, 199 74.5, 201 78.5 C 203.5 75, 207 76, 208 80.5"
+            fill="url(#furCream)" stroke="#5A3628" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+
+      <!-- Rosy layered blush cheeks -->
+      <g class="blush-pulse">
+        <ellipse cx="140" cy="170" rx="17" ry="10.5" fill="url(#blushGrad)" filter="url(#softBlur)" opacity="0.88" />
+        <ellipse cx="140" cy="170" rx="10" ry="5.6" fill="#FF9AA8" opacity="0.28" />
+        <path d="M 131 173 L 135 166.5 M 138 173.5 L 142 166.5 M 145 173 L 149 166.5" fill="none" stroke="#FFE8EE" stroke-width="1.5" stroke-linecap="round" opacity="0.72" />
+        <ellipse cx="260" cy="170" rx="17" ry="10.5" fill="url(#blushGrad)" filter="url(#softBlur)" opacity="0.88" />
+        <ellipse cx="260" cy="170" rx="10" ry="5.6" fill="#FF9AA8" opacity="0.28" />
+        <path d="M 251 173 L 255 166.5 M 258 173.5 L 262 166.5 M 265 173 L 269 166.5" fill="none" stroke="#FFE8EE" stroke-width="1.5" stroke-linecap="round" opacity="0.72" />
       </g>
-      <g class="whisker-r" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">
-        <line x1="280" y1="118" x2="254" y2="126"/>
-        <line x1="284" y1="130" x2="256" y2="132"/>
-        <line x1="278" y1="142" x2="254" y2="138"/>
+
+      <!-- Ultra-cute glossy amber-espresso kawaii eyes -->
+      <g class="eyes-blink">
+        <g transform="translate(160, 148)">
+          <path d="M -12 -22 C -4 -25.5, 5 -25.5, 11 -21.5" fill="none" stroke="#8B5E4B" stroke-width="1.5" stroke-linecap="round" opacity="0.58" />
+          <ellipse cx="0" cy="0" rx="16.8" ry="18.6" fill="#38211A" />
+          <path d="M -14.5 -10.5 C -17.5 -13, -19.5 -15, -20.5 -16.5" fill="none" stroke="#38211A" stroke-width="2.8" stroke-linecap="round" />
+          <path d="M -12.5 -13.5 C -14.5 -16, -15.5 -17.8, -16 -19" fill="none" stroke="#38211A" stroke-width="2" stroke-linecap="round" />
+          <ellipse cx="0" cy="1" rx="14.2" ry="15.8" fill="url(#eyeIris)" />
+          <ellipse cx="0" cy="-0.5" rx="9.2" ry="10.8" fill="#21110D" />
+          <path d="M -11.5 5.5 C -8 13, 8 13, 11.5 5.5 C 9 16, -9 16, -11.5 5.5 Z" fill="url(#eyeGlow)" opacity="0.92" />
+          <path d="M -7 12.2 C -2.5 14.5, 2.5 14.5, 7 12.2" fill="none" stroke="#FFF4DA" stroke-width="1.2" stroke-linecap="round" opacity="0.65" />
+          <g class="eye-sparkle">
+            <ellipse cx="-5.5" cy="-6.8" rx="5.2" ry="6.2" fill="#FFFFFF" transform="rotate(-18 -5.5 -6.8)" />
+            <circle cx="6.2" cy="6.8" r="2.6" fill="#FFFFFF" opacity="0.92" />
+            <circle cx="7.4" cy="-7.6" r="1.35" fill="#FFFDF6" opacity="0.95" />
+          </g>
+        </g>
+
+        <g transform="translate(240, 148)">
+          <path d="M -11 -21.5 C -5 -25.5, 4 -25.5, 12 -22" fill="none" stroke="#8B5E4B" stroke-width="1.5" stroke-linecap="round" opacity="0.58" />
+          <ellipse cx="0" cy="0" rx="16.8" ry="18.6" fill="#38211A" />
+          <path d="M 14.5 -10.5 C 17.5 -13, 19.5 -15, 20.5 -16.5" fill="none" stroke="#38211A" stroke-width="2.8" stroke-linecap="round" />
+          <path d="M 12.5 -13.5 C 14.5 -16, 15.5 -17.8, 16 -19" fill="none" stroke="#38211A" stroke-width="2" stroke-linecap="round" />
+          <ellipse cx="0" cy="1" rx="14.2" ry="15.8" fill="url(#eyeIris)" />
+          <ellipse cx="0" cy="-0.5" rx="9.2" ry="10.8" fill="#21110D" />
+          <path d="M -11.5 5.5 C -8 13, 8 13, 11.5 5.5 C 9 16, -9 16, -11.5 5.5 Z" fill="url(#eyeGlow)" opacity="0.92" />
+          <path d="M -7 12.2 C -2.5 14.5, 2.5 14.5, 7 12.2" fill="none" stroke="#FFF4DA" stroke-width="1.2" stroke-linecap="round" opacity="0.65" />
+          <g class="eye-sparkle">
+            <ellipse cx="-5.5" cy="-6.8" rx="5.2" ry="6.2" fill="#FFFFFF" transform="rotate(-18 -5.5 -6.8)" />
+            <circle cx="6.2" cy="6.8" r="2.6" fill="#FFFFFF" opacity="0.92" />
+            <circle cx="7.4" cy="-7.6" r="1.35" fill="#FFFDF6" opacity="0.95" />
+          </g>
+        </g>
+      </g>
+
+      <!-- Soft cream muzzle cushion, tongue peek, :3 smile & glossy heart nose -->
+      <ellipse cx="192" cy="171.5" rx="10.5" ry="7.5" fill="#FFFDF9" opacity="0.48" />
+      <ellipse cx="208" cy="171.5" rx="10.5" ry="7.5" fill="#FFFDF9" opacity="0.48" />
+
+      <g class="tongue-peek">
+        <path d="M 195.2 172.8 C 194.8 178, 196.8 181.2, 200 181.2 C 203.2 181.2, 205.2 178, 204.8 172.8 Z"
+              fill="url(#tongueGrad)" stroke="#B85D6B" stroke-width="1.35" stroke-linejoin="round" />
+        <path d="M 200 173.4 L 200 177.2" fill="none" stroke="#C26474" stroke-width="1" stroke-linecap="round" opacity="0.55" />
+        <ellipse cx="198.2" cy="177.8" rx="1.6" ry="0.9" fill="#FFE6EC" opacity="0.72" />
+      </g>
+
+      <path d="M 200 166.2 L 200 170.8" fill="none" stroke="#5A3628" stroke-width="2" stroke-linecap="round" />
+      <path d="M 185.5 172.5 C 188 177.2, 196.8 177.2, 200 171 C 203.2 177.2, 212 177.2, 214.5 172.5"
+            fill="none" stroke="#5A3628" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M 184.2 171.2 C 184.8 172.4, 185.8 173, 186.6 173.2 M 215.8 171.2 C 215.2 172.4, 214.2 173, 213.4 173.2"
+            fill="none" stroke="#8B5E4B" stroke-width="1.4" stroke-linecap="round" opacity="0.65" />
+
+      <path d="M 200 159.4 C 198.2 157.8, 193.6 158.2, 193.6 161.2 C 193.6 163.8, 198.2 166.6, 200 166.6 C 201.8 166.6, 206.4 163.8, 206.4 161.2 C 206.4 158.2, 201.8 157.8, 200 159.4 Z"
+            fill="url(#noseGrad)" stroke="#9F5760" stroke-width="1.2" stroke-linejoin="round" />
+      <ellipse cx="197.4" cy="160.8" rx="1.8" ry="1.05" fill="#FFFFFF" opacity="0.88" transform="rotate(-18 197.4 160.8)" />
+
+      <!-- Tapered dual-tone whiskers with dot follicles -->
+      <g class="whisker-left">
+        <circle cx="131.5" cy="163.2" r="1.2" fill="#8B5E4B" opacity="0.45" />
+        <circle cx="129.5" cy="166.8" r="1.25" fill="#8B5E4B" opacity="0.48" />
+        <circle cx="132" cy="170.5" r="1.15" fill="#8B5E4B" opacity="0.42" />
+        <path d="M 129 162.5 C 113 158.5, 97 156.5, 83 157.5 C 97 158.5, 113 160.5, 129 163.8 Z" fill="#8B5E4B" opacity="0.88" />
+        <path d="M 128 166.2 C 111 165.6, 94 166.6, 79 169.2 C 94 168.4, 111 167.8, 128 167.6 Z" fill="#8B5E4B" opacity="0.92" />
+        <path d="M 129.5 170 C 114 172.2, 99 175.8, 86 180.5 C 100 177.2, 115 174, 130 171.3 Z" fill="#8B5E4B" opacity="0.82" />
+      </g>
+
+      <g class="whisker-right">
+        <circle cx="268.5" cy="163.2" r="1.2" fill="#8B5E4B" opacity="0.45" />
+        <circle cx="270.5" cy="166.8" r="1.25" fill="#8B5E4B" opacity="0.48" />
+        <circle cx="268" cy="170.5" r="1.15" fill="#8B5E4B" opacity="0.42" />
+        <path d="M 271 162.5 C 287 158.5, 303 156.5, 317 157.5 C 303 158.5, 287 160.5, 271 163.8 Z" fill="#8B5E4B" opacity="0.88" />
+        <path d="M 272 166.2 C 289 165.6, 306 166.6, 321 169.2 C 306 168.4, 289 167.8, 272 167.6 Z" fill="#8B5E4B" opacity="0.92" />
+        <path d="M 270.5 170 C 286 172.2, 301 175.8, 314 180.5 C 300 177.2, 285 174, 270 171.3 Z" fill="#8B5E4B" opacity="0.82" />
       </g>
     </g>
   </g>
