@@ -153,6 +153,7 @@ def css(current):
                 transition: border-radius 180ms ease; }}
     .cos-dock.full {{ background-image: {solid}; background-color: transparent; border-radius: 0; border-width: 1px 0 0 0; box-shadow: none; }}
     .cos-dock button {{ min-width: 32px; min-height: 30px; }}
+    .cos-dock .clock {{ padding: 0 8px; font-weight: 600; }}
     .cos-dock separator {{ background: {line}; min-width: 1px; }}
     .cos .dot {{ min-width: 3px; min-height: 2px; border-radius: 1px; background: transparent; }}
     .cos .running .dot {{ background: alpha({fg}, 0.5); }}
@@ -311,7 +312,20 @@ class Dock:
         self.items = Gtk.Box(spacing=2)
         for widget in (self.head, self.items):
             row.add(widget)
-        self.bar.add(row)
+        self.bar.set_center_widget(row)
+        # Clock and quick settings move here while a window is maximized.
+        self.tail = Gtk.Box(spacing=4, margin_end=4, no_show_all=True)
+        self.status = status_button(self)
+        self.clock = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False)
+        self.clock.get_style_context().add_class('clock')
+        self.clock.connect('clicked', lambda *_: self.toggle_calendar())
+        for widget in (self.status, self.clock):
+            widget.show_all()
+            self.tail.add(widget)
+        self.bar.pack_end(self.tail, False, False, 0)
+        self.maximized = False
+        self.topbar = None
+        self.calendar = None
         self.win.connect('key-press-event', lambda w, e: bool(self.menu and self.menu.key(w, e)))
         self.win.connect('focus-out-event', lambda *_: self.menu and self.menu.watch_focus())
         self.win.add(self.bar)
@@ -367,6 +381,36 @@ class Dock:
         if current['night'] != self.night_applied:
             night_light(current['night'])
             self.night_applied = current['night']
+
+    def close_popups(self):
+        if self.control:
+            self.control.close()
+        if self.calendar:
+            self.calendar.destroy()
+            self.calendar = None
+        if self.topbar and self.topbar.calendar:
+            self.topbar.calendar.popdown()
+
+    def toggle_calendar(self):
+        """A window of its own: a popover would be clipped by the short dock."""
+        if self.calendar:
+            self.calendar.destroy()
+            self.calendar = None
+            return
+        win = self.calendar = Gtk.Window(application=self.app, decorated=False, resizable=False)
+        win.set_title('customos-calendar')
+        win.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        win.set_keep_above(True)
+        transparent(win)
+        card = Gtk.Box(margin=MARGIN)
+        card.get_style_context().add_class('cos-context')
+        card.add(Gtk.Calendar())
+        win.add(card)
+        card.show_all()
+        area = primary_area()
+        width, height = (card.get_preferred_width()[1] + 2 * MARGIN, card.get_preferred_height()[1] + 2 * MARGIN)
+        win.move(area.x + area.width - width, area.y + area.height - BAR - height)
+        win.show_all()
 
     def toggle_control(self):
         if self.control:
@@ -503,8 +547,14 @@ class Dock:
             self.items.add(button)
         self.items.show_all()
         space = self.screen.get_active_workspace()
-        self.full = any(w.is_maximized() and not w.is_minimized() and (space is None or w.is_on_workspace(space))
+        maximized = any(w.is_maximized() and not w.is_minimized() and (space is None or w.is_on_workspace(space))
                         for ws in groups.values() for w in ws)
+        if maximized != self.maximized:
+            self.close_popups()
+        self.full = self.maximized = maximized
+        self.tail.set_visible(maximized)
+        if self.topbar:
+            self.topbar.win.set_visible(not maximized)    # an unmapped window reserves no space
         self.place()
         return False
 
@@ -1009,7 +1059,7 @@ class ControlCenter:
         root.add(footer)
 
         self.reveal = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
-                                   transition_duration=200 if settings()['animations'] else 0)
+                                   transition_duration=200 if settings()['animations'] and not dock.maximized else 0)
         self.reveal.add(root)
         self.win.add(self.reveal)
         self.win.connect('key-press-event',
@@ -1018,7 +1068,9 @@ class ControlCenter:
         area = primary_area()
         root.show_all()
         width = root.get_preferred_width()[1]     # includes the shadow margins
-        self.win.move(area.x + area.width - width, area.y + TOPBAR)
+        height = root.get_preferred_height()[1]
+        y = area.y + area.height - BAR - height if dock.maximized else area.y + TOPBAR
+        self.win.move(area.x + area.width - width, y)
         self.win.show_all()
         self.win.present_with_time(Gtk.get_current_event_time())
         self.reveal.set_reveal_child(True)
@@ -1192,6 +1244,20 @@ def primary_area():
     return (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
 
 
+def status_button(dock):
+    """Network, sound and battery icons; opens quick settings."""
+    status = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False, tooltip_text='Quick settings')
+    icons = Gtk.Box(spacing=10, margin_start=6, margin_end=6)
+    names = ['network-wireless-symbolic', 'audio-volume-high-symbolic']
+    if battery():
+        names.append('battery-full-symbolic')
+    for icon in names:
+        icons.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+    status.add(icons)
+    status.connect('clicked', lambda *_: dock.toggle_control())
+    return status
+
+
 class TopBar:
     """Clock on the left, one status pill on the right."""
 
@@ -1209,15 +1275,7 @@ class TopBar:
         self.clock = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False)
         self.clock.connect('clicked', lambda *_: self.toggle_calendar())
         bar.pack_start(self.clock, False, False, 0)
-        status = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False, tooltip_text='Quick settings')
-        icons = Gtk.Box(spacing=10)
-        names = ['network-wireless-symbolic', 'audio-volume-high-symbolic']
-        if battery():
-            names.append('battery-full-symbolic')
-        for icon in names:
-            icons.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
-        status.add(icons)
-        status.connect('clicked', lambda *_: dock.toggle_control())
+        status = status_button(dock)
         bar.pack_end(status, False, False, 0)
         self.win.add(bar)
         area = primary_area()
@@ -1234,6 +1292,7 @@ class TopBar:
     def tick(self):
         clock = '%H:%M' if settings()['clock24'] else '%I:%M %p'
         self.clock.set_label(time.strftime('%a %d %b   ' + clock))
+        self.dock.clock.set_label(time.strftime(clock))
         return True
 
     def toggle_calendar(self):
@@ -1405,6 +1464,7 @@ class App(Gtk.Application):
             self.dock = Dock(self)
             self.dock.desktop = Desktop(self.dock)
             self.dock.topbar = TopBar(self.dock)
+            self.dock.queue()
             # Window visuals are fixed at creation, so a compositor switch needs a fresh process.
             Gdk.Screen.get_default().connect('composited-changed', self.restart_soon)
         arguments = command_line.get_arguments()[1:]
