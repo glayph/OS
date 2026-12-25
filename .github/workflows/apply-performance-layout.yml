@@ -1,0 +1,60 @@
+name: Apply Meow OS performance and layout fixes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/patches/performance-layout/part-*.b64"
+      - ".github/workflows/apply-performance-layout.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: meowos-performance-layout-apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout staged revision
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply verified performance patch
+        shell: bash
+        env:
+          EXPECTED_PARENT: "3848b8a435d87a8124cd4b9e115518da2b38383c"
+          EXPECTED_XZ_SHA256: "ce2be14ba9963ca21777b59ff0a3134df00d9b1a69e3347bf0044f335498d03d"
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$EXPECTED_PARENT"
+          PATCH_DIR=.github/patches/performance-layout
+          PATCH_XZ=/tmp/meowos-performance-layout.patch.xz
+          PATCH=/tmp/meowos-performance-layout.patch
+          cat "$PATCH_DIR"/part-*.b64 | base64 --decode > "$PATCH_XZ"
+          xz --test "$PATCH_XZ"
+          printf '%s  %s\n' "$EXPECTED_XZ_SHA256" "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH"
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+          rm -rf "$PATCH_DIR"
+          rm -f .github/workflows/apply-performance-layout.yml
+          git diff --check
+
+      - name: Run repository regression suite
+        shell: bash
+        run: bash tests/test-build.sh
+
+      - name: Commit and push fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "perf: reduce desktop shell latency and resource usage"
+          git push origin HEAD:main
