@@ -11,6 +11,15 @@ term_dir=$xdg_cfg/xfce4/terminal
 
 mkdir -p "$conf" "$data" "$gtk3_dir" "$gtk4_dir" "$term_dir"
 
+# One switch at a time: the timer, the dock and Settings can all call this.
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"${XDG_RUNTIME_DIR:-$conf}/meowos-theme.lock"
+    flock -w 10 9 || exit 1
+fi
+
+themes=${XDG_DATA_HOME:-$HOME/.local/share}/themes
+sys_themes=${MEOWOS_SYSTEM_THEMES:-/usr/share/themes}
+
 mode=$(cat "$conf/mode" 2>/dev/null || echo light)
 walls=${MEOWOS_WALLPAPERS:-/usr/share/backgrounds/meowos}
 no_restart=0
@@ -119,7 +128,8 @@ fi
 old=$(cat "$conf/applied" 2>/dev/null || echo "")
 old_accent=$(cat "$conf/applied_accent" 2>/dev/null || echo "")
 
-if [[ ${1:-apply} == apply && ! -f $conf/dirty && $now == "$old" && $accent == "$old_accent" ]]; then
+if [[ ${1:-apply} == apply && ! -f $conf/dirty && $now == "$old" && $accent == "$old_accent" &&
+    -f $themes/MeowOS-GTK-$now/gtk-3.0/gtk.css ]]; then
     exit 0
 fi
 
@@ -427,8 +437,26 @@ strip_gtk3_for_gtk4() {
     ' >"$dst"
 }
 
-write_gtk_css "$gtk3_dir/gtk.css"
-strip_gtk3_for_gtk4 "$gtk3_dir/gtk.css" "$gtk4_dir/gtk.css"
+# The colours live in a real theme: GTK reloads a theme live when its name changes,
+# but never re-reads ~/.config/gtk-3.0/gtk.css in a running application.
+base=$gtk
+theme_name=MeowOS-GTK-$now
+[[ -f $conf/accent ]] && theme_name+=-${accent:1}
+theme_dir=$themes/$theme_name/gtk-3.0
+mkdir -p "$theme_dir"
+write_gtk_css "$theme_dir/body.css"
+{
+    [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]] && echo "@import url(\"$sys_themes/$base/gtk-3.0/gtk.css\");"
+    cat "$theme_dir/body.css"
+} >"$theme_dir/gtk.css"
+cp "$theme_dir/gtk.css" "$theme_dir/gtk-dark.css"
+strip_gtk3_for_gtk4 "$theme_dir/body.css" "$gtk4_dir/gtk.css"
+rm -f "$gtk3_dir/gtk.css"
+gtk=$theme_name
+
+# Tell the dock and the lock screen first, so they repaint at once.
+echo "$now" >"$conf/applied"
+echo "$now" >"/var/tmp/meowos-mode-$(id -un)" 2>/dev/null || true
 
 for dir in "$gtk3_dir" "$gtk4_dir"; do
     cat >"$dir/settings.ini" <<EOT
@@ -506,15 +534,10 @@ fi
 echo "$accent" >"$conf/applied_accent"
 rm -f "$conf/dirty"
 
-if [[ $now != "$old" ]]; then
-    echo "$now" >"$conf/applied"
-    if ((!no_restart)); then
-        # GTK 4 / libadwaita apps (the browser) follow this setting.
-        command -v gsettings >/dev/null 2>&1 &&
-            gsettings set org.gnome.desktop.interface color-scheme "prefer-$now" 2>/dev/null
-        # The file manager daemon keeps the old CSS until restarted.
-        command -v thunar >/dev/null 2>&1 && thunar -q >/dev/null 2>&1
-        pgrep -x -u "$(id -u)" xfce4-panel >/dev/null 2>&1 && xfce4-panel -r
-        command -v notify-send >/dev/null 2>&1 && notify-send -t 1800 "Meow OS" "Switched to $now mode" 2>/dev/null || true
-    fi
+if [[ $now != "$old" ]] && ((!no_restart)); then
+    # GTK 4 / libadwaita apps (the browser) follow this setting.
+    command -v gsettings >/dev/null 2>&1 &&
+        gsettings set org.gnome.desktop.interface color-scheme "prefer-$now" 2>/dev/null
+    command -v notify-send >/dev/null 2>&1 && notify-send -t 1800 "Meow OS" "Switched to $now mode" 2>/dev/null
 fi
+exit 0
