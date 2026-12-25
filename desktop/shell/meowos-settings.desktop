@@ -5,5 +5,5 @@ Comment=Meow OS settings
 Exec=meowos-settings
 Icon=preferences-system
 Categories=GTK;System;Settings;
-Keywords=settings;preferences;system;display;sound;network;wifi;theme;appearance;updates;
+Keywords=settings;preferences;home;user;account;customize;system;display;sound;network;wifi;theme;appearance;updates;
 StartupNotify=true

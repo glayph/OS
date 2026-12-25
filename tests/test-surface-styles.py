@@ -23,7 +23,7 @@ assert '.meowos-cache-v2' in theme and '.meowos-cache-v1' not in theme
 assert 'Glass Hybrid' in theme and 'Neumorphic Hybrid' in theme
 assert 'wm=MeowOS-Light' in theme and 'wm=MeowOS-Dark' in theme
 assert 'applied-style' in theme
-assert 'button_layout string "CHM|O"' in theme
+assert "wm_buttons='CHM|O'" in theme and 'button_layout string "$wm_buttons"' in theme
 assert 'button:checked, .tile:checked' in theme
 assert 'background-image: none;' in theme
 assert theme.rfind('$surface_style_css') < theme.rfind('button:hover {')

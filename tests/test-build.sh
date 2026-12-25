@@ -48,6 +48,7 @@ check "Light/Dark material theme generation" python3 tests/test-theme-generation
 check "window motion / Dock-target contract" python3 tests/test-window-motion.py
 check "Snap Assist edge geometry" python3 tests/test-snap-assist.py
 check "responsive window layout" python3 tests/test-layout.py
+check "preferences, calendar grid and profiles" python3 tests/test-prefs.py
 check "high-cardinality UI performance and responsive contracts" python3 tests/test-ui-performance.py
 if command -v xvfb-run >/dev/null && python3 -c 'import Xlib' >/dev/null 2>&1; then
     check "batched X11 Dock target publishing (64 windows)" timeout 20s xvfb-run -a python3 tests/test-x11-publisher.py

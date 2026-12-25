@@ -81,6 +81,14 @@ case ${1:-apply} in
         printf '%s\n' "$surface_style" >"$conf/surface-style"
         rm -f "$conf/applied"
         ;;
+    tune)
+        case "${2:-}=${3:-}" in
+            scale=100 | scale=110 | scale=125 | cursor-size=24 | cursor-size=32 | cursor-size=48 | \
+                window-buttons=left | window-buttons=right)
+                printf '%s\n' "$3" >"$conf/$2" ;;
+            *) echo "usage: meowos-theme tune scale 100|110|125, cursor-size 24|32|48, window-buttons left|right" >&2; exit 2 ;;
+        esac
+        rm -f "$conf/applied" ;;
     motion)
         prof=${2:-smooth}
         command -v meowos-profile >/dev/null 2>&1 && meowos-profile "$prof"
@@ -88,6 +96,16 @@ case ${1:-apply} in
     apply) ;;
     *) echo "usage: meowos-theme light|dark|auto|toggle|apply|style glass|neu|accent|motion eco|balanced|smooth [--no-restart]" >&2; exit 2 ;;
 esac
+
+scale=$(cat "$conf/scale" 2>/dev/null || echo 100)
+case $scale in 100 | 110 | 125) ;; *) scale=100 ;; esac
+cursor_size=$(cat "$conf/cursor-size" 2>/dev/null || echo 24)
+case $cursor_size in 24 | 32 | 48) ;; *) cursor_size=24 ;; esac
+if [[ $(cat "$conf/window-buttons" 2>/dev/null) == right ]]; then
+    wm_buttons='O|HMC' csd_buttons='menu:minimize,maximize,close'
+else
+    wm_buttons='CHM|O' csd_buttons='close,minimize,maximize:menu'
+fi
 
 echo "$mode" >"$conf/mode"
 now=$(effective)
@@ -601,9 +619,10 @@ gtk-theme-name=$gtk
 gtk-icon-theme-name=MeowOS-Icons
 gtk-font-name=Inter 10
 gtk-cursor-theme-name=breeze_cursors
-gtk-cursor-theme-size=24
+gtk-cursor-theme-size=$cursor_size
+gtk-xft-dpi=$((96 * 1024 * scale / 100))
 gtk-application-prefer-dark-theme=$prefer_dark
-gtk-decoration-layout=close,minimize,maximize:menu
+gtk-decoration-layout=$csd_buttons
 gtk-dialogs-use-header=false
 gtk-enable-animations=true
 gtk-enable-event-sounds=false
@@ -646,9 +665,11 @@ set_prop xsettings /Net/ThemeName string "$gtk"
 set_prop xsettings /Net/IconThemeName string "MeowOS-Icons"
 set_prop xsettings /Gtk/EnableAnimations bool true
 set_prop xsettings /Gtk/DialogsUseHeader bool false
-set_prop xsettings /Gtk/DecorationLayout string "close,minimize,maximize:menu"
+set_prop xsettings /Gtk/DecorationLayout string "$csd_buttons"
+set_prop xsettings /Gtk/CursorThemeSize int "$cursor_size"
+set_prop xsettings /Xft/DPI int "$((96 * scale / 100))"
 set_prop xfwm4 /general/theme string "$wm"
-set_prop xfwm4 /general/button_layout string "CHM|O"
+set_prop xfwm4 /general/button_layout string "$wm_buttons"
 
 # The Meow OS TopBar and Dock own panel styling; XFCE panel is not started.
 

@@ -47,6 +47,10 @@ in_root apt-get update -q
 in_root apt-get install -y -q $(grep -v '^#' "$HERE/packages.txt")
 in_root apt-get upgrade -y -q
 
+if [[ ${BROWSER:-chromium} == epiphany ]]; then
+echo "== GNOME Web (Ubuntu archive; for build hosts that cannot reach the Chromium PPA)"
+in_root apt-get install -y -q epiphany-browser
+else
 echo "== Chromium"
 # Ubuntu's own chromium package only installs a snap. The real .deb comes from the xtradeb PPA,
 # pinned so that nothing but Chromium is ever taken from it. Its .sources file stays for updates.
@@ -65,6 +69,7 @@ in_root apt-get update -q
 in_root apt-get install -y -q chromium
 in_root apt-get purge -y -q software-properties-common
 in_root apt-get autoremove -y -q --purge
+fi
 
 # Ubuntu's picom package autostarts picom with no config; meowos-profile owns the compositor.
 rm -f "$R/etc/xdg/autostart/picom.desktop"
@@ -83,6 +88,11 @@ echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c
 tar -xf "$WORK/dl/adw.tar.xz" -C "$R/usr/share/themes"
 
 meowos_desktop_files
+if [[ ${BROWSER:-chromium} == epiphany ]]; then
+    sed -i 's/chromium\.desktop/org.gnome.Epiphany.desktop/' "$R/etc/xdg/mimeapps.list"
+    sed -i 's/^WebBrowser=.*/WebBrowser=epiphany/' "$R/etc/xdg/xfce4/helpers.rc"
+    sed -i "s/'chromium.desktop'/'org.gnome.Epiphany.desktop'/" "$R/usr/local/bin/meowos-dock"
+fi
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
 meowos_picom
 meowos_boot_theme

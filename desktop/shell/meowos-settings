@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Meow OS Settings: a sidebar with coloured icons, grouped rows on the right.
 
-meowos-settings [system|display|sound|network|personalize|taskbar|apps|update]
+meowos-settings [home|system|display|sound|network|personalize|taskbar|apps|update]
 """
 import json
 import os
@@ -10,7 +10,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,12 +17,13 @@ from concurrent.futures import ThreadPoolExecutor
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 from meowos_network import check_connectivity  # noqa: E402
 from meowos_colors import best_foreground, palette_for  # noqa: E402
 from meowos_layout import fit_window_size, is_compact_layout, sidebar_width  # noqa: E402
+import meowos_prefs as prefs  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 # A fixed pool prevents rapid multi-control use from creating one native thread
@@ -106,29 +106,22 @@ def spawn(*command):
 
 
 def saved():
-    try:
-        data = json.loads(read('settings.json', '{}'))
-        return data if isinstance(data, dict) else {}
-    except ValueError:
-        return {}
+    return prefs.load(CONF)
 
 
 def save(key, value):
-    data = saved()
-    data[key] = value
-    os.makedirs(CONF, exist_ok=True)
-    path = os.path.join(CONF, 'settings.json')
-    fd, tmp = tempfile.mkstemp(dir=CONF, prefix='.settings.', suffix='.tmp')
-    try:
-        with os.fdopen(fd, 'w') as f:
-            json.dump(data, f)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    prefs.save(key, value, CONF)
+
+
+def real_name():
+    name = GLib.get_real_name()
+    if not name or name == 'Unknown':
+        name = GLib.get_user_name()
+    return prefs.display_name(name, CONF)
+
+
+def retheme(*arguments):
+    spawn('meowos-theme', *arguments)
 
 
 def styled(widget, *names):
@@ -150,7 +143,7 @@ def css(dark):
         f'.cs .tile-{name} {{ background: {color}; color: {best_foreground(color)}; }}\n'
         f'.cs .tile-{name} image {{ color: {best_foreground(color)}; }}\n'
         for name, color in (
-        ('system', '#6b7280'), ('display', '#0ea5e9'), ('sound', '#ec4899'), ('network', '#3b82f6'),
+        ('home', '#6366f1'), ('system', '#6b7280'), ('display', '#0ea5e9'), ('sound', '#ec4899'), ('network', '#3b82f6'),
         ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b'), ('update', '#22c55e')))
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
     css_text = f"""
@@ -168,7 +161,21 @@ def css(dark):
     .cs .avatar {{ min-width: 38px; min-height: 38px; border-radius: 19px; background: {accent}; color: {accent_fg};
                   font-weight: 700; font-size: 13pt; }}
     .cs .avatar label, .cs label.avatar {{ color: {accent_fg}; }}
+    .cs scrolledwindow, .cs scrolledwindow > border, .cs viewport, .cs .side list, .cs frame > border {{
+        border: none; box-shadow: none; }}
+    .cs .hero .avatar {{ border-radius: 44px; font-size: 30pt; }}
     .cs .title {{ font-size: 18pt; font-weight: 700; }}
+    .cs .hero {{ border-radius: 16px; padding: 20px; border: 1px solid alpha({fg}, 0.07);
+                background-image: linear-gradient(135deg, alpha({accent}, 0.30), alpha({accent}, 0.06)); }}
+    .cs .hero-name {{ font-size: 18pt; font-weight: 700; }}
+    .cs .stat {{ padding: 12px 14px; }}
+    .cs .stat-value {{ font-weight: 600; }}
+    .cs levelbar trough {{ min-height: 6px; border: none; border-radius: 3px; background: alpha({fg}, 0.12); }}
+    .cs levelbar block.filled {{ min-height: 6px; border: none; border-radius: 3px; background: {accent}; }}
+    .cs levelbar block.empty {{ background: transparent; border: none; }}
+    .cs button.profile {{ background: transparent; border: none; box-shadow: none; padding: 4px 6px; }}
+    .cs button.shortcut {{ padding: 12px 8px; border-radius: 12px; background: {card};
+                          border: 1px solid alpha({fg}, 0.07); }}
     .cs .section {{ font-size: 8.5pt; font-weight: 600; color: {palette['fg_muted']}; }}
     .cs .group {{ background: {card}; border-radius: 12px; border: 1px solid alpha({fg}, 0.07); }}
     .cs .item {{ padding: 9px 14px; min-height: 30px; }}
@@ -270,6 +277,200 @@ def segments(choices, active, action):
         item.connect('toggled', lambda w, k=key: w.get_active() and action(k))
         box.add(item)
     return box
+
+
+def avatar_widget(size):
+    """The person's photo in a circle, or their initial on the accent colour."""
+    pixbuf = None
+    try:
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(prefs.avatar_path(), size, size, False)
+    except GLib.Error:
+        pass
+    if pixbuf is None:
+        label = styled(Gtk.Label(label=real_name()[:1].upper(), valign=Gtk.Align.CENTER,
+                                 halign=Gtk.Align.CENTER), 'avatar')
+        label.set_size_request(size, size)
+        return label
+    area = Gtk.DrawingArea(valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+    area.set_size_request(size, size)
+
+    def draw(_widget, cr):
+        cr.arc(size / 2, size / 2, size / 2, 0, 6.2832)
+        cr.clip()
+        Gdk.cairo_set_source_pixbuf(cr, pixbuf, 0, 0)
+        cr.paint()
+    area.connect('draw', draw)
+    return area
+
+
+def save_photo(source):
+    """Centre-crop to a square and store as ~/.face."""
+    image = GdkPixbuf.Pixbuf.new_from_file(source)
+    image = image.apply_embedded_orientation() or image
+    side = min(image.get_width(), image.get_height())
+    square = image.new_subpixbuf((image.get_width() - side) // 2, (image.get_height() - side) // 2, side, side)
+    target = prefs.avatar_path()
+    temporary = target + '.tmp'
+    square.scale_simple(256, 256, GdkPixbuf.InterpType.BILINEAR).savev(temporary, 'png', [], [])
+    os.replace(temporary, target)
+
+
+def choose_file(parent, title, action, patterns=None, suggested=None):
+    dialog = Gtk.FileChooserNative.new(title, parent, action, None, None)
+    if patterns:
+        kinds = Gtk.FileFilter()
+        kinds.set_name(title)
+        for pattern in patterns:
+            kinds.add_pattern(pattern)
+        dialog.add_filter(kinds)
+    if suggested:
+        dialog.set_current_name(suggested)
+        dialog.set_do_overwrite_confirmation(True)
+    try:
+        return dialog.get_filename() if dialog.run() == Gtk.ResponseType.ACCEPT else None
+    finally:
+        dialog.destroy()
+
+
+def tell(parent, message):
+    dialog = Gtk.MessageDialog(transient_for=parent, modal=True, message_type=Gtk.MessageType.INFO,
+                               buttons=Gtk.ButtonsType.OK, text=message)
+    dialog.run()
+    dialog.destroy()
+
+
+def meter(title, fraction, text):
+    card = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), 'group', 'stat')
+    card.add(styled(Gtk.Label(label=title, xalign=0), 'note'))
+    card.add(styled(Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END), 'stat-value'))
+    bar = Gtk.LevelBar(value=max(0.0, min(fraction, 1.0)))
+    for offset in ('low', 'high', 'full'):
+        bar.remove_offset_value(offset)
+    card.add(bar)
+    return card
+
+
+def memory_use():
+    info = {}
+    try:
+        with open('/proc/meminfo') as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2:
+                    info[parts[0].rstrip(':')] = int(parts[1])
+        total, available = info['MemTotal'], info['MemAvailable']
+        return 1 - available / total, f'{(total - available) / 1048576:.1f} of {total / 1048576:.1f} GB'
+    except (OSError, KeyError, ValueError, ZeroDivisionError):
+        return 0, 'Unavailable'
+
+
+def storage_use():
+    try:
+        disk = shutil.disk_usage('/')
+        return disk.used / disk.total, f'{disk.free / 1e9:.0f} GB free'
+    except (OSError, ZeroDivisionError):
+        return 0, 'Unavailable'
+
+
+def uptime_text():
+    try:
+        with open('/proc/uptime') as f:
+            minutes = int(float(f.read().split()[0]) // 60)
+    except (OSError, ValueError, IndexError):
+        return 'Unavailable'
+    return f'{minutes // 60} h {minutes % 60} min'
+
+
+def is_administrator():
+    groups = run('id', '-nG').split()
+    return os.getuid() == 0 or 'sudo' in groups or 'wheel' in groups
+
+
+def home():
+    hero = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), 'hero')
+    picture = Gtk.Box(halign=Gtk.Align.CENTER)
+    picture.add(avatar_widget(88))
+    hero.add(picture)
+    name = styled(Gtk.Label(label=real_name(), ellipsize=Pango.EllipsizeMode.END), 'hero-name')
+    hero.add(name)
+    role = 'Administrator' if is_administrator() else 'Standard user'
+    hero.add(styled(Gtk.Label(label=f'{GLib.get_user_name()}@{platform.node()} · {role}',
+                              ellipsize=Pango.EllipsizeMode.END), 'note'))
+
+    def refresh_identity():
+        for child in picture.get_children():
+            child.destroy()
+        picture.add(avatar_widget(88))
+        picture.show_all()
+        name.set_text(real_name())
+        hero.get_toplevel().refresh_profile()
+
+    def change_photo(_button):
+        source = choose_file(hero.get_toplevel(), 'Choose a photo', Gtk.FileChooserAction.OPEN,
+                             ('*.png', '*.jpg', '*.jpeg', '*.webp', '*.PNG', '*.JPG', '*.JPEG'))
+        if source:
+            try:
+                save_photo(source)
+            except (GLib.Error, OSError):
+                tell(hero.get_toplevel(), 'That picture could not be used.')
+            refresh_identity()
+
+    def remove_photo(_button):
+        try:
+            os.unlink(prefs.avatar_path())
+        except FileNotFoundError:
+            pass
+        refresh_identity()
+
+    photo_buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+    for label, action in (('Change photo', change_photo), ('Remove photo', remove_photo)):
+        item = Gtk.Button(label=label)
+        item.connect('clicked', action)
+        photo_buttons.add(item)
+    hero.add(photo_buttons)
+
+    rename = Gtk.Box(spacing=6)
+    entry = Gtk.Entry(text=real_name(), width_chars=18, max_length=48)
+    apply = Gtk.Button(label='Save')
+
+    def save_name(*_):
+        prefs.set_display_name(entry.get_text(), CONF)
+        entry.set_text(real_name())
+        refresh_identity()
+    apply.connect('clicked', save_name)
+    entry.connect('activate', save_name)
+    rename.add(entry)
+    rename.add(apply)
+
+    stats = Gtk.Box(spacing=10, homogeneous=True)
+    stats.add(meter('Storage', *storage_use()))
+    stats.add(meter('Memory', *memory_use()))
+    up = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), 'group', 'stat')
+    up.add(styled(Gtk.Label(label='Up time', xalign=0), 'note'))
+    up.add(styled(Gtk.Label(label=uptime_text(), xalign=0), 'stat-value'))
+    stats.add(up)
+
+    shortcuts = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                            column_spacing=8, row_spacing=8, min_children_per_line=2, max_children_per_line=5)
+    for key, label, icon in (('personalize', 'Appearance', 'preferences-desktop-wallpaper-symbolic'),
+                             ('taskbar', 'Dock & Bar', 'view-app-grid-symbolic'),
+                             ('display', 'Display', 'video-display-symbolic'),
+                             ('network', 'Network', 'network-wireless-symbolic'),
+                             ('update', 'Updates', 'software-update-available-symbolic')):
+        tile = styled(Gtk.Button(), 'shortcut')
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR))
+        content.add(Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END))
+        tile.add(content)
+        tile.connect('clicked', lambda button, k=key: button.get_toplevel().select(k))
+        shortcuts.add(tile)
+
+    return [hero, stats, shortcuts,
+            group(row('Display name', rename, 'Shown in Settings and the Start menu'),
+                  row('Password', button('Change…', 'xfce4-terminal', '--title=Change password', '-e', 'passwd')),
+                  row('Lock screen', button('Lock', 'xflock4')),
+                  row('Sign out or shut down', button('Open', 'meowos-power')),
+                  heading='Your account')]
 
 
 def system():
@@ -471,6 +672,59 @@ def network():
     return [group(row('Wi-Fi', radio)), group(internet_row, heading='Internet status'), networks]
 
 
+def backup_group():
+    def forget_applied():
+        try:
+            os.unlink(os.path.join(CONF, 'applied'))
+        except FileNotFoundError:
+            pass
+
+    def reload_everything(window):
+        forget_applied()
+        retheme('apply')
+        window.rebuild()
+
+    def export(widget):
+        target = choose_file(widget.get_toplevel(), 'Export profile', Gtk.FileChooserAction.SAVE,
+                             suggested='meowos-profile.json')
+        if target:
+            try:
+                prefs.write_text_atomic(os.path.abspath(target), json.dumps(prefs.export_profile(CONF), indent=2))
+            except OSError as error:
+                tell(widget.get_toplevel(), f'Could not export: {error.strerror}')
+
+    def restore(widget):
+        window = widget.get_toplevel()
+        source = choose_file(window, 'Import profile', Gtk.FileChooserAction.OPEN, ('*.json',))
+        if not source:
+            return
+        try:
+            with open(source, encoding='utf-8') as f:
+                prefs.import_profile(json.load(f), CONF)
+        except (OSError, ValueError):
+            tell(window, 'That file is not a Meow OS profile.')
+            return
+        reload_everything(window)
+
+    def reset(widget):
+        window = widget.get_toplevel()
+        dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   buttons=Gtk.ButtonsType.OK_CANCEL, text='Reset all customisation?')
+        answer = dialog.run()
+        dialog.destroy()
+        if answer == Gtk.ResponseType.OK:
+            prefs.reset(CONF)
+            reload_everything(window)
+
+    rows = []
+    for title, label, action in (('Export your setup', 'Export…', export), ('Import a setup', 'Import…', restore),
+                                 ('Reset to defaults', 'Reset…', reset)):
+        item = Gtk.Button(label=label)
+        item.connect('clicked', action)
+        rows.append(row(title, item))
+    return group(*rows, heading='Backup')
+
+
 def personalize():
     swatches = Gtk.Box(spacing=8)
     current = read('accent') or 'none'
@@ -481,6 +735,18 @@ def personalize():
             dot.get_style_context().remove_class('chosen')
         styled(widget, 'chosen')
         spawn('meowos-theme', 'accent', colour)
+
+    def choose_any(widget):
+        rgba = widget.get_rgba()
+        colour = '#%02x%02x%02x' % tuple(round(c * 255) for c in (rgba.red, rgba.green, rgba.blue))
+        for dot in dots:
+            dot.get_style_context().remove_class('chosen')
+        retheme('accent', colour)
+    picker = Gtk.ColorButton(title='Any accent colour', tooltip_text='Any colour')
+    initial = Gdk.RGBA()
+    if initial.parse(current if current != 'none' else '#5b48e0'):
+        picker.set_rgba(initial)
+    picker.connect('color-set', choose_any)
     for index, (colour, _hex) in enumerate(ACCENTS):
         dot = styled(Gtk.Button(valign=Gtk.Align.CENTER, tooltip_text=ACCENT_NAMES.get(colour, colour)),
                      'dot', f'dot-{index}')
@@ -494,23 +760,54 @@ def personalize():
                   row('Surface style', segments([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid')],
                                                 read('surface-style', 'glass-hybrid'),
                                                 lambda v: spawn('meowos-theme', 'style', 'glass' if v == 'glass-hybrid' else 'neu'))),
-                  row('Accent colour', swatches)),
+                  row('Accent colour', swatches),
+                  row('Custom colour', picker),
+                  heading='Theme'),
+            group(row('Corners', segments([('round', 'Round'), ('soft', 'Soft'), ('square', 'Square')],
+                                          saved()['corners'], lambda v: save('corners', v)), 'Dock, menus and panels'),
+                  row('Panel opacity', segments([('70', '70%'), ('85', '85%'), ('100', '100%')],
+                                                saved()['opacity'], lambda v: save('opacity', v))),
+                  row('Interface scale', segments([('100', '100%'), ('110', '110%'), ('125', '125%')],
+                                                  read('scale', '100'), lambda v: retheme('tune', 'scale', v))),
+                  row('Pointer size', segments([('24', 'Small'), ('32', 'Medium'), ('48', 'Large')],
+                                               read('cursor-size', '24'),
+                                               lambda v: retheme('tune', 'cursor-size', v))),
+                  row('Window buttons', segments([('left', 'Left'), ('right', 'Right')],
+                                                 read('window-buttons', 'left'),
+                                                 lambda v: retheme('tune', 'window-buttons', v))),
+                  heading='Shape and size'),
             group(row('Wallpaper', button('Choose…', 'meowos-wallpaper'))),
             group(row('Effects', segments([('eco', 'Eco'), ('balanced', 'Balanced'), ('smooth', 'Smooth'),
                                            ('auto', 'Auto')], read('profile', 'auto'),
                                           lambda v: spawn('meowos-profile', v)),
-                      'Eco saves memory; Smooth adds blur'))]
+                      'Eco saves memory; Smooth adds blur')),
+            backup_group()]
 
 
 def taskbar():
     data = saved()
-    return [group(row('Dock size', segments([('compact', 'Compact'), ('medium', 'Medium'), ('large', 'Large')],
-                                            data.get('size', 'compact'), lambda v: save('size', v))),
-                  row('Floating dock', switch(data.get('float', True), lambda v: save('float', v))),
-                  heading='Dock'),
-            group(row('Animations', switch(data.get('animations', True), lambda v: save('animations', v))),
-                  row('24-hour clock', switch(data.get('clock24', True), lambda v: save('clock24', v))),
-                  heading='Behaviour')]
+
+    def choice(key, choices):
+        return segments(choices, data[key], lambda v: save(key, v))
+
+    def toggle(key):
+        return switch(data[key], lambda v: save(key, v))
+
+    return [group(row('Height', choice('bar_height', [('compact', 'Compact'), ('normal', 'Normal'),
+                                                     ('large', 'Large')])),
+                  row('Date and clock position', choice('clock_position', [('left', 'Left'), ('center', 'Centre'),
+                                                                          ('right', 'Right')])),
+                  heading='Top bar'),
+            group(row('Show date', toggle('show_date')),
+                  row('24-hour clock', toggle('clock24')),
+                  row('Show seconds', toggle('show_seconds')),
+                  row('Week starts on', choice('week_start', [('sunday', 'Sunday'), ('monday', 'Monday')])),
+                  heading='Date and time'),
+            group(row('Dock size', choice('size', [('compact', 'Compact'), ('medium', 'Medium'), ('large', 'Large')])),
+                  row('Alignment', choice('dock_align', [('left', 'Left'), ('center', 'Centre')])),
+                  row('Floating dock', toggle('float')),
+                  row('Animations', toggle('animations')),
+                  heading='Dock')]
 
 
 def apps():
@@ -675,7 +972,8 @@ class UpdatePage(Gtk.Box):
         return False
 
 
-PAGES = [('system', 'System', 'computer-symbolic', system),
+PAGES = [('home', 'Home', 'user-home-symbolic', home),
+         ('system', 'System', 'computer-symbolic', system),
          ('display', 'Display', 'video-display-symbolic', display),
          ('sound', 'Sound', 'audio-volume-high-symbolic', sound),
          ('network', 'Network', 'network-wireless-symbolic', network),
@@ -702,13 +1000,10 @@ class Window(Gtk.ApplicationWindow):
         side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), 'side')
         self.sidebar = side
         side.set_size_request(sidebar_width(width), -1)
-        user = GLib.get_real_name() if GLib.get_real_name() != 'Unknown' else GLib.get_user_name()
-        profile = Gtk.Box(spacing=10, margin_start=6, margin_bottom=4)
-        profile.add(styled(Gtk.Label(label=user[:1].upper()), 'avatar'))
-        profile_name = Gtk.Label(label=user, ellipsize=Pango.EllipsizeMode.END, max_width_chars=14)
-        profile.add(profile_name)
-        side.add(profile)
-        self.profile = profile
+        self.profile = styled(Gtk.Button(tooltip_text='Your account'), 'profile')
+        self.profile.connect('clicked', lambda *_: self.select('home'))
+        side.add(self.profile)
+        self.refresh_profile()
         self.search = Gtk.SearchEntry(placeholder_text='Search')
         self.search.connect('search-changed', lambda *_: self.side.invalidate_filter())
         side.add(self.search)
@@ -752,6 +1047,26 @@ class Window(Gtk.ApplicationWindow):
         self.connect('size-allocate', self._on_size_allocate)
         self.show_all()
         self._apply_layout(width)
+
+    def refresh_profile(self):
+        for child in self.profile.get_children():
+            child.destroy()
+        content = Gtk.Box(spacing=10)
+        content.add(avatar_widget(38))
+        content.add(Gtk.Label(label=real_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14))
+        self.profile.add(content)
+        content.show_all()
+
+    def rebuild(self):
+        """Throw the built pages away so they read the settings again."""
+        current = self.stack.get_visible_child_name()
+        for key in list(self.built):
+            for child in self.scrollers[key].get_children():
+                child.destroy()
+        self.built.clear()
+        self.pages.clear()
+        self.refresh_profile()
+        self.show_page(current)
 
     def _on_size_allocate(self, _widget, allocation):
         self._apply_layout(allocation.width)
@@ -827,7 +1142,7 @@ class App(Gtk.Application):
             self.watch.connect('changed', on_conf_changed)
             self.window = Window(self)
         arguments = line.get_arguments()[1:]
-        self.window.select(arguments[0] if arguments else 'system')
+        self.window.select(arguments[0] if arguments else 'home')
         self.window.present()
         return 0
 

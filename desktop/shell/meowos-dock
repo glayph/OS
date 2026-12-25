@@ -49,13 +49,13 @@ from meowos_worker import Worker  # noqa: E402
 from meowos_snap import Rect, rect_for_zone, zone_at  # noqa: E402
 from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
 from meowos_x11 import DockTargetPublisher  # noqa: E402
+import meowos_prefs as prefs  # noqa: E402
+from meowos_flyout import WIDTH as FLYOUT_WIDTH, DateFlyout  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
 INSTALLER = 'meowos-install.desktop'
 DEFAULT_PINS = ['chromium.desktop', 'meowos-files.desktop', 'meowos-terminal.desktop']
-SETTINGS = os.path.join(CONF, 'settings.json')
-DEFAULTS = {'size': 'compact', 'float': True, 'animations': True, 'clock24': True, 'night': False}
 SIZES = {'compact': (20, 44), 'medium': (24, 50), 'large': (32, 58)}   # icon, reserved height
 ICON, BAR = SIZES['compact']   # BAR stays fixed per size so maximized windows never jump
 MARGIN = 8         # the one gap used between surfaces and screen edges
@@ -77,8 +77,7 @@ NAMES = {'thunar.desktop': 'Files', 'xfce4-terminal.desktop': 'Terminal', 'org.x
 def title(info):
     return NAMES.get(info.get_id(), info.get_display_name())
 SEARCH = 180       # width of the expanded search field in the dock
-TOPBAR = 25
-TOP = TOPBAR + MARGIN  # control center sits one gap below the top bar
+TOPBAR = prefs.BAR_HEIGHTS['compact']
 WALLS = os.environ.get('MEOWOS_WALLPAPERS', '/usr/share/backgrounds/meowos')
 
 
@@ -109,17 +108,25 @@ def ease_back(t):
 
 
 def settings():
-    try:
-        with open(SETTINGS) as f:
-            return {**DEFAULTS, **json.load(f)}
-    except (OSError, ValueError, TypeError):
-        return dict(DEFAULTS)
+    return prefs.load(CONF)
 
 
 def save_setting(key, value):
-    data = settings()
-    data[key] = value
-    write_json_atomic(SETTINGS, data)
+    prefs.save(key, value, CONF)
+
+
+def apply_bar_height():
+    global TOPBAR
+    TOPBAR = prefs.BAR_HEIGHTS[settings()['bar_height']]
+
+
+def focus_enabled():
+    return run('xfconf-query', '-c', 'xfce4-notifyd', '-p', '/do-not-disturb') == 'true'
+
+
+def set_focus(on):
+    WORKER.submit('focus', lambda: run('xfconf-query', '-c', 'xfce4-notifyd', '-p', '/do-not-disturb',
+                                       '-n', '-t', 'bool', '-s', 'true' if on else 'false'))
 
 
 def run(*command):
@@ -187,13 +194,16 @@ def css(current):
     dark = current != 'light'
     surface = surface_style()
     alpha = ((0.58 if dark else 0.52) if blurred() else 0.93) if surface == 'glass-hybrid' else 0.94
+    chosen = settings()
+    solidity = int(chosen['opacity']) / 100
+    alpha *= solidity
     palette = palette_for('dark' if dark else 'light')
     dock_rgba = palette['bg_dock_rgba']
     base = ','.join(str(round(channel * 255)) for channel in dock_rgba[:3])
     top = ','.join(str(channel) for channel in parse_hex(palette['bg_elevated']))
     # milky frosted glass: brighter top edge, soft diagonal reflection, hairline rim
-    bg = (f'linear-gradient(160deg, rgba({top},{min(alpha + 0.14, 0.96):.2f}), '
-          f'rgba({base},{alpha}) 45%, rgba({base},{alpha}) 75%, rgba({top},{min(alpha + 0.06, 0.95):.2f}))')
+    bg = (f'linear-gradient(160deg, rgba({top},{min(alpha + 0.14 * solidity, 0.96):.2f}), '
+          f'rgba({base},{alpha}) 45%, rgba({base},{alpha}) 75%, rgba({top},{min(alpha + 0.06 * solidity, 0.95):.2f}))')
     solid = bg
     fg = palette['fg']
     line = palette['border_subtle']
@@ -319,6 +329,31 @@ def css(current):
             box-shadow: inset 2px 2px 5px rgba(0,0,0,0.22), inset -2px -2px 5px {shine};
         }}
         """
+    css_text += f"""
+    .cos-flyout {{ padding: 0; }}
+    .cos-flyout .fly-head {{ padding: 14px 16px 12px; border-bottom: 1px solid {line}; }}
+    .cos-flyout .fly-time {{ font-size: 28pt; font-weight: 300; }}
+    .cos-flyout .fly-date {{ color: {tint}; font-weight: 600; }}
+    .cos-flyout .fly-month {{ padding: 10px 12px 4px; }}
+    .cos .cos-flyout button.month-title {{ padding: 0 8px; font-weight: 600; }}
+    .cos .cos-flyout button.nav {{ min-width: 28px; min-height: 28px; }}
+    .cos-flyout .fly-grid {{ padding: 0 10px 10px; }}
+    .cos-flyout .weekday {{ font-size: 8.5pt; font-weight: 600; padding: 4px 0; }}
+    .cos .cos-flyout button.day {{ min-width: 34px; min-height: 34px; padding: 0; border-radius: 17px;
+                                  border: 1px solid transparent; }}
+    .cos .cos-flyout button.day:hover {{ background: {hover}; }}
+    .cos .cos-flyout button.day.other label {{ color: alpha({fg}, 0.38); }}
+    .cos .cos-flyout button.day.selected {{ border-color: {tint}; }}
+    .cos .cos-flyout button.day.today {{ background: {tint}; }}
+    .cos .cos-flyout button.day.today label {{ color: {on_tint}; font-weight: 700; }}
+    .cos-flyout .fly-foot {{ padding: 10px 12px; border-top: 1px solid {line}; }}
+    .cos .cos-flyout button.chip {{ padding: 0 12px; min-height: 30px; border-radius: 15px; background: {hover}; }}
+    .cos .cos-flyout button.chip:checked {{ background: {tint}; }}
+    .cos .cos-flyout button.chip:checked label {{ color: {on_tint}; }}
+    """
+    scale = prefs.CORNER_SCALE[chosen['corners']]
+    if scale != 1:
+        css_text = re.sub(r'border-radius: (\d+)px', lambda m: f'border-radius: {round(int(m[1]) * scale)}px', css_text)
     return css_text.encode()
 
 
@@ -337,6 +372,7 @@ def clip_to_glass(window, *_):
             return
         style = widget.get_style_context()
         for name, radius in GLASS.items():
+            radius = round(radius * prefs.CORNER_SCALE[settings()['corners']])
             if style.has_class(name):
                 a = widget.get_allocation()
                 if a.width <= 0 or a.height <= 0:
@@ -645,6 +681,7 @@ class Dock:
         self.bar = Gtk.Box()
         self.bar.get_style_context().add_class('cos-dock')
         row = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER, hexpand=True)
+        self.row = row
         self.head = Gtk.Box()
         self.items = Gtk.Box(spacing=2)
         for widget in (self.head, self.items):
@@ -743,6 +780,7 @@ class Dock:
     def apply_settings(self):
         global ICON, BAR
         current = settings()
+        apply_bar_height()
         size = SIZES.get(current['size'], SIZES['compact'])
         if size != (ICON, BAR):
             ICON, BAR = size
@@ -769,33 +807,49 @@ class Dock:
         # The click that took the focus away has already closed it: do not reopen.
         if GLib.get_monotonic_time() - self.calendar_closed < 350000:
             return
+        if self.control:
+            self.control.close()
+        current = settings()
         win = self.calendar = Gtk.Window(application=self.app, decorated=False, resizable=False)
         win.set_title('meowos-calendar')
         win.set_type_hint(Gdk.WindowTypeHint.DOCK)
         win.set_skip_taskbar_hint(True)
         win.set_keep_above(True)
         transparent(win)
-        card = Gtk.Box(margin=MARGIN)
-        card.get_style_context().add_class('cos-context')
-        card.add(Gtk.Calendar())
-        win.add(card)
-        card.show_all()
+
+        def open_settings():
+            self.close_calendar()
+            spawn(['meowos-settings', 'taskbar'])
+        flyout = DateFlyout(current, focus_enabled(), set_focus, open_settings)
+        flyout.get_style_context().add_class('cos-context')
+        flyout.get_style_context().add_class('cos-card')
+        flyout.set_size_request(FLYOUT_WIDTH, -1)
+        flyout.set_property('margin', MARGIN)
+        win.add(flyout)
+        flyout.show_all()
         area = primary_area()
-        width, height = card.get_preferred_width()[1], card.get_preferred_height()[1]
+        width, height = flyout.get_preferred_width()[1], flyout.get_preferred_height()[1]
 
         def lost():
             if self.calendar is win and not win.is_active():
                 self.calendar_closed = GLib.get_monotonic_time()
                 self.close_calendar()
             return False
+
+        def key(_window, event):
+            if event.keyval == Gdk.KEY_Escape:
+                self.close_calendar()
+                return True
+            return flyout.key(event)
         win.connect('focus-out-event', lambda *_: GLib.timeout_add(120, lost) and False)
-        win.connect('key-press-event',
-                    lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close_calendar() or True))
+        win.connect('key-press-event', key)
         win.show_all()
-        if top:                      # below the clock at the left of the top bar
-            win.move(area.x, area.y + TOPBAR)
-        else:                        # above the clock at the right of the dock
-            win.move(area.x + area.width - width, area.y + area.height - BAR - height)
+        # The flyout opens next to the clock that was clicked.
+        side = current['clock_position'] if top else 'right'
+        x = {'left': area.x, 'center': area.x + (area.width - width) // 2,
+             'right': area.x + area.width - width}[side]
+        y = area.y + TOPBAR if top else area.y + area.height - BAR - height
+        win.move(x, y)
         win.present_with_time(Gtk.get_current_event_time())
 
     def customize(self):
@@ -830,6 +884,9 @@ class Dock:
         return False
 
     def on_config(self, _monitor, file, *_):
+        if file.get_basename() == 'dock.json':      # an imported profile brings its own pins
+            self.pins = self.load_pins()
+            self.queue()
         if file.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json'):
             self.apply_settings()
             if self._config_timer:
@@ -840,7 +897,11 @@ class Dock:
                 if self.desktop:
                     self.desktop.refresh()
                 if self.topbar:
+                    self.topbar.arrange()
+                    self.topbar.place()
                     self.topbar.tick(True)
+                if self.desktop:
+                    self.desktop.place()
                 self.queue()
                 return False
             self._config_timer = GLib.timeout_add(300, reload_ui)
@@ -1046,10 +1107,11 @@ class Dock:
                 continue
             allocation = button.get_allocation()
             translated = button.translate_coordinates(self.win, allocation.width // 2, allocation.height // 2)
-            if not translated or not translated[0]:
+            # PyGObject returns (x, y) or None; older releases prefix an "ok" flag.
+            if not translated or (len(translated) == 3 and not translated[0]):
                 continue
-            x = round((origin_x + translated[1]) * scale)
-            y = round((origin_y + translated[2]) * scale)
+            x = round((origin_x + translated[-2]) * scale)
+            y = round((origin_y + translated[-1]) * scale)
             xid = window.get_xid()
             target = (x, y)
             current[xid] = target
@@ -1068,7 +1130,9 @@ class Dock:
         monitor = display.get_primary_monitor() or display.get_monitor(0)
         area = monitor.get_geometry()
         context = self.bar.get_style_context()
-        if self.full or not settings()['float']:
+        current = settings()
+        self.row.set_halign(Gtk.Align.START if current['dock_align'] == 'left' else Gtk.Align.CENTER)
+        if self.full or not current['float']:
             context.add_class('full')
             self.set_margin(0)
             self.bar.set_size_request(area.width, BAR)
@@ -1080,6 +1144,8 @@ class Dock:
             width = min(self.bar.get_preferred_width()[1] + 2 * MARGIN, area.width)
             height = BAR + MARGIN
             x, y = area.x + (area.width - width) // 2, area.y + area.height - BAR - MARGIN
+            if current['dock_align'] == 'left':
+                x = area.x
         placement = (width, height, x, y, self.win.get_scale_factor())
         changed = placement != self._last_placement
         self._last_placement = placement
@@ -1503,11 +1569,21 @@ class StartMenu:
         name = GLib.get_real_name()
         if not name or name == 'Unknown':
             name = GLib.get_user_name()
-        avatar = Gtk.Label(label=name[:1].upper(), valign=Gtk.Align.CENTER)
-        avatar.get_style_context().add_class('avatar')
+        name = prefs.display_name(name, CONF)
+        avatar = None
+        try:
+            picture = GdkPixbuf.Pixbuf.new_from_file_at_scale(prefs.avatar_path(), 26, 26, False)
+            avatar = Gtk.Image.new_from_pixbuf(picture)
+        except GLib.Error:
+            pass
+        if avatar is None:
+            avatar = Gtk.Label(label=name[:1].upper(), valign=Gtk.Align.CENTER)
+            avatar.get_style_context().add_class('avatar')
         footer.pack_start(avatar, False, False, 0)
-        footer.pack_start(Gtk.Label(label=name, xalign=0, margin_start=6,
-                                    ellipsize=Pango.EllipsizeMode.END), True, True, 0)
+        who = Gtk.Button(valign=Gtk.Align.CENTER, halign=Gtk.Align.START, tooltip_text='Your account')
+        who.add(Gtk.Label(label=name, xalign=0, margin_start=6, margin_end=6, ellipsize=Pango.EllipsizeMode.END))
+        who.connect('clicked', lambda *_: (self.close(), spawn(['meowos-settings', 'home'])))
+        footer.pack_start(who, True, True, 0)
         for icon, tip, command in (('emblem-system-symbolic', 'Settings', ['meowos-settings']),
                                    ('system-lock-screen-symbolic', 'Lock', ['xflock4']),
                                    ('system-shutdown-symbolic', 'Power', ['meowos-power'])):
@@ -1969,6 +2045,10 @@ class Customize:
         for index, (label, widget) in enumerate(rows):
             grid.attach(Gtk.Label(label=label, xalign=0), 0, index, 1, 1)
             grid.attach(widget, 1, index, 1, 1)
+        everything = Gtk.Button(label='All settings…', halign=Gtk.Align.START)
+        everything.connect('clicked', lambda *_: (spawn(['meowos-settings', 'personalize']), self.win.destroy()))
+        grid.attach(Gtk.Label(label='More', xalign=0), 0, len(rows), 1, 1)
+        grid.attach(everything, 1, len(rows), 1, 1)
         self.win.add(grid)
         self.win.show_all()
 
@@ -2141,14 +2221,34 @@ class TopBar:
         bar.get_style_context().add_class('cos-top')
         self.clock = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False)
         self.clock.connect('clicked', lambda *_: dock.toggle_calendar(top=True))
-        bar.pack_start(self.clock, False, False, 0)
         self.status = status_button(dock)
-        bar.pack_end(self.status, False, False, 0)
+        self.bar = bar
+        self.position = None
+        self.arrange()
         self.win.add(bar)
         self.win.show_all()
         self.place()
         self.tick()
         GLib.timeout_add_seconds(1, self.tick)
+
+    def arrange(self):
+        """Clock left, centre or right; on the right it is outermost, as on Windows."""
+        position = settings()['clock_position']
+        if position == self.position:
+            return
+        self.position = position
+        self.bar.set_center_widget(None)
+        for child in (self.clock, self.status):
+            if child.get_parent() is self.bar:
+                self.bar.remove(child)
+        if position == 'right':
+            self.bar.pack_end(self.clock, False, False, 0)
+        elif position == 'left':
+            self.bar.pack_start(self.clock, False, False, 0)
+        else:
+            self.bar.set_center_widget(self.clock)
+        self.bar.pack_end(self.status, False, False, 0)
+        self.bar.show_all()
 
     def place(self):
         area = primary_area()
@@ -2166,9 +2266,11 @@ class TopBar:
     def tick(self, force=False):
         """Checks each second, so the minute never lags; redraws only when the text changes."""
         if force or self.text is None:
-            self.format = '%H:%M' if settings()['clock24'] else '%I:%M %p'
+            current = settings()
+            self.format = prefs.clock_format(current)
+            self.full_format = prefs.bar_format(current)
         clock = self.format
-        text = time.strftime('%a %d %b   ' + clock)
+        text = time.strftime(self.full_format)
         if force or text != self.text:
             self.text = text
             self.clock.set_label(text)
@@ -2382,6 +2484,7 @@ class App(Gtk.Application):
     def do_command_line(self, command_line):
         if self.dock is None:
             os.makedirs(CONF, exist_ok=True)
+            apply_bar_height()
             self.dock = Dock(self)
             self.dock.desktop = Desktop(self.dock)
             self.dock.topbar = TopBar(self.dock)
