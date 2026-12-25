@@ -33,7 +33,7 @@ Every push to `main` builds two images and publishes them under **Releases**:
 
 Ubuntu live login: user `meow`, password `root`.
 
-The Ubuntu image adds LightDM (login screen) and the Epiphany web browser. It is live-only: the Arch installer does not work on it.
+The Ubuntu image adds LightDM (login screen). Both images ship Chromium as their only web browser; on Ubuntu it is the `.deb` from the `ppa:xtradeb/apps` archive (Ubuntu itself only offers a snap). It is live-only: the Arch installer does not work on it.
 Neither image has been tested on real hardware.
 
 ## Desktop shell

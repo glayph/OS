@@ -94,6 +94,7 @@ install -Dm755 "$D/apps/meowos-app" "$R/usr/local/bin/meowos-app"
 install -Dm644 -t "$R/usr/share/applications" "$D"/apps/meowos-*.desktop
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
 echo meowos >"$R/etc/hostname"
+meowos_browser_defaults
 
 (cd "$R/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml" && rm -f xfce4-panel.xml xfce4-desktop.xml xfce4-screensaver.xml)
 # This image locks with light-locker, which shows our greeter. The Arch installer keeps its own locker.
@@ -102,6 +103,22 @@ sed -i 's/xfce4-screensaver-command --lock/light-locker-command -l/' "$R/etc/ske
 install -Dm644 -t "$R/usr/share/fonts/truetype/outfit" "$D/fonts/Outfit.ttf" "$D/fonts/OFL.txt"
 in_root fc-cache -f
 # picom 12 (noble ships 10.2, which has no animations). Built on the noble host.
+}
+
+meowos_browser_defaults() {
+# Chromium is the only browser: default for links, pages and the "web browser" shortcut.
+for type in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about \
+    x-scheme-handler/unknown; do
+    echo "$type=chromium.desktop"
+done | sed '1i [Default Applications]' >"$R/etc/xdg/mimeapps.list"
+mkdir -p "$R/etc/xdg/xfce4"
+echo 'WebBrowser=chromium' >"$R/etc/xdg/xfce4/helpers.rc"
+# First run: the Meow OS title bar (not the browser's own) and the system light/dark theme.
+prefs='{"browser":{"custom_chrome_frame":false,"theme":{"color_scheme2":0}},"extensions":{"theme":{"system_theme":1}},"distribution":{"skip_first_run_ui":true},"first_run_tabs":[]}'
+for f in etc/chromium/master_preferences etc/chromium/initial_preferences usr/lib/chromium/initial_preferences; do
+    install -d "$R/${f%/*}"
+    echo "$prefs" >"$R/$f"
+done
 }
 
 meowos_picom() {

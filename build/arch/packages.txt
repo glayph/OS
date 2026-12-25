@@ -10,7 +10,7 @@ xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui thunar gvfs
 xfce4-terminal mousepad ristretto xarchiver zip unzip 7zip xfce4-notifyd xfce4-power-manager
 network-manager-applet polkit polkit-gnome pipewire pipewire-pulse wireplumber libpulse
 adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-mono breeze-cursors
-picom libnotify librsvg xfce4-appfinder epiphany
+picom libnotify librsvg xfce4-appfinder chromium
 python-gobject python-cairo gtk3 libwnck3 mpv tumbler gsettings-desktop-schemas plymouth vte3 gtksourceview4
 bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3
 xcape python-psutil udisks2 dosfstools ntfs-3g exfatprogs pacman-contrib

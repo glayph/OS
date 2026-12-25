@@ -47,6 +47,25 @@ in_root apt-get update -q
 in_root apt-get install -y -q $(grep -v '^#' "$HERE/packages.txt")
 in_root apt-get upgrade -y -q
 
+echo "== Chromium"
+# Ubuntu's own chromium package only installs a snap. The real .deb comes from the xtradeb PPA,
+# pinned so that nothing but Chromium is ever taken from it. Its .sources file stays for updates.
+in_root apt-get install -y -q software-properties-common
+in_root add-apt-repository -y -n ppa:xtradeb/apps
+cat >"$R/etc/apt/preferences.d/meowos-chromium" <<'PIN'
+Package: *
+Pin: release o=LP-PPA-xtradeb-apps
+Pin-Priority: 100
+
+Package: chromium chromium-*
+Pin: release o=LP-PPA-xtradeb-apps
+Pin-Priority: 700
+PIN
+in_root apt-get update -q
+in_root apt-get install -y -q chromium
+in_root apt-get purge -y -q software-properties-common
+in_root apt-get autoremove -y -q --purge
+
 # Ubuntu's picom package autostarts picom with no config; meowos-profile owns the compositor.
 rm -f "$R/etc/xdg/autostart/picom.desktop"
 # x11-common's Xsession.d scripts call has_option, which LightDM's session wrapper does not define.

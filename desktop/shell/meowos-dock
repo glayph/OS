@@ -48,8 +48,7 @@ import meowos_windows  # noqa: E402
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
 INSTALLER = 'meowos-install.desktop'
-DEFAULT_PINS = ['org.gnome.Epiphany.desktop', 'epiphany.desktop', 'meowos-files.desktop',
-                'meowos-terminal.desktop']
+DEFAULT_PINS = ['chromium.desktop', 'meowos-files.desktop', 'meowos-terminal.desktop']
 SETTINGS = os.path.join(CONF, 'settings.json')
 DEFAULTS = {'size': 'compact', 'float': True, 'animations': True, 'clock24': True, 'night': False}
 SIZES = {'compact': (20, 44), 'medium': (24, 50), 'large': (32, 58)}   # icon, reserved height
