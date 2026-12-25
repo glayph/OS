@@ -28,8 +28,8 @@ Every push to `main` builds two images and publishes them under **Releases**:
 
 | Image | What it is |
 |---|---|
-| `customos-YYYY.MM.DD-x86_64.iso` | Arch network installer (text mode; downloads the desktop at install time) |
-| `customos-2.0-amd64.iso` | Ubuntu 24.04 live desktop (`build/ubuntu/build-ubuntu.sh`) |
+| `customos-arch-buildN-x86_64.iso` | Arch network installer (text mode; downloads the desktop at install time) |
+| `customos-ubuntu-buildN-amd64.iso` | Ubuntu 24.04 live desktop (`build/ubuntu/build-ubuntu.sh`) |
 
 Ubuntu live login: user `custom`, password `root`.
 

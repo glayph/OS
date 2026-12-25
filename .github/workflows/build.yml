@@ -65,7 +65,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Name each image after its base, and rewrite the checksum files to match.
+          (
+            cd iso
+            rm -f ./*.sha256
+            for f in customos-*-x86_64.iso; do [ ! -e "$f" ] || mv "$f" "customos-arch-build${{ github.run_number }}-x86_64.iso"; done
+            for f in customos-*-amd64.iso; do [ ! -e "$f" ] || mv "$f" "customos-ubuntu-build${{ github.run_number }}-amd64.iso"; done
+            for f in *.iso; do sha256sum "$f" >"$f.sha256"; done
+          )
           gh release create "build-${{ github.run_number }}" iso/* \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "CustomOS build ${{ github.run_number }}" \
-            --notes "Automated build. Arch: network installer ISO. Ubuntu 24.04: live ISO. Not tested on real hardware."
+            --notes "Automated build. customos-ubuntu-*: Ubuntu 24.04 live desktop. customos-arch-*: Arch network installer (text mode, needs internet). Not tested on real hardware."
