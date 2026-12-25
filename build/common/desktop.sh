@@ -59,6 +59,9 @@ install -Dm644 "$SRC/system/memory/zram-generator.conf" "$R/etc/systemd/zram-gen
 install -Dm644 "$SRC/system/memory/99-zram.conf" "$R/etc/sysctl.d/99-zram.conf"
 install -Dm644 "$SRC/system/services/journald-size.conf" "$R/etc/systemd/journald.conf.d/size.conf"
 install -Dm644 "$SRC/system/networking/wifi-powersave.conf" "$R/etc/NetworkManager/conf.d/wifi-powersave.conf"
+install -Dm644 "$SRC/system/networking/20-meowos-dns.conf" "$R/etc/NetworkManager/conf.d/20-meowos-dns.conf"
+# NetworkManager's DHCP/VPN resolver list is consumed by browsers and other apps.
+ln -sfn /run/NetworkManager/resolv.conf "$R/etc/resolv.conf"
 # Ubuntu leaves wired devices unmanaged unless this file is overridden.
 : >"$R/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
 mkdir -p "$R/etc/skel/.config/xfce4" "$R/usr/share/backgrounds/meowos" "$R/usr/share/meowos"
@@ -75,6 +78,7 @@ install -Dm644 "$D/xfce-session/meowos-session.desktop" "$R/etc/xdg/autostart/me
 install -Dm644 "$D/shell/meowos_windows.py" "$R/usr/local/lib/meowos/meowos_windows.py"
 install -Dm644 "$D/lib/meowos_layout.py" "$R/usr/local/lib/meowos/meowos_layout.py"
 install -Dm644 "$D/lib/meowos_worker.py" "$R/usr/local/lib/meowos/meowos_worker.py"
+install -Dm644 "$D/lib/meowos_network.py" "$R/usr/local/lib/meowos/meowos_network.py"
 for f in meowos-tasks meowos-disks; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
