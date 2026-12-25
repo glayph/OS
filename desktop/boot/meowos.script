@@ -2,58 +2,71 @@
 Window.SetBackgroundTopColor(0.020, 0.024, 0.047);
 Window.SetBackgroundBottomColor(0.055, 0.063, 0.133);
 
-fun head_width() {
-    w = Window.GetWidth(0);
-    if (w == NULL || w <= 0) w = Window.GetWidth();
-    return w;
-}
-fun head_height() {
-    h = Window.GetHeight(0);
-    if (h == NULL || h <= 0) h = Window.GetHeight();
-    return h;
-}
-fun head_x() {
-    x = Window.GetX(0);
-    if (x == NULL) x = Window.GetX();
-    return x;
-}
-fun head_y() {
-    y = Window.GetY(0);
-    if (y == NULL) y = Window.GetY();
-    return y;
+# Every head shows the same canvas, each one centred on it. Lay out for the area
+# that all of them can see, so nothing is cut off on the smallest screen.
+fun measure() {
+    left = NULL;
+    for (i = 0; Window.GetWidth(i) != NULL && Window.GetWidth(i) > 0; i++) {
+        x = Window.GetX(i);
+        y = Window.GetY(i);
+        r = x + Window.GetWidth(i);
+        b = y + Window.GetHeight(i);
+        if (left == NULL) {
+            left = x; top = y; right = r; bottom = b;
+        } else {
+            if (x > left) left = x;
+            if (y > top) top = y;
+            if (r < right) right = r;
+            if (b < bottom) bottom = b;
+        }
+    }
+    if (left == NULL) return 0;
+    if (left == global.ox && top == global.oy && right - left == global.sw && bottom - top == global.sh) return 0;
+    global.ox = left;
+    global.oy = top;
+    global.sw = right - left;
+    global.sh = bottom - top;
+    global.cx = left + global.sw / 2;
+    global.cy = top + global.sh * 0.43;
+    k = global.sh / 900;
+    if (global.sw / 1200 < k) k = global.sw / 1200;
+    if (k < 0.6) k = 0.6;
+    if (k > 2.4) k = 2.4;
+    global.k = k;
+    return 1;
 }
 
-sw = head_width();
-sh = head_height();
-ox = head_x();
-oy = head_y();
-cx = ox + sw / 2;
-cy = oy + sh * 0.43;
-k = sh / 900;
-if (k < 0.7) k = 0.7;
-if (k > 2) k = 2;
+# A usable default until the first display appears.
+ox = 0; oy = 0; sw = 1; sh = 1; cx = 0; cy = 0; k = 1;
+measure();
 
 fun scaled(name) {
     img = Image(name);
-    if (k == 1.0) return img;
-    return img.Scale(img.GetWidth() * k, img.GetHeight() * k);
+    if (global.k == 1.0) return img;
+    return img.Scale(img.GetWidth() * global.k, img.GetHeight() * global.k);
 }
 
-fun centred(img, x, y, z) {
-    s = Sprite(img);
+fun place(s, img, x, y, z) {
+    s.SetImage(img);
     s.SetPosition(x - img.GetWidth() / 2, y - img.GetHeight() / 2, z);
-    s.SetOpacity(0);
-    return s;
 }
 
-logo_image = scaled("logo.png");
-glow = centred(scaled("glow.png"), cx, cy, 1);
-for (i = 0; i < 60; i++) ring_image[i] = scaled("ring-" + i + ".png");
-ring = centred(ring_image[0], cx, cy, 2);
-logo = Sprite();
-logo.SetZ(3);
-word_image = scaled("wordmark.png");
-word = centred(word_image, cx, cy + 170 * k, 3);
+glow = Sprite(); ring = Sprite(); logo = Sprite(); word = Sprite();
+glow.SetOpacity(0); ring.SetOpacity(0); logo.SetOpacity(0); word.SetOpacity(0);
+
+# (Re)loads every picture at the current scale: the firmware framebuffer is often
+# replaced by the real driver, with another resolution, in the middle of the splash.
+fun build() {
+    global.logo_image = scaled("logo.png");
+    for (i = 0; i < 60; i++) global.ring_image[i] = scaled("ring-" + i + ".png");
+    global.word_image = scaled("wordmark.png");
+    global.dot_image = scaled("dot.png");
+    place(glow, scaled("glow.png"), cx, cy, 1);
+    place(ring, ring_image[0], cx, cy, 2);
+    place(logo, logo_image, cx, cy, 3);
+    place(word, word_image, cx, cy + 170 * k, 3);
+}
+build();
 
 fun ease(t) {
     if (t <= 0) return 0;
@@ -65,39 +78,20 @@ fun ease(t) {
 tick = 0;
 logo_done = 0;
 last_ring = -1;
-fun reposition_if_needed() {
-    nw = head_width();
-    nh = head_height();
-    nx = head_x();
-    ny = head_y();
-    if (nw != global.sw || nh != global.sh || nx != global.ox || ny != global.oy) {
-        global.sw = nw;
-        global.sh = nh;
-        global.ox = nx;
-        global.oy = ny;
-        global.cx = nx + nw / 2;
-        global.cy = ny + nh * 0.43;
-        glow.SetPosition(global.cx - glow.GetImage().GetWidth() / 2, global.cy - glow.GetImage().GetHeight() / 2, 1);
-        ring.SetPosition(global.cx - ring.GetImage().GetWidth() / 2, global.cy - ring.GetImage().GetHeight() / 2, 2);
-        if (global.logo_done) {
-            logo.SetPosition(global.cx - logo_image.GetWidth() / 2, global.cy - logo_image.GetHeight() / 2, 3);
-        }
-        word.SetX(global.cx - word_image.GetWidth() / 2);
-        for (i = 0; i < LINES; i++) {
-            row[i].SetPosition(global.ox + 20 * k, global.oy + global.sh - 20 * k - (LINES - i) * line_h, 5);
-        }
-    }
-}
 
 fun refresh() {
     global.tick++;
-    reposition_if_needed();
+    if (measure()) {
+        build();
+        relayout();
+        global.logo_done = 0;
+        global.last_ring = -1;
+    }
     # The callback runs 50 times a second.
     a = ease(tick / 35);
     if (!logo_done) {
         if (a >= 1) {
-            logo.SetImage(logo_image);
-            logo.SetPosition(cx - logo_image.GetWidth() / 2, cy - logo_image.GetHeight() / 2, 3);
+            place(logo, logo_image, cx, cy, 3);
             global.logo_done = 1;
         } else {
             size = 0.6 + 0.4 * a;
@@ -122,15 +116,24 @@ Plymouth.SetRefreshFunction(refresh);
 
 # ---- live log, bottom left -------------------------------------------------
 LINES = 7;
-font_size = Math.Int(8 * k);
-line_h = font_size * 1.8;
+fun log_metrics() {
+    global.font_size = Math.Int(8 * k);
+    global.line_h = global.font_size * 1.8;
+}
+log_metrics();
+
+fun place_log() {
+    for (i = 0; i < LINES; i++) {
+        row[i].SetPosition(ox + 20 * k, oy + sh - 20 * k - (LINES - i) * line_h, 5);
+    }
+}
 for (i = 0; i < LINES; i++) {
     history[i] = "";
     row_img[i] = NULL;
     row[i] = Sprite();
-    row[i].SetPosition(ox + 20 * k, oy + sh - 20 * k - (LINES - i) * line_h, 5);
     row[i].SetOpacity(0);
 }
+place_log();
 last = "";
 
 fun log_line(text) {
@@ -155,8 +158,6 @@ Plymouth.SetUpdateStatusFunction(log_line);
 message = Sprite();
 prompt = Sprite();
 answer = Sprite();
-dot_image = scaled("dot.png");
-
 fun show_centred(sprite, text, y, alpha) {
     img = Image.Text(text, 0.92, 0.93, 1.0, alpha, "Sans " + Math.Int(11 * k));
     sprite.SetImage(img);
@@ -164,8 +165,17 @@ fun show_centred(sprite, text, y, alpha) {
     sprite.SetOpacity(1);
 }
 
-fun show_message(text) { show_centred(message, text, cy + 270 * k, 0.8); }
-fun hide_message(text) { message.SetOpacity(0); }
+message_text = "";
+prompt_kind = "";
+
+fun show_message(text) {
+    global.message_text = text;
+    show_centred(message, text, cy + 270 * k, 0.8);
+}
+fun hide_message(text) {
+    global.message_text = "";
+    message.SetOpacity(0);
+}
 Plymouth.SetMessageFunction(show_message);
 Plymouth.SetHideMessageFunction(hide_message);
 
@@ -178,27 +188,42 @@ for (i = 0; i < 32; i++) {
 }
 
 fun password(text, count) {
+    global.prompt_kind = "password";
+    global.prompt_text = text;
+    global.prompt_count = count;
     show_centred(prompt, text, cy + 210 * k, 1);
     answer.SetOpacity(0);
     clear_bullets();
     if (count > 32) count = 32;
     start_x = cx - ((count - 1) * 18 * k + dot_image.GetWidth()) / 2;
     for (i = 0; i < count; i++) {
+        bullet[i].SetImage(dot_image);
         bullet[i].SetPosition(start_x + i * 18 * k, cy + 244 * k, 6);
         bullet[i].SetOpacity(1);
     }
 }
 
 fun question(text, entry) {
+    global.prompt_kind = "question";
+    global.prompt_text = text;
+    global.prompt_entry = entry;
     clear_bullets();
     show_centred(prompt, text, cy + 210 * k, 1);
     show_centred(answer, entry + "_", cy + 238 * k, 1);
 }
 
 fun normal() {
+    global.prompt_kind = "";
     clear_bullets();
     prompt.SetOpacity(0);
     answer.SetOpacity(0);
+}
+fun relayout() {
+    log_metrics();
+    place_log();
+    if (message_text != "") show_message(message_text);
+    if (prompt_kind == "password") password(prompt_text, prompt_count);
+    if (prompt_kind == "question") question(prompt_text, prompt_entry);
 }
 Plymouth.SetDisplayPasswordFunction(password);
 Plymouth.SetDisplayQuestionFunction(question);
