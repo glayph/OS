@@ -187,7 +187,8 @@ rm -rf "$R"/usr/share/{doc,man,info}/* "$R"/usr/include/*
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 in_root apt-get clean
 rm -rf "$R"/var/lib/apt/lists/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/sbin/policy-rc.d "$R/etc/apt/apt.conf.d/99build"
-rm -f "$R/etc/resolv.conf"; : >"$R/etc/machine-id"
+# NetworkManager writes this file; without the link the image has no DNS.
+ln -sfn ../run/NetworkManager/resolv.conf "$R/etc/resolv.conf"; : >"$R/etc/machine-id"
 umount "$R/dev/pts" "$R/dev" "$R/proc" "$R/sys"
 
 echo "== ISO"
