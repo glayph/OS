@@ -1,4 +1,4 @@
-linux-image-generic casper
+linux-image-generic casper intel-microcode amd64-microcode
 # Firmware: only what is needed to get a picture and get online. The rest is offered by Update & Security.
 linux-firmware-minimal linux-firmware-intel-graphics linux-firmware-amd-graphics linux-firmware-intel-wireless
 linux-firmware-intel-misc linux-firmware-realtek linux-firmware-mediatek linux-firmware-broadcom-wireless
@@ -21,4 +21,4 @@ xcape fonts-lobstertwo python3-psutil udisks2 dosfstools ntfs-3g exfatprogs
 # Update & Security: privileged helper and vendor driver detection
 pkexec ubuntu-drivers-common
 # Installer (Calamares) and what it needs to set up a bootable system
-calamares squashfs-tools rsync grub2-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober e2fsprogs parted locales
+qt5ct qt6ct calamares squashfs-tools rsync grub2-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober e2fsprogs parted locales

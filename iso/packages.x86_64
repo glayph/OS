@@ -1,6 +1,8 @@
 # Installer medium only: the desktop is downloaded at install time.
 base
 linux
+intel-ucode
+amd-ucode
 plymouth
 mkinitcpio
 mkinitcpio-archiso
