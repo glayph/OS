@@ -44,6 +44,7 @@ from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck  #
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib', 'meowos'),
                 '/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__))]
 import meowos_windows  # noqa: E402
+from meowos_layout import consume_theme_request, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
@@ -426,6 +427,13 @@ class Dock:
             display.connect('monitor-removed', self.on_screen)
         self.theme_watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
         self.theme_watch.connect('changed', self.on_config)
+        self.theme_request_name = os.path.basename(theme_request_path(GLib.get_user_name()))
+        self._theme_request_timer = 0
+        self.theme_request_watch = Gio.File.new_for_path('/var/tmp').monitor_directory(
+            Gio.FileMonitorFlags.NONE, None
+        )
+        self.theme_request_watch.connect('changed', self.on_theme_request)
+        GLib.idle_add(self.apply_theme_request)
         self.apps_watch = Gio.AppInfoMonitor.get()
         self.apps_watch.connect('changed', self.on_apps)
         self.pending = 0
@@ -539,6 +547,20 @@ class Dock:
 
     def load_css(self):
         self.provider.load_from_data(css(mode()))
+
+    def on_theme_request(self, _monitor, file, *_):
+        if file is None or file.get_basename() != self.theme_request_name:
+            return
+        if self._theme_request_timer:
+            GLib.source_remove(self._theme_request_timer)
+        self._theme_request_timer = GLib.timeout_add(120, self.apply_theme_request)
+
+    def apply_theme_request(self):
+        self._theme_request_timer = 0
+        target = consume_theme_request(GLib.get_user_name())
+        if target and target != mode():
+            spawn(['meowos-theme', target])
+        return False
 
     def on_config(self, _monitor, file, *_):
         if file.get_basename() in ('applied', 'accent', 'settings.json', 'wallpaper.json'):
