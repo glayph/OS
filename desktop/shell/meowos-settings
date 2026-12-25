@@ -19,6 +19,9 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
+sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
+from meowos_network import check_connectivity  # noqa: E402
+
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 ACCENTS = [('none', '#8a8a93'), ('#3b82f6', '#3b82f6'), ('#8b5cf6', '#8b5cf6'), ('#ec4899', '#ec4899'),
            ('#ef4444', '#ef4444'), ('#f59e0b', '#f59e0b'), ('#22c55e', '#22c55e'), ('#14b8a6', '#14b8a6')]
@@ -339,9 +342,45 @@ def network():
     radio = Gtk.Switch(sensitive=False)
     radio._destroyed = False
     radio.connect('destroy', lambda *_: setattr(radio, '_destroyed', True))
-    networks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    networks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
     networks._destroyed = False
     networks.connect('destroy', lambda *_: setattr(networks, '_destroyed', True))
+
+    status = Gtk.Label(label='Checking internet connection…', xalign=0)
+    detail = Gtk.Label(label='', xalign=0, wrap=True)
+    status_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+    status_box.pack_start(status, False, False, 0)
+    status_box.pack_start(detail, False, False, 0)
+    refresh = Gtk.Button(label='Check now')
+
+    def refresh_connectivity(*_):
+        if networks._destroyed:
+            return
+        refresh.set_sensitive(False)
+        status.set_text('Checking route, DNS and HTTPS…')
+        detail.set_text('')
+        def finished(report):
+            status.set_text(report.get('message', 'Internet status unavailable'))
+            lines = []
+            if report.get('dns_servers'):
+                lines.append('DNS: ' + ', '.join(report['dns_servers'][:4]))
+            if report.get('route'):
+                lines.append('Default route available')
+            if report.get('detail'):
+                lines.append(report['detail'])
+            detail.set_text(' · '.join(lines))
+            refresh.set_sensitive(True)
+        def safe_probe():
+            try:
+                return check_connectivity()
+            except Exception as error:
+                return {'status':'error','message':'Internet status unavailable','detail':str(error),'dns_servers':[]}
+        later(safe_probe, finished, owner=networks)
+
+    refresh.connect('clicked', refresh_connectivity)
+    internet_row = Gtk.Box(spacing=10)
+    internet_row.pack_start(status_box, True, True, 0)
+    internet_row.pack_end(refresh, False, False, 0)
 
     def probe():
         return (run('nmcli', 'radio', 'wifi') == 'enabled',
@@ -350,7 +389,10 @@ def network():
     def on_radio_toggled(w, _p):
         target = 'on' if w.get_active() else 'off'
         w.set_sensitive(False)
-        later(lambda: run('nmcli', 'radio', 'wifi', target), lambda _res: w.set_sensitive(True), owner=w)
+        def done(_res):
+            w.set_sensitive(True)
+            refresh_connectivity()
+        later(lambda: run_result('nmcli', 'radio', 'wifi', target), done, owner=w)
 
     def fill(found):
         enabled, names = found
@@ -363,45 +405,43 @@ def network():
             controls = Gtk.Box(spacing=6)
             secret = Gtk.Entry(placeholder_text='Password', visibility=False, width_chars=14)
             connect = Gtk.Button(label='Connect')
-            connect.set_size_request(100, -1)
+            connect.set_size_request(88, -1)
             connect._destroyed = False
             connect.connect('destroy', lambda w: setattr(w, '_destroyed', True))
-
-            def join(_w, s=ssid, field=secret, btn=connect):
+            def join(_w, network_name=ssid, field=secret, btn=connect):
                 if not btn.get_sensitive():
                     return
-                command = ['nmcli', 'device', 'wifi', 'connect', s]
-                pw = field.get_text()
-                if pw:
-                    command += ['password', pw]
+                command = ['nmcli', 'device', 'wifi', 'connect', network_name]
+                password = field.get_text()
+                if password:
+                    command += ['password', password]
                 btn.set_sensitive(False)
                 field.set_sensitive(False)
                 btn.set_label('Connecting…')
-                env = {**os.environ, 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8'}
-
-                def done(res):
+                env = {**os.environ, 'LANG':'C.UTF-8', 'LC_ALL':'C.UTF-8'}
+                def done(result):
                     btn.set_sensitive(True)
                     field.set_sensitive(True)
-                    if res and res[0] == 0:
+                    if result and result[0] == 0:
                         btn.set_label('Connected')
                         field.set_text('')
+                        refresh_connectivity()
                     else:
                         btn.set_label('Try again')
-
                 later(lambda: run_result(*command, env=env, timeout=30), done, owner=btn)
-
             connect.connect('clicked', join)
             secret.connect('activate', join)
             controls.add(secret)
             controls.add(connect)
             rows.append(row(ssid, controls))
         if not rows:
-            rows = [row('No wireless networks found', button('Edit connections', 'nm-connection-editor'))]
+            rows = [row('No wireless networks found')]
         networks.add(group(*rows, heading='Available networks'))
         networks.show_all()
+        refresh_connectivity()
 
     later(probe, fill, owner=networks)
-    return [group(row('Wi-Fi', radio)), networks]
+    return [group(row('Wi-Fi', radio)), group(internet_row, heading='Internet status'), networks]
 
 
 def personalize():
@@ -620,12 +660,13 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title='Settings')
         self._destroyed = False
         self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
-        self.set_default_size(820, 540)
+        width, height = fit_window_size(Gdk.Screen.get_default(), 820, 540)
+        self.set_default_size(width, height)
         self.set_position(Gtk.WindowPosition.CENTER)
         styled(self, 'cs')
         body = Gtk.Box()
         side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), 'side')
-        side.set_size_request(208, -1)
+        side.set_size_request(min(208, max(128, int(width * 0.25))), -1)
         user = GLib.get_real_name() if GLib.get_real_name() != 'Unknown' else GLib.get_user_name()
         profile = Gtk.Box(spacing=10, margin_start=6, margin_bottom=4)
         profile.add(styled(Gtk.Label(label=user[:1].upper()), 'avatar'))
