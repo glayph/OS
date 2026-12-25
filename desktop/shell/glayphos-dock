@@ -99,6 +99,16 @@ def run(*command):
         return ''
 
 
+def spawn(command):
+    """Start a helper without waiting for it; GLib reaps it, so none stays behind as a zombie."""
+    try:
+        pid = GLib.spawn_async(command, flags=GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD)[0]
+    except GLib.Error as error:
+        print('glayphos-dock:', error.message, file=sys.stderr)
+        return
+    GLib.child_watch_add(GLib.PRIORITY_DEFAULT_IDLE, pid, lambda *_: None)
+
+
 def accent(current):
     try:
         with open(os.path.join(CONF, 'accent')) as f:
@@ -183,7 +193,6 @@ def css(current):
     .cos entry.start-search:focus {{ border-color: alpha({tint}, 0.6); }}
     .cos-top {{ background-image: {bg}; background-color: transparent; border-bottom: 1px solid {line}; padding: 0 6px; color: {fg}; font-size: 9pt; }}
     .cos-top button {{ min-height: 19px; min-width: 20px; padding: 0 8px; border-radius: 10px; font-weight: 500; }}
-    .cos-top image {{ -gtk-icon-transform: scale(0.86); }}
     .cos-context {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 12px; padding: 6px; color: {fg}; }}
     .cos-context button {{ padding: 6px 10px; border-radius: 7px; }}
     .cos-context separator {{ background: {line}; min-height: 1px; margin: 4px 6px; }}
@@ -325,7 +334,9 @@ class Dock:
         self.bar.pack_end(self.tail, False, False, 0)
         self.maximized = False
         self.topbar = None
+        self.desktop = None
         self.calendar = None
+        self.calendar_closed = 0
         self.win.connect('key-press-event', lambda w, e: bool(self.menu and self.menu.key(w, e)))
         self.win.connect('focus-out-event', lambda *_: self.menu and self.menu.watch_focus())
         self.win.add(self.bar)
@@ -339,8 +350,8 @@ class Dock:
         for w in self.screen.get_windows():
             self.watch(w)
         gdk = Gdk.Screen.get_default()
-        gdk.connect('size-changed', lambda *_: self.queue())
-        gdk.connect('monitors-changed', lambda *_: self.queue())
+        gdk.connect('size-changed', self.on_screen)
+        gdk.connect('monitors-changed', self.on_screen)
         self.theme_watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
         self.theme_watch.connect('changed', self.on_config)
         self.apps_watch = Gio.AppInfoMonitor.get()
@@ -385,21 +396,25 @@ class Dock:
     def close_popups(self):
         if self.control:
             self.control.close()
-        if self.calendar:
-            self.calendar.destroy()
-            self.calendar = None
-        if self.topbar and self.topbar.calendar:
-            self.topbar.calendar.popdown()
+        self.close_calendar()
 
-    def toggle_calendar(self):
-        """A window of its own: a popover would be clipped by the short dock."""
+    def close_calendar(self):
         if self.calendar:
-            self.calendar.destroy()
-            self.calendar = None
+            win, self.calendar = self.calendar, None
+            win.destroy()
+
+    def toggle_calendar(self, top=False):
+        """A window of its own: a popover would be clipped by the short dock or top bar."""
+        if self.calendar:
+            self.close_calendar()
+            return
+        # The click that took the focus away has already closed it: do not reopen.
+        if GLib.get_monotonic_time() - self.calendar_closed < 350000:
             return
         win = self.calendar = Gtk.Window(application=self.app, decorated=False, resizable=False)
         win.set_title('glayphos-calendar')
         win.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        win.set_skip_taskbar_hint(True)
         win.set_keep_above(True)
         transparent(win)
         card = Gtk.Box(margin=MARGIN)
@@ -409,8 +424,21 @@ class Dock:
         card.show_all()
         area = primary_area()
         width, height = (card.get_preferred_width()[1] + 2 * MARGIN, card.get_preferred_height()[1] + 2 * MARGIN)
-        win.move(area.x + area.width - width, area.y + area.height - BAR - height)
+        if top:                      # below the clock at the left of the top bar
+            win.move(area.x, area.y + TOPBAR)
+        else:                        # above the clock at the right of the dock
+            win.move(area.x + area.width - width, area.y + area.height - BAR - height)
+
+        def lost():
+            if self.calendar is win and not win.is_active():
+                self.calendar_closed = GLib.get_monotonic_time()
+                self.close_calendar()
+            return False
+        win.connect('focus-out-event', lambda *_: GLib.timeout_add(120, lost) and False)
+        win.connect('key-press-event',
+                    lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close_calendar() or True))
         win.show_all()
+        win.present_with_time(Gtk.get_current_event_time())
 
     def toggle_control(self):
         if self.control:
@@ -424,7 +452,16 @@ class Dock:
     def on_config(self, _monitor, file, *_):
         if file.get_basename() in ('applied', 'accent', 'settings.json', 'wallpaper.json'):
             self.apply_settings()
-            GLib.timeout_add(300, lambda: (self.load_css(), self.desktop.refresh(), self.topbar.tick(), self.queue(), False)[-1])
+            GLib.timeout_add(300, lambda: (self.load_css(), self.desktop.refresh(), self.topbar.tick(True), self.queue(), False)[-1])
+
+    def on_screen(self, *_):
+        """A new resolution or monitor: the top bar and wallpaper must follow, not only the dock."""
+        self.close_popups()
+        if self.topbar:
+            self.topbar.place()
+        if self.desktop:
+            self.desktop.place()
+        self.queue()
 
     def on_apps(self, *_):
         self.apps = all_apps()
@@ -1244,16 +1281,54 @@ def primary_area():
     return (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
 
 
+def network_icon(root='/sys/class/net'):
+    """Wired, wireless or offline, read from sysfs so that it costs no subprocess."""
+    wireless = False
+    for path in glob.glob(root + '/*'):
+        if not os.path.exists(path + '/device'):      # loopback, bridges and tunnels
+            continue
+        try:
+            with open(path + '/operstate') as f:
+                if f.read().strip() != 'up':
+                    continue
+        except OSError:
+            continue
+        if not os.path.exists(path + '/wireless'):
+            return 'network-wired-symbolic'
+        wireless = True
+    return 'network-wireless-symbolic' if wireless else 'network-offline-symbolic'
+
+
+def status_icons():
+    names = [network_icon(), 'audio-volume-high-symbolic']
+    charge = battery()
+    if charge:
+        level = int(''.join(c for c in charge.split('%')[0] if c.isdigit()) or 100)
+        icon = 'battery-full' if level > 80 else 'battery-good' if level > 40 else 'battery-low' if level > 15 else 'battery-caution'
+        names.append(icon + ('-charging-symbolic' if charge.endswith('Charging') else '-symbolic'))
+    return names
+
+
+def show_status(status):
+    names = status_icons()
+    if names == getattr(status, 'names', None):
+        return
+    status.names = names
+    for child in status.icons.get_children():
+        child.destroy()
+    for name in names:
+        image = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.MENU)
+        image.set_pixel_size(14)     # drawn at size; CSS scaling blurred them
+        status.icons.add(image)
+    status.icons.show_all()
+
+
 def status_button(dock):
     """Network, sound and battery icons; opens quick settings."""
     status = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False, tooltip_text='Quick settings')
-    icons = Gtk.Box(spacing=10, margin_start=6, margin_end=6)
-    names = ['network-wireless-symbolic', 'audio-volume-high-symbolic']
-    if battery():
-        names.append('battery-full-symbolic')
-    for icon in names:
-        icons.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
-    status.add(icons)
+    status.icons = Gtk.Box(spacing=10, margin_start=6, margin_end=6)
+    status.add(status.icons)
+    show_status(status)
     status.connect('clicked', lambda *_: dock.toggle_control())
     return status
 
@@ -1263,7 +1338,8 @@ class TopBar:
 
     def __init__(self, dock):
         self.dock = dock
-        self.calendar = None
+        self.text = None
+        self.ticks = 0
         self.win = Gtk.ApplicationWindow(application=dock.app, decorated=False)
         self.win.set_title('glayphos-topbar')
         self.win.set_type_hint(Gdk.WindowTypeHint.DOCK)
@@ -1273,35 +1349,40 @@ class TopBar:
         bar = Gtk.Box()
         bar.get_style_context().add_class('cos-top')
         self.clock = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False)
-        self.clock.connect('clicked', lambda *_: self.toggle_calendar())
+        self.clock.connect('clicked', lambda *_: dock.toggle_calendar(top=True))
         bar.pack_start(self.clock, False, False, 0)
-        status = status_button(dock)
-        bar.pack_end(status, False, False, 0)
+        self.status = status_button(dock)
+        bar.pack_end(self.status, False, False, 0)
         self.win.add(bar)
+        self.win.show_all()
+        self.place()
+        self.tick()
+        GLib.timeout_add_seconds(1, self.tick)
+
+    def place(self):
         area = primary_area()
         self.win.set_size_request(area.width, TOPBAR)
+        self.win.resize(area.width, TOPBAR)
         self.win.move(area.x, area.y)
-        self.win.show_all()
         xid = str(self.win.get_window().get_xid())
-        subprocess.Popen(['xprop', '-id', xid, '-f', '_NET_WM_STRUT_PARTIAL', '32c', '-set',
-                          '_NET_WM_STRUT_PARTIAL',
-                          f'0, 0, {area.y + TOPBAR}, 0, 0, 0, 0, 0, {area.x}, {area.x + area.width - 1}, 0, 0'])
-        self.tick()
-        GLib.timeout_add_seconds(5, self.tick)
+        spawn(['xprop', '-id', xid, '-f', '_NET_WM_STRUT_PARTIAL', '32c', '-set', '_NET_WM_STRUT_PARTIAL',
+               f'0, 0, {area.y + TOPBAR}, 0, 0, 0, 0, 0, {area.x}, {area.x + area.width - 1}, 0, 0'])
 
-    def tick(self):
-        clock = '%H:%M' if settings()['clock24'] else '%I:%M %p'
-        self.clock.set_label(time.strftime('%a %d %b   ' + clock))
-        self.dock.clock.set_label(time.strftime(clock))
+    def tick(self, force=False):
+        """Checks each second, so the minute never lags; redraws only when the text changes."""
+        if force or self.text is None:
+            self.format = '%H:%M' if settings()['clock24'] else '%I:%M %p'
+        clock = self.format
+        text = time.strftime('%a %d %b   ' + clock)
+        if force or text != self.text:
+            self.text = text
+            self.clock.set_label(text)
+            self.dock.clock.set_label(time.strftime(clock))
+        self.ticks += 1
+        if force or self.ticks % 5 == 0:
+            show_status(self.status)
+            show_status(self.dock.status)
         return True
-
-    def toggle_calendar(self):
-        if not self.calendar:
-            self.calendar = Gtk.Popover(relative_to=self.clock)
-            widget = Gtk.Calendar(margin=8)
-            self.calendar.add(widget)
-            widget.show()
-        self.calendar.popdown() if self.calendar.is_visible() else self.calendar.popup()
 
 
 class Desktop:
@@ -1316,13 +1397,17 @@ class Desktop:
         self.win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
         self.win.stick()
         self.win.set_app_paintable(True)
-        area = primary_area()
-        self.win.set_size_request(area.width, area.height)
-        self.win.move(area.x, area.y)
+        self.place()
         self.win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         self.win.connect('draw', self.draw)
         self.win.connect('button-press-event', self.press)
         self.win.show_all()
+
+    def place(self):
+        area = primary_area()
+        self.win.set_size_request(area.width, area.height)
+        self.win.resize(area.width, area.height)
+        self.win.move(area.x, area.y)
 
     def path(self):
         chosen = load('wallpaper.json', '')
