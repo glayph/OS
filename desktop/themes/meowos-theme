@@ -468,7 +468,7 @@ gtk-cursor-theme-name=breeze_cursors
 gtk-cursor-theme-size=24
 gtk-application-prefer-dark-theme=$prefer_dark
 gtk-decoration-layout=close,minimize,maximize:menu
-gtk-dialogs-use-header=true
+gtk-dialogs-use-header=false
 gtk-enable-animations=true
 gtk-enable-event-sounds=false
 gtk-enable-input-feedback-sounds=false
@@ -509,6 +509,8 @@ set_prop xfce4-terminal /tab-activity-color string "$accent"
 set_prop xsettings /Net/ThemeName string "$gtk"
 set_prop xsettings /Net/IconThemeName string "MeowOS-Icons"
 set_prop xsettings /Gtk/EnableAnimations bool true
+set_prop xsettings /Gtk/DialogsUseHeader bool false
+set_prop xsettings /Gtk/DecorationLayout string "close,minimize,maximize:menu"
 set_prop xfwm4 /general/theme string "$wm"
 set_prop xfwm4 /general/button_layout string "CHM|"
 

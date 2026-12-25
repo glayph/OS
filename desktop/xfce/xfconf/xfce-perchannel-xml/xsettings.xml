@@ -9,10 +9,10 @@
   <property name="Gtk" type="empty">
     <property name="FontName" type="string" value="Inter 10"/>
     <property name="MonospaceFontName" type="string" value="JetBrains Mono 10"/>
-    <property name="DecorationLayout" type="string" value="close,minimize,maximize:"/>
+    <property name="DecorationLayout" type="string" value="close,minimize,maximize:menu"/>
     <property name="ButtonImages" type="bool" value="false"/>
     <property name="MenuImages" type="bool" value="true"/>
-    <property name="DialogsUseHeader" type="bool" value="true"/>
+    <property name="DialogsUseHeader" type="bool" value="false"/>
     <property name="CursorThemeName" type="string" value="breeze_cursors"/>
     <property name="CursorThemeSize" type="int" value="24"/>
   </property>
