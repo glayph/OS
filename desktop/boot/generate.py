@@ -78,7 +78,7 @@ def ring(frame, frames, size=232):
 def wordmark():
     font = ImageFont.truetype(str(HERE.parent / "fonts/Outfit.ttf"), 40 * S)
     font.set_variation_by_axes([500])
-    text, gap = "GlayphOS", 3 * S
+    text, gap = "Meow OS", 3 * S
     width = round(sum(font.getlength(ch) for ch in text) + gap * (len(text) - 1))
     img = Image.new("RGBA", (width + 8 * S, 60 * S))
     d, x = ImageDraw.Draw(img), 4 * S

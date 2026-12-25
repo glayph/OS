@@ -58,10 +58,10 @@ format_and_mount() {
     local disk=$1 mode=$2 fs=$3 root opts=noatime
     root=$(part_path "$disk" 2)
     if [[ $fs == btrfs ]]; then
-        run mkfs.btrfs -f -L glayphos "$root" || die "mkfs failed"
+        run mkfs.btrfs -f -L meowos "$root" || die "mkfs failed"
         opts=noatime,compress-force=zstd:3
     else
-        run mkfs.ext4 -F -m 1 -L glayphos "$root" || die "mkfs failed"
+        run mkfs.ext4 -F -m 1 -L meowos "$root" || die "mkfs failed"
     fi
     run mount -o "$opts" "$root" "$TARGET" || die "mount failed"
     if [[ $mode == uefi ]]; then

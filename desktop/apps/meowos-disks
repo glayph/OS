@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""Meow OS Disk Manager: every drive as a bar of partitions, with the common actions."""
+import json
+import os
+import re
+import subprocess
+import threading
+
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+CSS = b"""
+.main { padding: 18px; }
+.h { font-size: 16pt; font-weight: 600; }
+.sub { opacity: 0.78; }
+.card { border: 1px solid alpha(@theme_fg_color, 0.14); border-radius: 12px; padding: 14px; background: @theme_base_color; }
+.part { border-radius: 8px; padding: 8px 10px; border: 1px solid alpha(@theme_fg_color, 0.18); background: alpha(@theme_selected_bg_color, 0.08); box-shadow: none; }
+.part:checked { border: 2px solid @theme_selected_bg_color; background: alpha(@theme_selected_bg_color, 0.2); }
+.part.free { background: alpha(@theme_fg_color, 0.08); border-style: dashed; }
+.name { font-weight: bold; }
+.warn { color: @error_color; font-size: 9pt; }
+"""
+COLUMNS = 'NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MOUNTPOINT,MODEL,RM,RO,TRAN,FSUSED,FSSIZE'
+PSEUDO = ('loop', 'ram', 'zram')
+FORMATS = {'ext4': ['mkfs.ext4', '-F', '-L'], 'FAT32': ['mkfs.fat', '-F', '32', '-n'],
+           'NTFS': ['mkfs.ntfs', '-f', '-L'], 'exFAT': ['mkfs.exfat', '-n']}
+LABEL_LIMITS = {'ext4': 16, 'FAT32': 11, 'NTFS': 32, 'exFAT': 11}
+LABEL_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+
+
+def as_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ('1', 'true', 'yes')
+    return bool(value)
+
+
+def size(n):
+    n = float(n or 0)
+    for unit in ('B', 'KB', 'MB', 'GB', 'TB'):
+        if n < 1024 or unit == 'TB':
+            return f'{n:.0f} {unit}' if unit in ('B', 'KB') else f'{n:.1f} {unit}'
+        n /= 1024
+
+
+def drives(timeout=5):
+    """Real disks and their partitions, from lsblk."""
+    out = subprocess.run(['lsblk', '-J', '-b', '-o', COLUMNS], capture_output=True, text=True,
+                         check=True, timeout=timeout).stdout
+    data = json.loads(out)
+    return [d for d in (data.get('blockdevices') or [])
+            if d.get('type') in ('disk', 'rom')
+            and not (d.get('name') or '').startswith(PSEUDO)
+            and int(d.get('size') or 0) > 0]
+
+
+def in_use(node):
+    return bool(node.get('mountpoint')) or any(in_use(c) for c in (node.get('children') or []))
+
+
+class Disks(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='Disk Manager')
+        self.set_default_size(880, 560)
+        self.set_icon_name('meowos-disks')
+        self.selected = None
+        self.busy = False
+        self._loading = False
+        self._destroyed = False
+        self._dialog_open = False
+        self._poll_id = 0
+        self.toggles = []
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        root.get_style_context().add_class('main')
+        top = Gtk.Box(spacing=8)
+        title = Gtk.Label(label='Disks', xalign=0)
+        title.get_style_context().add_class('h')
+        top.pack_start(title, True, True, 0)
+        self.refresh_btn = Gtk.Button.new_from_icon_name('view-refresh-symbolic', Gtk.IconSize.BUTTON)
+        self.refresh_btn.set_tooltip_text('Refresh drives')
+        self.refresh_btn.connect('clicked', lambda *_: self.reload())
+        top.add(self.refresh_btn)
+        root.add(top)
+        self.cards = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.cards.add(Gtk.Label(label='Loading drives…', margin=40))
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroll.add(self.cards)
+        root.pack_start(scroll, True, True, 0)
+
+        bar = Gtk.Box(spacing=8)
+        bar.get_style_context().add_class('card')
+        self.info = Gtk.Label(label='Loading drives…', xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        bar.pack_start(self.info, True, True, 0)
+        self.buttons = {}
+        for key, label, action in (('open', 'Open', self.open), ('mount', 'Mount', self.mount),
+                                   ('format', 'Format…', self.format)):
+            button = Gtk.Button(label=label, sensitive=False)
+            button.connect('clicked', lambda _b, a=action: a())
+            self.buttons[key] = button
+            bar.add(button)
+        root.add(bar)
+        self.add(root)
+        self.seen = None
+        self.connect('destroy', self.on_destroy)
+        self.show_all()
+        self.reload()
+        self._poll_id = GLib.timeout_add_seconds(10, self.poll)
+
+    def on_destroy(self, *_):
+        self._destroyed = True
+        if self._poll_id:
+            GLib.source_remove(self._poll_id)
+            self._poll_id = 0
+
+    def poll(self):
+        if self._destroyed:
+            self._poll_id = 0
+            return False
+        if not self.busy and not self._dialog_open and not self._loading:
+            self.reload(only_if_changed=True)
+        return True
+
+    def reload(self, only_if_changed=False):
+        if self._loading or self._destroyed:
+            return
+        self._loading = True
+
+        def work():
+            try:
+                found = drives(timeout=5)
+                error = ''
+            except (OSError, ValueError, subprocess.SubprocessError) as problem:
+                found = None
+                error = str(problem)
+            GLib.idle_add(self._apply_drives, found, error, only_if_changed)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _apply_drives(self, found, error, only_if_changed):
+        self._loading = False
+        if self._destroyed:
+            return False
+        if error:
+            self.info.set_text(f'Could not read the drives: {error}')
+            return False
+        if only_if_changed and found == self.seen:
+            return False
+        self.seen = found
+        chosen = self.selected['path'] if self.selected else None
+        self.selected = None
+        self.toggles = []
+        for child in self.cards.get_children():
+            child.destroy()
+        for disk in found:
+            self.cards.add(self.card(disk, chosen))
+        if not found:
+            self.cards.add(Gtk.Label(label='No drives found.', margin=40))
+        self.cards.show_all()
+        self.describe()
+        return False
+
+    def card(self, disk, chosen):
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        card.get_style_context().add_class('card')
+        head = Gtk.Box(spacing=10)
+        removable = as_bool(disk.get('rm')) or disk.get('tran') == 'usb'
+        icon = 'media-optical' if disk.get('type') == 'rom' else 'drive-removable-media' if removable else 'drive-harddisk'
+        head.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DND))
+        name = Gtk.Label(label=(disk.get('model') or disk.get('name') or '').strip(), xalign=0,
+                         ellipsize=Pango.EllipsizeMode.END)
+        name.get_style_context().add_class('name')
+        head.pack_start(name, False, True, 0)
+        note = Gtk.Label(label=f"{disk.get('path') or ''} · {size(disk.get('size'))}" + (' · removable' if removable else ''),
+                         xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        note.get_style_context().add_class('sub')
+        head.pack_start(note, True, True, 0)
+        card.add(head)
+
+        parts = list(disk.get('children') or [])
+        disk_size = int(disk.get('size') or 0)
+        if not parts:
+            parts = [disk]
+        else:
+            free = disk_size - sum(int(p.get('size') or 0) for p in parts)
+            if free > 64 * 1024 * 1024:
+                parts.append({'path': (disk.get('path') or '') + ':free', 'size': free, 'type': 'free'})
+        row = Gtk.Box(spacing=4)
+        for part in parts:
+            toggle = Gtk.ToggleButton()
+            toggle.get_style_context().add_class('part')
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            free = part.get('type') == 'free'
+            if free:
+                toggle.get_style_context().add_class('free')
+            part_path = part.get('path') or ''
+            text = 'Unallocated' if free else part.get('label') or part_path.rsplit('/', 1)[-1]
+            for index, line in enumerate((text, f"{size(part.get('size'))} {part.get('fstype') or ''}".strip())):
+                label = Gtk.Label(label=line, xalign=0, ellipsize=Pango.EllipsizeMode.END, width_chars=6)
+                label.get_style_context().add_class('name' if index == 0 else 'sub')
+                box.add(label)
+            fsused = part.get('fsused')
+            fssize = part.get('fssize')
+            if fsused is not None and fssize is not None and int(fssize) > 0:
+                bar = Gtk.ProgressBar(fraction=min(1.0, max(0.0, int(fsused) / int(fssize))))
+                box.add(bar)
+            toggle.add(box)
+            if part.get('mountpoint'):
+                toggle.set_tooltip_text('Mounted at ' + part['mountpoint'])
+            # Flexible minimum width so 8-12 partitions fit or scroll cleanly without clipping.
+            toggle.set_size_request(56, -1)
+            if not free:
+                if part_path == chosen:
+                    toggle.set_active(True)
+                    self.selected = part
+                toggle.connect('toggled', self.pick, part)
+                self.toggles.append(toggle)
+            else:
+                toggle.set_sensitive(False)
+            row.pack_start(toggle, True, True, 0)
+        part_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                         vscrollbar_policy=Gtk.PolicyType.NEVER)
+        part_scroll.add(row)
+        card.add(part_scroll)
+        return card
+
+    def pick(self, toggle, part):
+        if not toggle.get_active():
+            if self.selected is part:
+                self.selected = None
+                self.describe()
+            return
+        self.selected = part
+        for other in self.toggles:
+            if other is not toggle:
+                other.set_active(False)
+        self.describe()
+
+    def describe(self):
+        part = self.selected
+        ready = part is not None and not self.busy
+        mounted = bool(part and part.get('mountpoint'))
+        usable = bool(part and part.get('fstype') not in (None, 'swap', 'crypto_LUKS', 'LVM2_member'))
+        self.refresh_btn.set_sensitive(not self.busy)
+        self.buttons['open'].set_sensitive(ready and usable)
+        self.buttons['mount'].set_sensitive(ready and usable)
+        self.buttons['mount'].set_label('Unmount' if mounted else 'Mount')
+        self.buttons['format'].set_sensitive(
+            ready and not in_use(part) and not as_bool(part.get('ro')) and part.get('type') != 'rom')
+        if part is None:
+            self.info.set_text('Select a volume.')
+            return
+        text = f"{part.get('path') or ''} · {size(part.get('size'))} · {part.get('fstype') or 'no file system'}"
+        if mounted:
+            text += f" · mounted at {part['mountpoint']}"
+        if part.get('fsused') is not None:
+            text += f" · {size(part['fsused'])} used"
+        self.info.set_text(text)
+
+    def run(self, command, done=None, message='Working…', timeout=60):
+        """Run a command off the UI thread and report failures."""
+        self.busy = True
+        self.describe()
+        self.info.set_text(message)
+
+        def work():
+            try:
+                result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout)
+                error = '' if result.returncode == 0 else (result.stderr or result.stdout).strip() or 'failed'
+            except subprocess.TimeoutExpired:
+                error = f'Operation timed out after {timeout}s.'
+            except OSError as problem:
+                error = str(problem)
+            GLib.idle_add(finish, error)
+
+        def finish(error):
+            self.busy = False
+            if self._destroyed:
+                return False
+            self.reload()
+            if error:
+                self.info.set_text(error.splitlines()[-1])
+            elif done:
+                done()
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
+    def mount(self):
+        part = self.selected
+        verb = 'unmount' if part.get('mountpoint') else 'mount'
+        self.run(['udisksctl', verb, '-b', part['path']])
+
+    def open(self):
+        path = self.selected['path']
+
+        def show():
+            for disk in (self.seen or []):
+                for node in [disk] + list(disk.get('children') or []):
+                    if node.get('path') == path and node.get('mountpoint'):
+                        try:
+                            proc = subprocess.Popen(['meowos-app', 'files', node['mountpoint']],
+                                                    start_new_session=True)
+                            GLib.child_watch_add(GLib.PRIORITY_DEFAULT_IDLE, proc.pid, lambda *_: None)
+                        except OSError as problem:
+                            self.info.set_text(f'Could not open Files: {problem}')
+                        return
+        if self.selected.get('mountpoint'):
+            show()
+        else:
+            self.run(['udisksctl', 'mount', '-b', path], show)
+
+    def _find_node(self, path, found):
+        for disk in found:
+            for node in [disk] + list(disk.get('children') or []):
+                if node.get('path') == path:
+                    return node
+        return None
+
+    def format(self):
+        part = self.selected
+        if not part:
+            return
+        self._dialog_open = True
+        try:
+            extra_warnings = []
+            if part.get('type') == 'disk':
+                extra_warnings.append('This is a WHOLE DISK. Its partition table and ALL partitions will be destroyed.')
+            fstype = part.get('fstype')
+            if fstype == 'crypto_LUKS':
+                extra_warnings.append('This volume is encrypted (LUKS). All encrypted data and keys will be lost.')
+            elif fstype == 'LVM2_member':
+                extra_warnings.append('This volume is an LVM physical volume. Formatting it will break logical volumes.')
+            elif fstype == 'swap':
+                extra_warnings.append('This volume is a swap space. Formatting it may affect suspend/hibernation.')
+
+            secondary = 'Everything on this volume will be erased.'
+            if extra_warnings:
+                secondary = '\n'.join(extra_warnings) + '\n\n' + secondary
+
+            dialog = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.OK_CANCEL,
+                                       message_type=Gtk.MessageType.WARNING,
+                                       text=f"Format {part['path']} ({size(part.get('size'))})?")
+            dialog.format_secondary_text(secondary)
+            ok_button = dialog.get_widget_for_response(Gtk.ResponseType.OK)
+
+            grid = Gtk.Grid(row_spacing=8, column_spacing=12, margin_top=6)
+            kinds = Gtk.ComboBoxText(hexpand=True)
+            available = []
+            for kind, command in FORMATS.items():
+                if GLib.find_program_in_path(command[0]) or os.path.exists('/usr/sbin/' + command[0]):
+                    kinds.append_text(kind)
+                    available.append(kind)
+            label = Gtk.Entry(text='DATA', hexpand=True)
+            hint = Gtk.Label(xalign=0)
+            hint.get_style_context().add_class('warn')
+
+            grid.attach(Gtk.Label(label='Filesystem', xalign=0), 0, 0, 1, 1)
+            grid.attach(kinds, 1, 0, 1, 1)
+            grid.attach(Gtk.Label(label='Volume label', xalign=0), 0, 1, 1, 1)
+            grid.attach(label, 1, 1, 1, 1)
+            grid.attach(hint, 0, 2, 2, 1)
+            dialog.get_message_area().add(grid)
+
+            def validate(*_):
+                if not available:
+                    hint.set_text('No filesystem tools (mkfs.*) found on this system.')
+                    ok_button.set_sensitive(False)
+                    return
+                kind = kinds.get_active_text()
+                limit = LABEL_LIMITS.get(kind, 11)
+                if label.get_max_length() != limit:
+                    label.set_max_length(limit)
+                    if len(label.get_text()) > limit:
+                        label.set_text(label.get_text()[:limit])
+                text = label.get_text().strip() or 'DATA'
+                if not LABEL_RE.fullmatch(text):
+                    hint.set_text('Label may only contain letters, numbers, "-" and "_".')
+                    ok_button.set_sensitive(False)
+                elif len(text) > limit:
+                    hint.set_text(f'Label must be at most {limit} characters for {kind}.')
+                    ok_button.set_sensitive(False)
+                else:
+                    hint.set_text('')
+                    ok_button.set_sensitive(True)
+
+            if available:
+                kinds.set_active(0)
+            else:
+                kinds.set_sensitive(False)
+                label.set_sensitive(False)
+            kinds.connect('changed', validate)
+            label.connect('changed', validate)
+            validate()
+
+            dialog.show_all()
+            ok = dialog.run() == Gtk.ResponseType.OK
+            kind = kinds.get_active_text()
+            name = label.get_text().strip() or 'DATA'
+            dialog.destroy()
+        finally:
+            self._dialog_open = False
+
+        if not ok or not kind:
+            return
+        limit = LABEL_LIMITS.get(kind, 11)
+        if not LABEL_RE.fullmatch(name) or len(name) > limit:
+            self.info.set_text('Format cancelled: invalid volume label.')
+            return
+        if kind == 'FAT32':
+            name = name.upper()
+
+        # Re-verify drive state immediately before requesting root privileges.
+        try:
+            fresh = self._find_node(part['path'], drives(timeout=5))
+        except (OSError, ValueError, subprocess.SubprocessError) as problem:
+            self.info.set_text(f'Could not verify drive state: {problem}')
+            return
+        if fresh is None:
+            self.info.set_text(f"Format cancelled: {part['path']} is no longer present.")
+            return
+        if in_use(fresh):
+            self.info.set_text(f"Format cancelled: {part['path']} is currently in use.")
+            return
+        if as_bool(fresh.get('ro')) or fresh.get('type') == 'rom':
+            self.info.set_text(f"Format cancelled: {part['path']} is read-only.")
+            return
+
+        self.run(['pkexec'] + FORMATS[kind] + [name, part['path']], message='Formatting…', timeout=60)
+
+
+def main():
+    GLib.set_prgname('meowos-disks')
+    Gdk.set_program_class('meowos-disks')
+    app = Gtk.Application(application_id='org.meowos.Disks', flags=Gio.ApplicationFlags.FLAGS_NONE)
+
+    def activate(a):
+        windows = a.get_windows()
+        if windows:
+            windows[0].present()
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Disks(a)
+    app.connect('activate', activate)
+    app.run(None)
+
+
+if __name__ == '__main__':
+    main()

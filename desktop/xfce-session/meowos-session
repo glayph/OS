@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# One-shot session setup; exits when done.
+set -u
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
+mkdir -p "$conf"
+for _ in $(seq 1 20); do
+    xfconf-query -c xfce4-keyboard-shortcuts -l >/dev/null 2>&1 && break
+    sleep 0.1
+done
+if [[ ! -e $conf/initialised ]]; then
+    keys=/commands/custom
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/Super_L" -r 2>/dev/null
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary>Escape" -n -t string -s 'meowos-dock --menu'
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary><Shift>Escape" -n -t string -s 'meowos-tasks'
+    touch "$conf/initialised"
+fi
+# Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
+command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
+meowos-theme apply
+meowos-profile start
+# Auto theme: a systemd user timer, so nothing of ours stays resident.
+systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS
+systemctl --user is-active -q meowos-auto.timer ||
+    systemd-run --user -q --unit=meowos-auto --on-calendar='*-*-* 07,19:00:00' /usr/local/bin/meowos-theme apply
+# Offer updates and drivers shortly after login, then every few hours.
+command -v meowos-update-notify >/dev/null && ! systemctl --user is-active -q meowos-updates.timer &&
+    systemd-run --user -q --unit=meowos-updates --on-active=90 --on-unit-active=6h /usr/local/bin/meowos-update-notify

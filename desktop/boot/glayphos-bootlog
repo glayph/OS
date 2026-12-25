@@ -1,7 +1,0 @@
-#!/bin/sh
-# Feed journal lines to the boot splash until the splash goes away.
-journalctl -b -f -n 7 -o cat --no-pager 2>/dev/null | while IFS= read -r line; do
-    plymouth --ping 2>/dev/null || break
-    line=$(printf '%s' "$line" | tr -cd '[:print:]' | cut -c1-64)
-    [ -z "$line" ] || plymouth update --status="$line" 2>/dev/null || true
-done

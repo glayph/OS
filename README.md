@@ -1,4 +1,6 @@
-# GlayphOS
+<p align="center"><img src="desktop/icons/meowos-logo-animated.svg" alt="Meow OS Animated Logo" width="160"/></p>
+
+# Meow OS
 
 Arch Linux + XFCE with a small network installer, thin status bar, taskbar/dock, light and dark glass themes.
 
@@ -6,8 +8,8 @@ Arch Linux + XFCE with a small network installer, thin status bar, taskbar/dock,
 
 - Real Arch packages, pacman, systemd. No custom repository, no stripped libraries.
 - Installer downloads the desktop, picks firmware for the detected hardware, supports BIOS and UEFI.
-- Profiles: `glayphos-profile eco|balanced|smooth|auto`
-- Themes: `glayphos-theme light|dark|auto|toggle`, `glayphos-theme accent '#e0567a'`
+- Profiles: `meowos-profile eco|balanced|smooth|auto`
+- Themes: `meowos-theme light|dark|auto|toggle`, `meowos-theme accent '#e0567a'`
 - Targets: ISO < 500 MB, 512 MB RAM. Neither is verified yet.
 
 Preview (XFCE configs loaded on Ubuntu 24.04, not the finished OS; the dock plugin is absent there):
@@ -26,10 +28,10 @@ Every push to `main` builds two images and publishes them under **Releases**:
 
 | Image | What it is |
 |---|---|
-| `glayphos-arch-buildN-x86_64.iso` | Arch live desktop, same as the Ubuntu one (`build/arch/build-arch.sh`) |
-| `glayphos-ubuntu-buildN-amd64.iso` | Ubuntu 24.04 live desktop (`build/ubuntu/build-ubuntu.sh`) |
+| `meowos-arch-buildN-x86_64.iso` | Arch live desktop, same as the Ubuntu one (`build/arch/build-arch.sh`) |
+| `meowos-ubuntu-buildN-amd64.iso` | Ubuntu 24.04 live desktop (`build/ubuntu/build-ubuntu.sh`) |
 
-Ubuntu live login: user `glayph`, password `root`.
+Ubuntu live login: user `meow`, password `root`.
 
 The Ubuntu image adds LightDM (login screen) and the Epiphany web browser. It is live-only: the Arch installer does not work on it.
 Neither image has been tested on real hardware.
@@ -40,5 +42,5 @@ Neither image has been tested on real hardware.
 - Compact Start card; its search field unfolds inside the dock.
 - One button on the top bar opens the control center; Customize holds appearance options.
 - 12 wallpapers and 2 live wallpapers.
-- Aurora Glass look: frosted surfaces (blur needs the `smooth` profile, picom 12), light by default, dark via `glayphos-theme dark`.
+- Aurora Glass look: frosted surfaces (blur needs the `smooth` profile, picom 12), light by default, dark via `meowos-theme dark`.
 - App defaults: Files hides its menubar, Terminal hides its menubar, Editor shows line numbers.

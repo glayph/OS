@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs every command of the GlayphOS apps. Needs a display (xvfb-run python3 tests/test-apps.py)."""
+"""Runs every command of the Meow OS apps. Needs a display (xvfb-run python3 tests/test-apps.py)."""
 import importlib.machinery, importlib.util, os, pathlib, shutil, sys, tempfile, traceback
-src = sys.argv[1] if len(sys.argv) > 1 else str(pathlib.Path(__file__).parent.parent / 'desktop/apps/glayphos-app')
+src = sys.argv[1] if len(sys.argv) > 1 else str(pathlib.Path(__file__).parent.parent / 'desktop/apps/meowos-app')
 loader = importlib.machinery.SourceFileLoader('app', src)
 app = importlib.util.module_from_spec(importlib.util.spec_from_loader('app', loader))
 loader.exec_module(app)
@@ -116,7 +116,7 @@ for label in ('Flip', 'Zoom in', 'Zoom out', 'Fit', 'Actual size', 'Copy image',
     run(v, label)
 v.dialog = lambda *a: p('copy.jpg'); run(v, 'Save a copy'); check('save copy', os.path.getsize(p('copy.jpg')) > 0)
 v.dialog = lambda *a: None; run(v, 'Open')
-if shutil.which('glayphos-wallpaper'):
+if shutil.which('meowos-wallpaper'):
     run(v, 'Set as wallpaper'); check('wallpaper', not v.status.get_text().startswith('Failed'))
 open(p('3.png'), 'w').write('broken'); v.load_folder(p('3.png')); v.step(0); check('broken image', v.original is None)
 

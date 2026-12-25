@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Disk Manager
+Icon=meowos-disks
+Exec=meowos-disks
+Categories=System;Utility;
+StartupWMClass=meowos-disks
+StartupNotify=true

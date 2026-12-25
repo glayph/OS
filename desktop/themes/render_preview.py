@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Render design-system preview mockups of GlayphOS 2.0 (Light & Dark)
+"""Render design-system preview mockups of Meow OS 2.0 (Light & Dark)
 reading exact tokens from desktop/themes/design-system.json, plus a
 before-and-after comparison sheet against the original baseline screenshots.
 """
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -37,18 +38,21 @@ def draw_aurora_bg(mode: str) -> Image.Image:
     od = ImageDraw.Draw(overlay)
 
     # Diagonal gradient
-    px = base.load()
     if mode == "dark":
         c0, c1 = rgb("#0b0f19"), rgb("#131c36")
     else:
         c0, c1 = rgb("#f4f7fd"), rgb("#ccdcf7")
-    for y in range(H):
-        ty = y / H
-        r = int(c0[0] + (c1[0] - c0[0]) * ty)
-        g = int(c0[1] + (c1[1] - c0[1]) * ty)
-        b = int(c0[2] + (c1[2] - c0[2]) * ty)
-        for x in range(W):
-            px[x, y] = (r, g, b, 255)
+    strip = Image.new("RGBA", (1, H))
+    strip.putdata([
+        (
+            int(c0[0] + (c1[0] - c0[0]) * (y / H)),
+            int(c0[1] + (c1[1] - c0[1]) * (y / H)),
+            int(c0[2] + (c1[2] - c0[2]) * (y / H)),
+            255,
+        )
+        for y in range(H)
+    ])
+    base = strip.resize((W, H), Image.Resampling.NEAREST)
 
     # Luminous layered aurora orbs
     orbs = (
@@ -68,8 +72,8 @@ def draw_aurora_bg(mode: str) -> Image.Image:
             od.ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=(col[0], col[1], col[2], a))
 
     # Sweeping translucent ribbons
-    ribbon1 = [(0, 490)] + [(x, int(440 + 75 * __import__("math").sin(x / 230.0) - (x / W) * 140)) for x in range(0, W + 40, 40)] + [(W, H), (0, H)]
-    ribbon2 = [(0, 590)] + [(x, int(540 + 55 * __import__("math").cos(x / 260.0) - (x / W) * 90)) for x in range(0, W + 40, 40)] + [(W, H), (0, H)]
+    ribbon1 = [(0, 490)] + [(x, int(440 + 75 * math.sin(x / 230.0) - (x / W) * 140)) for x in range(0, W + 40, 40)] + [(W, H), (0, H)]
+    ribbon2 = [(0, 590)] + [(x, int(540 + 55 * math.cos(x / 260.0) - (x / W) * 90)) for x in range(0, W + 40, 40)] + [(W, H), (0, H)]
     if mode == "dark":
         od.polygon(ribbon1, fill=(*rgb("#3b82f6"), 42))
         od.polygon(ribbon2, fill=(*rgb("#1d4ed8"), 58))
@@ -154,7 +158,8 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
     d.rectangle([wx + 1, wy + 20, wx + ww - 1, wy + 34], fill=(*rgb(t["bg_titlebar"]), 255))
     d.line([(wx + 1, wy + 34), (wx + ww - 1, wy + 34)], fill=bd_sub, width=1)
     # macOS traffic lights (left-aligned)
-    for i, col in enumerate((DS["window_controls"]["close"], DS["window_controls"]["minimize"], DS["window_controls"]["maximize"])):
+    wc = DS["window_controls"]
+    for i, col in enumerate((wc[f"close_{mode}"], wc[f"minimize_{mode}"], wc[f"maximize_{mode}"])):
         cx = wx + 18 + i * 20
         d.ellipse([cx - 6, wy + 11, cx + 6, wy + 23], fill=(*rgb(col), 255))
     d.text((wx + ww // 2 - 22, wy + 9), "Files", fill=fg, font=font(13, bold=True))
@@ -166,7 +171,7 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
     d.rounded_rectangle([wx + 78, tb_y + 8, wx + ww - 60, tb_y + 34], radius=8,
                         fill=(*rgb(t["bg_elevated"]), 255), outline=bd_sub, width=1)
     d.text((wx + 24, tb_y + 12), "<   >", fill=fg_sec, font=font(13, bold=True))
-    d.text((wx + 94, tb_y + 13), "Home  /  Projects  /  GlayphOS", fill=fg_sec, font=font(12))
+    d.text((wx + 94, tb_y + 13), "Home  /  Projects  /  Meow OS", fill=fg_sec, font=font(12))
 
     # Recessed sidebar
     sb_w = 164
@@ -216,12 +221,12 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
     tfg = (*rgb(t["terminal_fg"]), 255)
     tacc = (*rgb(accent), 255)
     lines = [
-        ("user@glayphos ~ $ ", "glayphos-theme status"),
+        ("user@meowos ~ $ ", "meowos-theme status"),
         ("", f"mode: {mode}   accent: {accent}"),
-        ("", "icons: GlayphOS-Icons   wm: GlayphOS-" + mode.title()),
-        ("user@glayphos ~ $ ", "glayphos-profile start"),
+        ("", "icons: MeowOS-Icons   wm: MeowOS-" + mode.title()),
+        ("user@meowos ~ $ ", "meowos-profile start"),
         ("", "compositor: picom (smooth, 12px radius)"),
-        ("user@glayphos ~ $ ", "_"),
+        ("user@meowos ~ $ ", "_"),
     ]
     for i, (prompt, cmd) in enumerate(lines):
         ly = ty + 54 + i * 28
@@ -235,7 +240,7 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
     d.rounded_rectangle([nx, ny, nx + nw, ny + nh], radius=14,
                         fill=(*rgb(t["bg_elevated"]), 238), outline=bd_sub, width=1)
     d.ellipse([nx + 14, ny + 18, nx + 44, ny + 48], fill=(*rgb(accent), 235))
-    d.text((nx + 58, ny + 16), f"GlayphOS {mode.title()} Mode", fill=fg, font=font(12, bold=True))
+    d.text((nx + 58, ny + 16), f"Meow OS {mode.title()} Mode", fill=fg, font=font(12, bold=True))
     d.text((nx + 58, ny + 36), "Unified theme & icons applied.", fill=fg_sec, font=font(11))
 
     # 5. Floating centered glass bottom dock
@@ -269,7 +274,7 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
                       fill=(*rgb(accent), 255))
 
     # Subtle bottom-left label
-    d.text((16, H - 22), f"GlayphOS 2.0 Design-System Preview ({mode.title()})", fill=fg_mut, font=font(10))
+    d.text((16, H - 22), f"Meow OS 2.0 Design-System Preview ({mode.title()})", fill=fg_mut, font=font(10))
     return Image.alpha_composite(img, ov).convert("RGB")
 
 
@@ -281,18 +286,23 @@ def main() -> None:
     after_light.save(DOCS / "after-light.png")
 
     # Side-by-side comparison sheet (Original vs Redesigned)
-    before_dark = Image.open(DOCS / "preview-dark.png").convert("RGB").resize((620, 349), Image.Resampling.LANCZOS)
-    before_light = Image.open(DOCS / "preview-light.png").convert("RGB").resize((620, 349), Image.Resampling.LANCZOS)
+    dark_path = DOCS / "preview-dark.png"
+    light_path = DOCS / "preview-light.png"
+    if not (dark_path.exists() and light_path.exists()):
+        print("Rendered after-dark.png, after-light.png (skipped comparison: baseline previews missing)")
+        return
+    before_dark = Image.open(dark_path).convert("RGB").resize((620, 349), Image.Resampling.LANCZOS)
+    before_light = Image.open(light_path).convert("RGB").resize((620, 349), Image.Resampling.LANCZOS)
     comp = Image.new("RGB", (1300, 810), rgb("#0f172a"))
     cd = ImageDraw.Draw(comp)
-    cd.text((24, 14), "GlayphOS Redesign: Before (Original Baseline) vs After (2.0 Design-System Preview)", fill=(241, 245, 249), font=font(18, bold=True))
+    cd.text((24, 14), "Meow OS Redesign: Before (Original Baseline) vs After (2.0 Design-System Preview)", fill=(241, 245, 249), font=font(18, bold=True))
     cd.text((24, 48), "BEFORE — Original Dark (preview-dark.png)", fill=(148, 163, 184), font=font(12, bold=True))
-    cd.text((658, 48), "AFTER — GlayphOS 2.0 Dark (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
+    cd.text((658, 48), "AFTER — Meow OS 2.0 Dark (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
     comp.paste(before_dark, (24, 70))
     comp.paste(after_dark.resize((620, 349), Image.Resampling.LANCZOS), (658, 70))
 
     cd.text((24, 434), "BEFORE — Original Light (preview-light.png)", fill=(148, 163, 184), font=font(12, bold=True))
-    cd.text((658, 434), "AFTER — GlayphOS 2.0 Light (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
+    cd.text((658, 434), "AFTER — Meow OS 2.0 Light (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
     comp.paste(before_light, (24, 456))
     comp.paste(after_light.resize((620, 349), Image.Resampling.LANCZOS), (658, 456))
     comp.save(DOCS / "before-after-comparison.png")

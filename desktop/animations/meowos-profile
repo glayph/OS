@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# meowos-profile eco|balanced|smooth|auto|start   (exactly one compositor at a time)
+set -u
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
+mkdir -p "$conf"
+
+detect() {
+    local ram virt=0
+    ram=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
+    systemd-detect-virt -q && virt=1
+    if ((ram < 900)); then echo eco
+    elif ((ram < 3000 || virt)) || ! compgen -G '/dev/dri/renderD*' >/dev/null; then echo balanced
+    else echo smooth; fi
+}
+
+choice=${1:-start}
+case $choice in
+    eco | balanced | smooth | auto) echo "$choice" >"$conf/profile" ;;
+    start) choice=$(cat "$conf/profile" 2>/dev/null || echo auto) ;;
+    *) echo "usage: meowos-profile eco|balanced|smooth|auto|start" >&2; exit 2 ;;
+esac
+[[ $choice == auto ]] && choice=$(detect)
+
+wm() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
+pkill -x -u "$(id -u)" picom
+for _ in $(seq 1 20); do
+    pgrep -x -u "$(id -u)" picom >/dev/null || break
+    sleep 0.1
+done
+
+# picom draws the shadows, the focus effect and the window animations. Fall back to
+# xfwm4's compositor if it cannot start on this GPU.
+start_picom() {
+    wm false
+    picom "$@" --daemon || wm true
+}
+
+case $choice in
+    eco) wm true ;;
+    balanced)
+        tmp=$(mktemp "$conf/picom-noblur.conf.XXXXXX")
+        if sed -E 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/' /etc/xdg/meowos/picom.conf >"$tmp"; then
+            mv -f "$tmp" "$conf/picom-noblur.conf"
+        else
+            rm -f "$tmp"
+            exit 1
+        fi
+        # Software rendering is much cheaper through XRender than through llvmpipe.
+        backend=glx
+        if systemd-detect-virt -q || ! compgen -G '/dev/dri/renderD*' >/dev/null; then backend=xrender; fi
+        start_picom --config "$conf/picom-noblur.conf" --backend "$backend" ;;
+    smooth) start_picom --config /etc/xdg/meowos/picom.conf ;;
+esac

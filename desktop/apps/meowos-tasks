@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Meow OS Task Manager: processes and performance, nothing else."""
+import collections
+import os
+
+import gi
+import psutil
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+CSS = b"""
+.side { padding: 10px 8px; background: alpha(@theme_fg_color, 0.04); }
+.side row { border-radius: 8px; padding: 10px 14px; }
+.side list { background: transparent; }
+.main { padding: 16px 18px; }
+.h { font-size: 16pt; font-weight: 600; }
+.sub { opacity: 0.7; }
+.card { border: 1px solid alpha(@theme_fg_color, 0.12); border-radius: 10px; padding: 12px; background: @theme_base_color; }
+.big { font-size: 20pt; font-weight: 300; }
+treeview { padding: 4px 6px; }
+"""
+ME = os.getuid()
+CORES = psutil.cpu_count() or 1
+
+
+def size(n):
+    n = max(0, n)
+    for unit in ('B', 'KB', 'MB', 'GB', 'TB'):
+        if n < 1024 or unit == 'TB':
+            return f'{n:.0f} {unit}' if unit in ('B', 'KB') else f'{n:.1f} {unit}'
+        n /= 1024
+
+
+class Processes(Gtk.Box):
+    PID, NAME, CPU, MEM, CPU_TEXT, MEM_TEXT = range(6)
+
+    def __init__(self, window):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.window = window
+        self.cache = {}
+        self._query = ''
+        self._force_sources = set()
+        top = Gtk.Box(spacing=8)
+        title = Gtk.Label(label='Processes', xalign=0)
+        title.get_style_context().add_class('h')
+        top.pack_start(title, True, True, 0)
+        self.search = Gtk.SearchEntry(placeholder_text='Search')
+        self.search.connect('search-changed', self._on_search_changed)
+        top.add(self.search)
+        self.everyone = Gtk.CheckButton(label='All users')
+        self.everyone.connect('toggled', lambda *_: self.refresh())
+        top.add(self.everyone)
+        self.end = Gtk.Button(label='End task', sensitive=False)
+        self.end.get_style_context().add_class('destructive-action')
+        self.end.connect('clicked', lambda *_: self.stop())
+        top.add(self.end)
+        self.add(top)
+
+        self.store = Gtk.ListStore(int, str, float, float, str, str)
+        self.filter = self.store.filter_new()
+        self.filter.set_visible_func(lambda m, i, _d: self._query in (m[i][self.NAME] or '').lower())
+        self.sorted = Gtk.TreeModelSort(model=self.filter)
+        self.sorted.set_sort_column_id(self.MEM, Gtk.SortType.DESCENDING)
+        self.view = Gtk.TreeView(model=self.sorted, enable_search=False)
+        for label, text, key, expand in (('Name', self.NAME, self.NAME, True), ('CPU', self.CPU_TEXT, self.CPU, False),
+                                         ('Memory', self.MEM_TEXT, self.MEM, False), ('PID', self.PID, self.PID, False)):
+            cell = Gtk.CellRendererText(ypad=5, xalign=0 if expand else 1, ellipsize=Pango.EllipsizeMode.END)
+            column = Gtk.TreeViewColumn(label, cell, text=text)
+            column.set_alignment(0.0 if expand else 1.0)
+            column.set_resizable(True)
+            column.set_expand(expand)
+            column.set_min_width(90)
+            column.set_sort_column_id(key)
+            self.view.append_column(column)
+        self.view.get_selection().connect('changed', lambda s: self.end.set_sensitive(s.get_selected()[1] is not None))
+        self.view.connect('key-press-event', self._on_key_press)
+        scroll = Gtk.ScrolledWindow()
+        scroll.get_style_context().add_class('card')
+        scroll.add(self.view)
+        self.pack_start(scroll, True, True, 0)
+
+    def _on_search_changed(self, entry):
+        self._query = entry.get_text().lower()
+        self.filter.refilter()
+
+    def _on_key_press(self, _w, e):
+        mods = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.SUPER_MASK
+        if e.keyval == Gdk.KEY_Delete and not (e.state & mods):
+            self.stop()
+            return True
+        return False
+
+    def cleanup(self):
+        for source_id in list(self._force_sources):
+            GLib.source_remove(source_id)
+        self._force_sources.clear()
+
+    def selected(self):
+        model, it = self.view.get_selection().get_selected()
+        return (model[it][self.PID], model[it][self.NAME]) if it else None
+
+    def stop(self):
+        chosen = self.selected()
+        if not chosen:
+            return
+        pid, name = chosen
+        try:
+            process = self.cache.get(pid) or psutil.Process(pid)
+            process.terminate()
+        except psutil.AccessDenied:
+            self.window.message(f'No permission to end “{name}”.')
+            return
+        except psutil.NoSuchProcess:
+            pass
+        holder = []
+
+        def on_force():
+            if holder:
+                self._force_sources.discard(holder[0])
+            return self.force(pid, name)
+
+        holder.append(GLib.timeout_add(1500, on_force))
+        self._force_sources.add(holder[0])
+
+    def force(self, pid, name):
+        process = self.cache.get(pid)
+        try:
+            if process and process.is_running() and process.status() != psutil.STATUS_ZOMBIE:
+                def on_confirm(yes):
+                    if yes:
+                        try:
+                            process.kill()
+                        except psutil.Error:
+                            pass
+                    self.refresh()
+
+                self.window.confirm_async(f'“{name}” did not close. Force it to stop?', on_confirm)
+                return False
+        except psutil.Error:
+            pass
+        self.refresh()
+        return False
+
+    def refresh(self):
+        rows = {}
+        for process in psutil.process_iter():
+            old = self.cache.get(process.pid)
+            if old is not None and old == process:      # keep the object: cpu_percent needs history
+                process = old
+            try:
+                with process.oneshot():
+                    if not self.everyone.get_active() and process.uids().real != ME:
+                        continue
+                    memory = process.memory_info().rss
+                    if not memory:                        # kernel threads
+                        continue
+                    cpu = process.cpu_percent() / CORES
+                    name = process.name()
+                    # Scripts show the script, not the interpreter.
+                    if name.startswith('python'):
+                        command = process.cmdline()
+                        script_idx = next((idx for idx in range(1, len(command)) if not command[idx].startswith('-')), None)
+                        if script_idx is not None and command[script_idx].startswith('/'):
+                            name = ' '.join([os.path.basename(command[script_idx])] + command[script_idx + 1:script_idx + 2])
+                    rows[process.pid] = [process.pid, name, cpu, float(memory), f'{cpu:.1f}%', size(memory)]
+                    self.cache[process.pid] = process
+            except psutil.Error:
+                continue
+        it = self.store.get_iter_first()
+        while it:
+            pid = self.store[it][self.PID]
+            if pid in rows:
+                new_row = rows.pop(pid)
+                if list(self.store[it]) != new_row:
+                    self.store[it] = new_row
+                it = self.store.iter_next(it)
+            else:
+                self.cache.pop(pid, None)
+                if not self.store.remove(it):
+                    it = None
+        for row in rows.values():
+            self.store.append(row)
+
+
+class Graph(Gtk.Box):
+    def __init__(self, title, colour):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.get_style_context().add_class('card')
+        self.colour = colour
+        self.values = collections.deque([0.0] * 60, maxlen=60)
+        self._last_big = ''
+        self._last_detail = ''
+        head = Gtk.Box()
+        head.pack_start(Gtk.Label(label=title, xalign=0), True, True, 0)
+        self.big = Gtk.Label()
+        self.big.get_style_context().add_class('big')
+        head.add(self.big)
+        self.add(head)
+        self.area = Gtk.DrawingArea(height_request=90, vexpand=True)
+        self.area.connect('draw', self.draw)
+        self.pack_start(self.area, True, True, 0)
+        self.detail = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self.detail.get_style_context().add_class('sub')
+        self.add(self.detail)
+
+    def push(self, percent, big, detail, render=True):
+        self.values.append(max(0.0, min(100.0, percent)))
+        self._last_big = big
+        self._last_detail = detail
+        if render:
+            self.flush()
+
+    def set_series(self, raw_values, peak, big, detail, render=True):
+        self.values.clear()
+        self.values.extend(max(0.0, min(100.0, v / peak * 100.0)) for v in raw_values)
+        self._last_big = big
+        self._last_detail = detail
+        if render:
+            self.flush()
+
+    def flush(self):
+        self.big.set_text(self._last_big)
+        self.detail.set_text(self._last_detail)
+        self.area.queue_draw()
+
+    def draw(self, widget, cr):
+        w, h = widget.get_allocated_width(), widget.get_allocated_height()
+        step = w / (len(self.values) - 1)
+        cr.set_line_width(1)
+        fg = widget.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+        cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.14)
+        for n in range(1, 4):
+            cr.move_to(0, h * n / 4)
+            cr.line_to(w, h * n / 4)
+        cr.stroke()
+        for index, value in enumerate(self.values):
+            cr.line_to(index * step, h - 1 - value / 100 * (h - 2))
+        cr.set_source_rgb(*self.colour)
+        cr.set_line_width(1.8)
+        cr.stroke_preserve()
+        cr.line_to(w, h)
+        cr.line_to(0, h)
+        cr.close_path()
+        cr.set_source_rgba(*self.colour, 0.16)
+        cr.fill()
+
+
+class Performance(Gtk.Box):
+    MIN_PEAK = 1024.0 * 100
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        title = Gtk.Label(label='Performance', xalign=0)
+        title.get_style_context().add_class('h')
+        self.add(title)
+        grid = Gtk.Grid(row_spacing=10, column_spacing=10, row_homogeneous=True, column_homogeneous=True)
+        self.cpu = Graph('CPU', (0.42, 0.36, 0.95))
+        self.ram = Graph('Memory', (0.13, 0.62, 0.85))
+        self.disk = Graph('Disk', (0.18, 0.70, 0.45))
+        self.net = Graph('Network', (0.92, 0.52, 0.18))
+        for index, graph in enumerate((self.cpu, self.ram, self.disk, self.net)):
+            grid.attach(graph, index % 2, index // 2, 1, 1)
+        self.pack_start(grid, True, True, 0)
+        psutil.cpu_percent()
+        self.io = self.counters()
+        self.disk_samples = collections.deque([0.0] * 60, maxlen=60)
+        self.net_samples = collections.deque([0.0] * 60, maxlen=60)
+        self.refresh(render=True)
+
+    @staticmethod
+    def counters():
+        disk = psutil.disk_io_counters()
+        net = psutil.net_io_counters()
+        return (GLib.get_monotonic_time() / 1e6,
+                (disk.read_bytes, disk.write_bytes) if disk else (0, 0),
+                (net.bytes_recv, net.bytes_sent) if net else (0, 0))
+
+    def render(self):
+        for graph in (self.cpu, self.ram, self.disk, self.net):
+            graph.flush()
+
+    def refresh(self, render=True):
+        cpu = psutil.cpu_percent()
+        up = int(GLib.get_monotonic_time() / 1e6)
+        self.cpu.push(cpu, f'{cpu:.0f}%', f'{CORES} cores · up {up // 3600}h {up % 3600 // 60}m', render=render)
+        memory = psutil.virtual_memory()
+        self.ram.push(memory.percent, f'{memory.percent:.0f}%',
+                      f'{size(memory.total - memory.available)} of {size(memory.total)} used', render=render)
+        now, disk, net = self.counters()
+        then, old_disk, old_net = self.io
+        self.io = (now, disk, net)
+        gap = max(now - then, 0.1)
+        read, write = (max(0, a - b) / gap for a, b in zip(disk, old_disk))
+        down, sent = (max(0, a - b) / gap for a, b in zip(net, old_net))
+        disk_total = read + write
+        net_total = down + sent
+        self.disk_samples.append(disk_total)
+        self.net_samples.append(net_total)
+        disk_peak = max(self.MIN_PEAK, max(self.disk_samples))
+        net_peak = max(self.MIN_PEAK, max(self.net_samples))
+        self.disk.set_series(self.disk_samples, disk_peak, size(disk_total) + '/s',
+                             f'Read {size(read)}/s · Write {size(write)}/s', render=render)
+        self.net.set_series(self.net_samples, net_peak, size(net_total) + '/s',
+                            f'Down {size(down)}/s · Up {size(sent)}/s', render=render)
+
+
+class TaskManager(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='Task Manager')
+        self.set_default_size(820, 540)
+        self.set_icon_name('meowos-tasks')
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.processes = Processes(self)
+        self.performance = Performance()
+        self._init_done = False
+        self._init_source = None
+        self._tick_source = None
+        side = Gtk.ListBox()
+        for name, label, page in (('processes', 'Processes', self.processes), ('performance', 'Performance', self.performance)):
+            page.get_style_context().add_class('main')
+            self.stack.add_named(page, name)
+            row = Gtk.ListBoxRow()
+            row.page = name
+            row.add(Gtk.Label(label=label, xalign=0))
+            side.add(row)
+        side.connect('row-selected', self._on_row_selected)
+        box = Gtk.Box()
+        frame = Gtk.Box(width_request=160)
+        frame.get_style_context().add_class('side')
+        frame.pack_start(side, True, True, 0)
+        box.add(frame)
+        box.pack_start(self.stack, True, True, 0)
+        self.add(box)
+        side.select_row(side.get_row_at_index(0))
+        self.show_all()
+        self.connect('destroy', self._on_destroy)
+        self.ticks = 0
+        self._init_source = GLib.idle_add(self._initial_refresh)
+        self._tick_source = GLib.timeout_add_seconds(1, self.tick)
+
+    def _on_row_selected(self, _listbox, row):
+        if not row:
+            return
+        self.stack.set_visible_child_name(row.page)
+        if row.page == 'performance':
+            self.performance.render()
+        elif row.page == 'processes' and self._init_done:
+            self.processes.refresh()
+
+    def _initial_refresh(self):
+        self._init_source = None
+        self.processes.refresh()
+        self._init_done = True
+        return False
+
+    def _on_destroy(self, *_args):
+        if self._init_source is not None:
+            GLib.source_remove(self._init_source)
+            self._init_source = None
+        if self._tick_source is not None:
+            GLib.source_remove(self._tick_source)
+            self._tick_source = None
+        self.processes.cleanup()
+
+    def tick(self):
+        visible = self.stack.get_visible_child()
+        self.performance.refresh(render=(visible is self.performance))
+        self.ticks += 1
+        if self.ticks % 2 == 0 and visible is self.processes:
+            self.processes.refresh()
+        return True
+
+    def message(self, text):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, text=text, buttons=Gtk.ButtonsType.CLOSE)
+        d.connect('response', lambda dialog, *_: dialog.destroy())
+        d.show()
+
+    def confirm_async(self, text, callback):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, text=text, buttons=Gtk.ButtonsType.YES_NO)
+
+        def on_response(dialog, response):
+            dialog.destroy()
+            callback(response == Gtk.ResponseType.YES)
+
+        d.connect('response', on_response)
+        d.show()
+
+
+def main():
+    GLib.set_prgname('meowos-tasks')
+    Gdk.set_program_class('meowos-tasks')
+    app = Gtk.Application(application_id='org.meowos.Tasks', flags=Gio.ApplicationFlags.FLAGS_NONE)
+
+    def activate(a):
+        windows = a.get_windows()
+        if windows:
+            windows[0].present()
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        TaskManager(a)
+    app.connect('activate', activate)
+    app.run(None)
+
+
+if __name__ == '__main__':
+    main()

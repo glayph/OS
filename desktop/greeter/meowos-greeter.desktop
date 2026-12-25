@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Meow OS Greeter
+Exec=/usr/local/bin/meowos-greeter

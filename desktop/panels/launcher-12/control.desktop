@@ -1,5 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Control center
-Exec=glayphos-dock --control
-Icon=glayphos-control-symbolic
+Exec=meowos-dock --control
+Icon=meowos-control-symbolic
+Terminal=false
+StartupNotify=false

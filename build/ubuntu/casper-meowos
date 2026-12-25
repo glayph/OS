@@ -1,0 +1,17 @@
+#!/bin/sh
+# Set up the live user with default password 'root' and show the Meow OS greeter/lock screen.
+# Calamares prompts for a custom username and password during installation.
+PREREQ="15autologin 25adduser"
+prereqs() { echo "$PREREQ"; }
+case $1 in prereqs) prereqs; exit 0 ;; esac
+. /etc/casper.conf
+echo "$USERNAME:root" | chroot /root chpasswd
+# Disable automatic login so users experience the Meow OS login/lock screen on live boot.
+if [ -f /root/etc/lightdm/lightdm.conf ]; then
+    sed -i '/^autologin-/d' /root/etc/lightdm/lightdm.conf
+fi
+rm -f /root/etc/lightdm/lightdm.conf.d/*autologin*.conf
+# The installer needs root; on the live system it starts without a password.
+printf '%s ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares\n' "$USERNAME" >/root/etc/sudoers.d/meowos-install
+chmod 0440 /root/etc/sudoers.d/meowos-install
+exit 0

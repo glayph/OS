@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Install GlayphOS
-Comment=Install GlayphOS to this computer
-Icon=glayphos-install
-Exec=glayphos-install
-Categories=System;
-StartupWMClass=calamares

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Run by the installer: give the new system its kernel and remove the live-only parts.
+# Usage: meowos-finish-install <target root>
+set -eu
+target=$1
+version=$(ls "$target/usr/lib/modules" | sort -V | tail -1)
+install -Dm644 "$target/usr/lib/modules/$version/vmlinuz" "$target/boot/vmlinuz-linux"
+rm -f "$target/etc/mkinitcpio.conf.d/archiso.conf" "$target/etc/sudoers.d/meowos-install" \
+    "$target/usr/share/applications/meowos-install.desktop" "$target/usr/local/bin/meowos-install"
+cat >"$target/etc/mkinitcpio.d/linux.preset" <<'EOT'
+ALL_kver="/boot/vmlinuz-linux"
+PRESETS=('default')
+default_image="/boot/initramfs-linux.img"
+EOT
+chroot "$target" userdel -r meow
+sed -i '/^autologin-/d' "$target/etc/lightdm/lightdm.conf"
+chroot "$target" pacman -R --noconfirm mkinitcpio-archiso
+# Every installation gets its own package signing key.
+rm -rf "$target/etc/pacman.d/gnupg"
+chroot "$target" pacman-key --init
+chroot "$target" pacman-key --populate archlinux
+# No "Loading Linux" text between the boot menu and the splash.
+sed -i '/^[[:space:]]*echo[[:space:]].*\$message/d' "$target/etc/grub.d/10_linux"

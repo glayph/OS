@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the GlayphOS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
+# Build the Meow OS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
 #   sudo build/ubuntu/build-ubuntu.sh [workdir]
 # Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin fonts-dejavu-core
 # For picom: meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev
@@ -47,48 +47,48 @@ in_root apt-get update -q
 in_root apt-get install -y -q $(grep -v '^#' "$HERE/packages.txt")
 in_root apt-get upgrade -y -q
 
-# Ubuntu's picom package autostarts picom with no config; glayphos-profile owns the compositor.
+# Ubuntu's picom package autostarts picom with no config; meowos-profile owns the compositor.
 rm -f "$R/etc/xdg/autostart/picom.desktop"
 # x11-common's Xsession.d scripts call has_option, which LightDM's session wrapper does not define.
-cat >"$R/etc/X11/Xsession.d/20glayphos_has_option" <<'SH'
+cat >"$R/etc/X11/Xsession.d/20meowos_has_option" <<'SH'
 has_option() { grep -qs "^$1\$" /etc/X11/Xsession.options; }
 SH
 
 . "$SRC/build/common/desktop.sh"
 HERE_UBUNTU=$HERE
-glayphos_session_defaults
+meowos_session_defaults
 
 echo "== GTK theme"
 curl -sfL -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/releases/download/$ADW_VER/adw-gtk3$ADW_VER.tar.xz"
 echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c
 tar -xf "$WORK/dl/adw.tar.xz" -C "$R/usr/share/themes"
 
-glayphos_desktop_files
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="GlayphOS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
-glayphos_picom
-glayphos_boot_theme
-in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/glayphos/glayphos.plymouth 200
-in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/glayphos/glayphos.plymouth
+meowos_desktop_files
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
+meowos_picom
+meowos_boot_theme
+in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/meowos/meowos.plymouth 200
+in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/meowos/meowos.plymouth
 
 echo "== installer"
 install -d "$R/etc/calamares"
 cp -R "$HERE/calamares/settings.conf" "$HERE/calamares/modules" "$HERE/calamares/branding" "$R/etc/calamares/"
-install -Dm755 "$HERE/calamares/glayphos-finish-install" "$R/usr/local/sbin/glayphos-finish-install"
-install -Dm755 "$HERE/calamares/glayphos-install" "$R/usr/local/bin/glayphos-install"
-install -Dm644 "$HERE/calamares/glayphos-install.desktop" "$R/usr/share/applications/glayphos-install.desktop"
-rsvg-convert -w 256 -h 256 "$D/icons/GlayphOS-Icons/scalable/apps/glayphos-install.svg" -o "$R/etc/calamares/branding/glayphos/logo.png"
+install -Dm755 "$HERE/calamares/meowos-finish-install" "$R/usr/local/sbin/meowos-finish-install"
+install -Dm755 "$HERE/calamares/meowos-install" "$R/usr/local/bin/meowos-install"
+install -Dm644 "$HERE/calamares/meowos-install.desktop" "$R/usr/share/applications/meowos-install.desktop"
+rsvg-convert -w 256 -h 256 "$D/icons/MeowOS-Icons/scalable/apps/meowos-install.svg" -o "$R/etc/calamares/branding/meowos/logo.png"
 # calamares ships its own launcher; ours replaces it.
 rm -f "$R/usr/share/applications/calamares.desktop"
 
 echo "== live boot"
 cat >"$R/etc/casper.conf" <<EOT
-export USERNAME="glayph"
-export USERFULLNAME="GlayphOS User"
-export HOST="glayphos"
+export USERNAME="meow"
+export USERFULLNAME="Meow OS User"
+export HOST="meowos"
 export BUILD_SYSTEM="Ubuntu"
-export FLAVOUR="GlayphOS"
+export FLAVOUR="Meow OS"
 EOT
-install -Dm755 "$HERE/casper-glayphos" "$R/usr/share/initramfs-tools/scripts/casper-bottom/56glayphos"
+install -Dm755 "$HERE/casper-meowos" "$R/usr/share/initramfs-tools/scripts/casper-bottom/56meowos"
 in_root update-initramfs -u
 
 echo "== trim"
@@ -108,18 +108,18 @@ echo "== ISO"
 cp "$(ls -v "$R"/boot/vmlinuz-* | tail -1)" "$WORK/iso/casper/vmlinuz"
 cp "$(ls -v "$R"/boot/initrd.img-* | tail -1)" "$WORK/iso/casper/initrd"
 mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -noappend -comp xz -Xbcj x86 -b 1M -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
-echo "GlayphOS 2.0 amd64" >"$WORK/iso/.disk/info"
+echo "Meow OS 2.0 amd64" >"$WORK/iso/.disk/info"
 cp "$HERE/grub/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
-mkdir -p "$WORK/iso/boot/grub/themes/glayphos"
-cp "$HERE/grub/theme.txt" "$WORK/iso/boot/grub/themes/glayphos/"
-rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$WORK/iso/boot/grub/themes/glayphos/background.png"
-rsvg-convert -w 16 -h 16 "$HERE/grub/select.svg" -o "$WORK/iso/boot/grub/themes/glayphos/select_c.png"
+mkdir -p "$WORK/iso/boot/grub/themes/meowos"
+cp "$HERE/grub/theme.txt" "$WORK/iso/boot/grub/themes/meowos/"
+rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$WORK/iso/boot/grub/themes/meowos/background.png"
+rsvg-convert -w 16 -h 16 "$HERE/grub/select.svg" -o "$WORK/iso/boot/grub/themes/meowos/select_c.png"
 for size in 16 20 36; do
-    grub-mkfont -s "$size" -n "GlayphOS $size" -o "$WORK/iso/boot/grub/themes/glayphos/sans$size.pf2" \
+    grub-mkfont -s "$size" -n "Meow OS $size" -o "$WORK/iso/boot/grub/themes/meowos/sans$size.pf2" \
         /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 done
 (cd "$WORK/iso" && find . -type f ! -name md5sum.txt ! -path './boot/grub/*' -exec md5sum {} + >md5sum.txt)
-iso=$WORK/out/glayphos-2.0-amd64.iso
-grub-mkrescue -o "$iso" "$WORK/iso" -volid GLAYPHOS
+iso=$WORK/out/meowos-2.0-amd64.iso
+grub-mkrescue -o "$iso" "$WORK/iso" -volid MEOWOS
 (cd "$WORK/out" && sha256sum "$(basename "$iso")" >"$(basename "$iso").sha256")
 ls -l "$iso"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Icon=meowos-tasks
+Exec=meowos-tasks
+Categories=System;Monitor;
+StartupWMClass=meowos-tasks
+StartupNotify=true

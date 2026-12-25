@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Settings
-Comment=GlayphOS settings
-Exec=glayphos-settings
-Icon=preferences-system
-Categories=GTK;System;

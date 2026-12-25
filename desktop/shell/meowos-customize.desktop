@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Customize
+Comment=Theme, colours, dock and wallpaper
+Exec=meowos-dock --customize
+Icon=meowos-theme
+Categories=Settings;DesktopSettings;

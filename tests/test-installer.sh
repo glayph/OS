@@ -13,5 +13,5 @@ xorriso -osirrox on -indev "$iso" \
     -extract /arch/boot/x86_64/initramfs-linux.img "$VM/initramfs" >/dev/null 2>&1
 qemu_base "$ram" "$fw"
 timeout 3600 "${QEMU[@]}" -drive "file=$disk,if=virtio" -cdrom "$iso" -kernel "$VM/vmlinuz" -initrd "$VM/initramfs" \
-    -append "archisobasedir=arch archisolabel=$label copytoram=n console=ttyS0 glayphos.auto=/dev/vda" | tee "$log"
+    -append "archisobasedir=arch archisolabel=$label copytoram=n console=ttyS0 meowos.auto=/dev/vda" | tee "$log"
 grep -q 'done. Remove the USB drive' "$log" && echo "PASS install ($fw, $ram MB)" || { echo "FAIL install ($fw, $ram MB)"; exit 1; }

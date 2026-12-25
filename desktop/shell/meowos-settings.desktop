@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Meow OS settings
+Exec=meowos-settings
+Icon=preferences-system
+Categories=GTK;System;Settings;
+Keywords=settings;preferences;system;display;sound;network;wifi;theme;appearance;updates;
+StartupNotify=true

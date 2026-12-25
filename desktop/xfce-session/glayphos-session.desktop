@@ -1,6 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=GlayphOS session setup
-Exec=glayphos-session
-OnlyShowIn=XFCE;
-NoDisplay=true

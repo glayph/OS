@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Meow OS login and lock screen (a LightDM greeter): one quiet centred column."""
+import os
+import sys
+import time
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+gi.require_version('LightDM', '1')
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, LightDM  # noqa: E402
+
+WALL = '/usr/share/backgrounds/meowos/greeter.jpg'
+CSS = b"""
+window { background: #dfe3f8; color: #15172b; font-family: Inter, sans-serif; }
+.time { font-family: 'Lobster Two', Outfit, cursive; font-size: 88pt; font-weight: 400; color: #1d1f42;
+        text-shadow: 0 1px 0 rgba(255,255,255,0.8); }
+.date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: alpha(#1d1f42, 0.72); }
+.card { padding: 28px 40px 18px; border-radius: 28px; border: 1px solid rgba(255,255,255,0.90);
+        background-image: linear-gradient(160deg, rgba(255,255,255,0.78), rgba(255,255,255,0.42) 45%,
+                          rgba(255,255,255,0.40) 75%, rgba(255,255,255,0.62));
+        box-shadow: 0 18px 46px rgba(56,52,120,0.22), inset 0 1px 0 #ffffff; }
+.avatar { min-width: 68px; min-height: 68px; border-radius: 34px; color: #ffffff; font-size: 20pt; font-weight: 600;
+          background-image: linear-gradient(135deg, #6c5ce7, #0d9488); }
+.name { font-family: Outfit, Inter, sans-serif; font-size: 14pt; font-weight: 500; }
+.hint { font-size: 9pt; color: alpha(#15172b, 0.6); }
+entry { min-height: 40px; border-radius: 20px; padding: 0 14px; background: rgba(255,255,255,0.74);
+        color: #15172b; border: 1px solid #ffffff; box-shadow: inset 0 1px 3px rgba(56,52,120,0.12); }
+entry:focus { border-color: #8b7cff; }
+button { background: rgba(255,255,255,0.55); background-image: none; color: #2a2d55; border: 1px solid #ffffff;
+         border-radius: 19px; box-shadow: none; text-shadow: none; min-height: 36px; min-width: 36px; padding: 0; }
+button:hover { background: #ffffff; }
+.error { font-size: 9pt; color: #b3204a; }
+"""
+
+
+SHADOW = 96  # room around the login card: 18px offset + 46px blur
+
+
+class Greeter:
+    def __init__(self):
+        self.ldm = LightDM.Greeter()
+        self.ldm.connect('show-prompt', self.prompt)
+        self.ldm.connect('authentication-complete', self.complete)
+        try:
+            self.ldm.connect_to_daemon_sync()
+        except GLib.Error as error:
+            print(f'meowos-greeter: failed to connect to LightDM daemon: {error.message}', file=sys.stderr)
+            sys.exit(1)
+        users = LightDM.UserList.get_instance().get_users()
+        self.user = users[0].get_name() if users else 'meow'
+        full = (users[0].get_display_name() if users else '') or self.user
+        self.secret = None
+        self._anim_id = 0
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        screen = Gdk.Screen.get_default()
+        Gtk.StyleContext.add_provider_for_screen(screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        root = screen.get_root_window()
+        if root is not None:
+            root.set_cursor(Gdk.Cursor.new_from_name(root.get_display(), 'default'))
+
+        display = screen.get_display()
+        monitor = display.get_primary_monitor()
+        if monitor is None and display.get_n_monitors() > 0:
+            monitor = display.get_monitor(0)
+        if monitor is not None:
+            geom = monitor.get_geometry()
+            mon_x, mon_y, width, height = geom.x, geom.y, geom.width, geom.height
+        else:
+            mon_x, mon_y, width, height = 0, 0, 1280, 720
+
+        window = Gtk.Window(decorated=False)
+        window.set_default_size(width, height)
+        layers = Gtk.Overlay()
+        wall_added = False
+        if os.path.exists(WALL):
+            try:
+                # Scale to cover the screen, then crop the overflow, so there are no bars.
+                fmt, w, h = GdkPixbuf.Pixbuf.get_file_info(WALL)
+                if fmt is not None and w > 0 and h > 0:
+                    scale = max(width / w, height / h)
+                    big = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                        WALL, max(1, int(w * scale) + 1), max(1, int(h * scale) + 1), False
+                    )
+                    crop_x = max(0, (big.get_width() - width) // 2)
+                    crop_y = max(0, (big.get_height() - height) // 2)
+                    crop_w = min(width, big.get_width() - crop_x)
+                    crop_h = min(height, big.get_height() - crop_y)
+                    crop = big.new_subpixbuf(crop_x, crop_y, crop_w, crop_h).copy()
+                    del big
+                    layers.add(Gtk.Image.new_from_pixbuf(crop))
+                    wall_added = True
+            except (GLib.Error, ZeroDivisionError, ValueError) as error:
+                print(f'meowos-greeter: wallpaper load failed: {error}', file=sys.stderr)
+        if not wall_added:
+            layers.add(Gtk.Box())
+
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
+                         spacing=max(8, height // 36))
+        clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.time, self.date = Gtk.Label(), Gtk.Label()
+        for label, name in ((self.time, 'time'), (self.date, 'date')):
+            label.get_style_context().add_class(name)
+            clock.add(label)
+        column.add(clock)
+
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER,
+                            valign=Gtk.Align.CENTER)
+        self.card.get_style_context().add_class('card')
+        avatar = Gtk.Label(label=full[:1].upper(), halign=Gtk.Align.CENTER)
+        avatar.get_style_context().add_class('avatar')
+        name = Gtk.Label(label=full)
+        name.get_style_context().add_class('name')
+        self.entry = Gtk.Entry(visibility=False, placeholder_text='Password', width_chars=22,
+                               halign=Gtk.Align.CENTER)
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, 'go-next-symbolic')
+        self.entry.connect('icon-press', lambda e, pos, _ev: self.submit()
+                           if pos == Gtk.EntryIconPosition.SECONDARY else e.set_visibility(not e.get_visibility()))
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, 'view-reveal-symbolic')
+        self.entry.connect('activate', self.submit)
+        is_live = (
+            os.path.exists('/run/archiso')
+            or os.path.exists('/run/casper')
+            or os.path.exists('/etc/casper.conf')
+            or self.user == 'meow'
+        )
+        initial_hint = 'Locked' if self.ldm.get_lock_hint() else ('Live session · password: root' if is_live else '')
+        self.message = Gtk.Label(label=initial_hint)
+        self.message.get_style_context().add_class('hint')
+        for widget in (avatar, name, self.entry, self.message):
+            self.card.add(widget)
+        # Keep padding inside the overlay child so the card's shadow is not clipped.
+        card_top = max(24, min(SHADOW, height // 12))
+        for side in ('start', 'end', 'bottom'):
+            self.card.set_property('margin-' + side, SHADOW)
+        self.card.set_margin_top(card_top)
+        self.card_base_top = card_top
+        self.card.set_opacity(0)
+        column.add(self.card)
+        layers.add_overlay(column)
+
+        power = Gtk.Box(spacing=4, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=16)
+        for icon, tip, allowed, action in (
+                ('weather-clear-night-symbolic', 'Sleep', LightDM.get_can_suspend, LightDM.suspend),
+                ('view-refresh-symbolic', 'Restart', LightDM.get_can_restart, LightDM.restart),
+                ('system-shutdown-symbolic', 'Shut down', LightDM.get_can_shutdown, LightDM.shutdown)):
+            if allowed():
+                item = Gtk.Button(tooltip_text=tip)
+                item.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+                item.connect('clicked', lambda _b, a=action, t=tip: self.run_power_action(a, t))
+                power.add(item)
+        layers.add_overlay(power)
+        window.add(layers)
+        self.secondary_wins = []
+        if display is not None:
+            for i in range(display.get_n_monitors()):
+                m = display.get_monitor(i)
+                if m is None:
+                    continue
+                mg = m.get_geometry()
+                if (mg.x, mg.y, mg.width, mg.height) == (mon_x, mon_y, width, height):
+                    continue
+                bg = Gtk.Window(decorated=False)
+                bg.set_default_size(mg.width, mg.height)
+                if os.path.exists(WALL):
+                    try:
+                        fmt, bw, bh = GdkPixbuf.Pixbuf.get_file_info(WALL)
+                        if fmt is not None and bw > 0 and bh > 0:
+                            sc = max(mg.width / bw, mg.height / bh)
+                            bimg = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                                WALL, max(1, int(bw * sc) + 1), max(1, int(bh * sc) + 1), False
+                            )
+                            bx = max(0, (bimg.get_width() - mg.width) // 2)
+                            by = max(0, (bimg.get_height() - mg.height) // 2)
+                            bcrop = bimg.new_subpixbuf(bx, by, min(mg.width, bimg.get_width() - bx), min(mg.height, bimg.get_height() - by)).copy()
+                            del bimg
+                            bg.add(Gtk.Image.new_from_pixbuf(bcrop))
+                    except (GLib.Error, ZeroDivisionError, ValueError):
+                        pass
+                bg.show_all()
+                bg.move(mg.x, mg.y)
+                self.secondary_wins.append(bg)
+        window.show_all()
+        window.move(mon_x, mon_y)
+        window.present()
+        self.entry.grab_focus()
+        self.tick()
+        GLib.timeout_add_seconds(1, self.tick)
+        self.animate(0, 40)
+        self.start_auth()
+
+    def run_power_action(self, action, tip):
+        try:
+            action()
+        except Exception as error:
+            print(f'meowos-greeter: power action {tip} failed: {error}', file=sys.stderr)
+            self.message.get_style_context().add_class('error')
+            self.message.set_text(f'{tip} failed.')
+
+    def start_auth(self):
+        if not self.ldm.get_in_authentication():
+            try:
+                self.ldm.authenticate(self.user)
+            except GLib.Error as error:
+                print(f'meowos-greeter: authenticate failed: {error.message}', file=sys.stderr)
+                self.message.get_style_context().add_class('error')
+                self.message.set_text('Authentication unavailable.')
+
+    def tick(self):
+        self.time.set_text(time.strftime('%H:%M'))
+        self.date.set_text(time.strftime('%A, %d %B'))
+        return True
+
+    def animate(self, step, frames, shake=False):
+        """Entrance: the card slides in with a bounce. Wrong password: it shakes."""
+        if self._anim_id:
+            GLib.source_remove(self._anim_id)
+            self._anim_id = 0
+            self.card.set_margin_start(SHADOW)
+            self.card.set_margin_end(SHADOW)
+            self.card.set_margin_top(self.card_base_top)
+            if shake:
+                self.card.set_opacity(1)
+
+        def frame():
+            nonlocal step
+            step += 1
+            t = step / frames
+            if shake:
+                offset = int(18 * (1 - t) * (1 if (step // 3) % 2 else -1)) if t < 1 else 0
+                self.card.set_margin_start(SHADOW + max(offset, 0) * 2)
+                self.card.set_margin_end(SHADOW + max(-offset, 0) * 2)
+            else:
+                u = t - 1
+                offset = int(24 * (1 - (1 + 2.70158 * u ** 3 + 1.70158 * u ** 2)))
+                self.card.set_opacity(min(t * 2, 1))
+                self.card.set_margin_top(self.card_base_top + 2 * offset)
+            if step >= frames:
+                self._anim_id = 0
+                return False
+            return True
+
+        self._anim_id = GLib.timeout_add(16, frame)
+
+    def prompt(self, _ldm, _text, _kind):
+        if self.secret is not None:
+            secret, self.secret = self.secret, None
+            self.ldm.respond(secret)
+
+    def submit(self, *_):
+        text = self.entry.get_text()
+        if not text:
+            return
+        self.message.get_style_context().remove_class('error')
+        self.message.set_text('')
+        self.entry.set_sensitive(False)
+        if self.ldm.get_in_authentication() and not self.ldm.get_is_authenticated():
+            self.ldm.respond(text)
+        else:
+            self.secret = text
+            self.start_auth()
+
+    def complete(self, _ldm):
+        if self.ldm.get_is_authenticated():
+            try:
+                self.ldm.start_session_sync('xfce')
+                return
+            except GLib.Error as error:
+                print(error.message, file=sys.stderr)
+                self.message.get_style_context().add_class('error')
+                self.message.set_text('Could not start session. Try again.')
+                self.entry.set_text('')
+                self.entry.set_sensitive(True)
+                self.entry.grab_focus()
+                self.start_auth()
+                return
+        self.message.get_style_context().add_class('error')
+        self.message.set_text('Wrong password. Try again.')
+        self.entry.set_text('')
+        self.entry.set_sensitive(True)
+        self.entry.grab_focus()
+        self.animate(0, 24, shake=True)
+        self.start_auth()
+
+
+Greeter()
+Gtk.main()

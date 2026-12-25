@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Task Manager
-Icon=glayphos-tasks
-Exec=glayphos-tasks
-Categories=System;Monitor;
-StartupWMClass=glayphos-tasks

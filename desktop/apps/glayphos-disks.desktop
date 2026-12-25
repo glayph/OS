@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Disk Manager
-Icon=glayphos-disks
-Exec=glayphos-disks
-Categories=System;Utility;
-StartupWMClass=glayphos-disks

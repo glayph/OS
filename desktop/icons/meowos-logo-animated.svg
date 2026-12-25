@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260" width="320" height="260" role="img" aria-label="Meow OS Animated Vector Logo">
+  <defs>
+    <style>
+      .body-bob { transform-origin: 170px 185px; animation: bob 2.8s ease-in-out infinite; }
+      .head-tilt { transform-origin: 196px 145px; animation: tilt 3.4s ease-in-out infinite; }
+      .tail-wag { transform-origin: 86px 190px; animation: wag 2.4s ease-in-out infinite; }
+      .ear-l { transform-origin: 150px 92px; animation: earL 4.0s ease-in-out infinite; }
+      .ear-r { transform-origin: 238px 88px; animation: earR 4.4s ease-in-out infinite; }
+      .eyes { transform-origin: 198px 118px; animation: blink 3.8s ease-in-out infinite; }
+      .mouth-talk { transform-origin: 204px 136px; animation: meow 2.8s ease-in-out infinite; }
+      .blush-pulse { animation: blush 2.8s ease-in-out infinite; }
+      .whisker-l { transform-origin: 146px 130px; animation: wL 2.2s ease-in-out infinite; }
+      .whisker-r { transform-origin: 256px 128px; animation: wR 2.2s ease-in-out infinite; }
+      @keyframes bob { 0%,100% { transform: translateY(0px) scale(1,1); } 50% { transform: translateY(-4px) scale(1.015,0.985); } }
+      @keyframes tilt { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(2deg); } }
+      @keyframes wag { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(10deg); } }
+      @keyframes earL { 0%,84%,100% { transform: rotate(0deg); } 89% { transform: rotate(-8deg); } 94% { transform: rotate(2deg); } }
+      @keyframes earR { 0%,86%,100% { transform: rotate(0deg); } 91% { transform: rotate(8deg); } 96% { transform: rotate(-2deg); } }
+      @keyframes blink { 0%,86%,100% { transform: scaleY(1); } 91% { transform: scaleY(0.18); } }
+      @keyframes meow { 0%,100% { transform: scaleY(0.92); } 45% { transform: scaleY(1.08); } 65% { transform: scaleY(0.96); } }
+      @keyframes blush { 0%,100% { opacity: 0.52; } 50% { opacity: 0.85; } }
+      @keyframes wL { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(-4deg); } }
+      @keyframes wR { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(4deg); } }
+    </style>
+  </defs>
+
+  <!-- Soft warm ground shadow -->
+  <ellipse cx="164" cy="218" rx="108" ry="12" fill="#e8d8d0" opacity="0.55"/>
+
+  <g class="body-bob">
+    <!-- Striped wagging tail -->
+    <g class="tail-wag">
+      <path d="M90 192 C44 196 28 148 52 114 C68 92 100 94 106 112"
+            fill="none" stroke="#f3e4dd" stroke-width="20" stroke-linecap="round"/>
+      <!-- Ginger tail stripes -->
+      <path d="M40 156 L58 152" stroke="#c8744f" stroke-width="11" stroke-linecap="butt"/>
+      <path d="M55 110 L69 124" stroke="#c8744f" stroke-width="11" stroke-linecap="butt"/>
+      <path d="M84 96 L83 114" stroke="#c8744f" stroke-width="11" stroke-linecap="butt"/>
+    </g>
+
+    <!-- Resting cream body -->
+    <path d="M82 194 C82 146 114 128 164 128 L210 128 C236 128 248 154 248 186 C248 206 232 214 202 214 L112 214 C90 214 82 206 82 194 Z"
+          fill="#f3e4dd"/>
+    <!-- Body back stripes -->
+    <path d="M104 148 C100 162 106 170 112 162 C116 154 114 142 112 142 Z" fill="#df9472"/>
+    <path d="M122 136 C118 152 124 162 130 154 C135 144 134 132 132 132 Z" fill="#df9472"/>
+    <path d="M142 130 C138 144 144 152 150 146 C154 138 153 128 150 128 Z" fill="#df9472"/>
+
+    <!-- Subtle paw lines -->
+    <path d="M114 212 C112 184 132 168 156 174 C166 177 170 194 170 212" fill="none" stroke="#d8bfb4" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M236 186 L278 202 C284 205 280 214 272 212 L226 206" fill="#f3e4dd"/>
+    <path d="M268 207 L276 211 M260 209 L268 213" stroke="#d8bfb4" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M210 210 L218 214 M200 210 L208 214" stroke="#d8bfb4" stroke-width="2.2" stroke-linecap="round"/>
+
+    <!-- Cute tilting head -->
+    <g class="head-tilt">
+      <!-- Left ear -->
+      <g class="ear-l">
+        <path d="M138 106 C132 82 134 54 143 52 C152 50 168 68 176 80 Z" fill="#df9472"/>
+        <path d="M146 98 C142 82 144 66 149 65 C154 64 164 76 168 85 Z" fill="#f8c0b4"/>
+      </g>
+      <!-- Right ear -->
+      <g class="ear-r">
+        <path d="M220 82 C228 64 242 46 250 48 C258 50 264 78 260 104 Z" fill="#df9472"/>
+        <path d="M228 84 C233 72 241 60 246 61 C251 62 254 78 252 94 Z" fill="#f8c0b4"/>
+      </g>
+
+      <!-- Head base (warm cream) -->
+      <ellipse cx="198" cy="128" rx="68" ry="54" fill="#f3e4dd"/>
+      <!-- Warm peach face patches with cream forehead stripe -->
+      <path d="M130 128 C130 92 158 74 188 74 L188 106 C174 128 156 140 132 142 C131 137 130 133 130 128 Z" fill="#df9472"/>
+      <path d="M266 128 C266 92 238 74 206 74 L206 106 C220 128 240 140 264 142 C265 137 266 133 266 128 Z" fill="#df9472"/>
+      <!-- Ginger eyebrows -->
+      <ellipse cx="174" cy="96" rx="10" ry="4.5" transform="rotate(-12 174 96)" fill="#c8744f"/>
+      <ellipse cx="222" cy="94" rx="10" ry="4.5" transform="rotate(10 222 94)" fill="#c8744f"/>
+
+      <!-- Soft flat vector blush cheeks -->
+      <ellipse class="blush-pulse" cx="154" cy="134" rx="12" ry="7" fill="#f8c0b4"/>
+      <ellipse class="blush-pulse" cx="242" cy="132" rx="12" ry="7" fill="#f8c0b4"/>
+
+      <!-- Happy curved blinking eyes -->
+      <g class="eyes" fill="none" stroke="#3a221c" stroke-width="3.6" stroke-linecap="round">
+        <path d="M158 119 Q172 106 184 118"/>
+        <path d="M214 116 Q226 104 240 115"/>
+      </g>
+
+      <!-- Tiny dark cocoa nose -->
+      <path d="M193 122 C193 118 207 118 207 122 C207 128 202 132 200 132 C198 132 193 128 193 122 Z" fill="#3a221c"/>
+
+      <!-- Animated happy meowing mouth with tiny white fangs & coral tongue -->
+      <g class="mouth-talk">
+        <path d="M182 135 Q200 126 218 135 C218 162 212 172 200 172 C188 172 182 162 182 135 Z" fill="#552720"/>
+        <!-- Coral red tongue -->
+        <ellipse cx="200" cy="162" rx="13" ry="9.5" fill="#b84a3c"/>
+        <!-- Tiny white fangs -->
+        <polygon points="186,134 191,134 188.5,142" fill="#ffffff"/>
+        <polygon points="209,134 214,134 211.5,142" fill="#ffffff"/>
+      </g>
+
+      <!-- Animated whiskers -->
+      <g class="whisker-l" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">
+        <line x1="120" y1="120" x2="148" y2="128"/>
+        <line x1="116" y1="132" x2="146" y2="134"/>
+        <line x1="122" y1="144" x2="148" y2="140"/>
+      </g>
+      <g class="whisker-r" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">
+        <line x1="280" y1="118" x2="254" y2="126"/>
+        <line x1="284" y1="130" x2="256" y2="132"/>
+        <line x1="278" y1="142" x2="254" y2="138"/>
+      </g>
+    </g>
+  </g>
+</svg>

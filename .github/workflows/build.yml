@@ -25,11 +25,11 @@ jobs:
             xcb-util xcb-util-image xcb-util-renderutil xorgproto \
             extra-cmake-modules boost python pybind11 qt6-base qt6-svg qt6-tools qt6-declarative kpmcore \
             yaml-cpp libpwquality kcoreaddons kconfig ki18n kwidgetsaddons
-          if ! build/arch/build-arch.sh /tmp/glayphos 2>&1 | tee /tmp/build.log; then
+          if ! build/arch/build-arch.sh /tmp/meowos 2>&1 | tee /tmp/build.log; then
             echo "::error::$(tail -30 /tmp/build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", substr($0, 1, 160)}')"
             exit 1
           fi
-          mkdir -p out && cp /tmp/glayphos/out/* out/
+          mkdir -p out && cp /tmp/meowos/out/* out/
       - uses: actions/upload-artifact@v4
         with:
           name: iso-arch
@@ -46,8 +46,8 @@ jobs:
           sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin fonts-dejavu-core meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev "libxcb-*-dev" uthash-dev
       - name: Build Ubuntu live ISO
         run: |
-          sudo build/ubuntu/build-ubuntu.sh /mnt/glayphos
-          mkdir -p out && sudo cp /mnt/glayphos/out/* out/
+          sudo build/ubuntu/build-ubuntu.sh /mnt/meowos
+          mkdir -p out && sudo cp /mnt/meowos/out/* out/
       - uses: actions/upload-artifact@v4
         with:
           name: iso-ubuntu
@@ -102,11 +102,11 @@ jobs:
           (
             cd iso
             rm -f ./*.sha256
-            for f in glayphos-*-x86_64.iso; do [ ! -e "$f" ] || mv "$f" "glayphos-arch-build${{ github.run_number }}-x86_64.iso"; done
-            for f in glayphos-*-amd64.iso; do [ ! -e "$f" ] || mv "$f" "glayphos-ubuntu-build${{ github.run_number }}-amd64.iso"; done
+            for f in meowos-*-x86_64.iso; do [ ! -e "$f" ] || mv "$f" "meowos-arch-build${{ github.run_number }}-x86_64.iso"; done
+            for f in meowos-*-amd64.iso; do [ ! -e "$f" ] || mv "$f" "meowos-ubuntu-build${{ github.run_number }}-amd64.iso"; done
             for f in *.iso; do sha256sum "$f" >"$f.sha256"; done
           )
           gh release create "build-${{ github.run_number }}" iso/* \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
-            --title "GlayphOS build ${{ github.run_number }}" \
-            --notes "Automated build. glayphos-ubuntu-*: Ubuntu 24.04 live desktop. glayphos-arch-*: Arch live desktop. Not tested on real hardware."
+            --title "Meow OS build ${{ github.run_number }}" \
+            --notes "Automated build. meowos-ubuntu-*: Ubuntu 24.04 live desktop. meowos-arch-*: Arch live desktop. Not tested on real hardware."

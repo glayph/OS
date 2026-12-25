@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Meow OS live wallpaper
+Exec=meowos-wallpaper restore
+OnlyShowIn=XFCE;
+NoDisplay=true

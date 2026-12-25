@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Test-only: start a session, let it settle, report real numbers on the serial console.
-exec >/dev/ttyS0 2>&1
+if [[ -w /dev/ttyS0 ]]; then
+    exec >/dev/ttyS0 2>&1
+fi
 # tty1 autologs in the test user, so XFCE starts exactly as it does for a real login.
 sleep "${1:-180}"
 echo "PROBE-BEGIN"
@@ -14,4 +16,6 @@ for p in xfwm4 xfce4-panel xfdesktop; do pgrep -x "$p" >/dev/null && echo "$p=ok
 top -bn2 -d5 | grep 'Cpu(s)' | tail -1
 ps -eo rss,comm --sort=-rss | head -15
 echo "PROBE-END"
-systemctl poweroff
+if grep -qw 'meowos\.probe=1' /proc/cmdline 2>/dev/null; then
+    systemctl poweroff
+fi

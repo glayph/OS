@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Icon=system-file-manager
+Exec=meowos-app files %f
+Categories=System;FileManager;
+MimeType=inode/directory;
+StartupWMClass=meowos-files
+StartupNotify=true

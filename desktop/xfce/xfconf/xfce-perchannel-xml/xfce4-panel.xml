@@ -3,22 +3,22 @@
   <property name="configver" type="int" value="2"/>
   <property name="panels" type="array">
     <value type="int" value="1"/>
-    <!-- Top system menu bar (macOS-style frosted glass strip, 28px) -->
-    <property name="panel-1" type="empty">
-      <property name="position" type="string" value="p=6;x=0;y=0"/>
-      <property name="length" type="int" value="100"/>
-      <property name="position-locked" type="bool" value="true"/>
-      <property name="size" type="int" value="28"/>
-      <property name="icon-size" type="int" value="15"/>
-      <property name="enable-struts" type="bool" value="true"/>
-      <property name="plugin-ids" type="array">
-        <value type="int" value="2"/>
-        <value type="int" value="3"/>
-        <value type="int" value="12"/>
-      </property>
-      <property name="enter-opacity" type="int" value="100"/>
-      <property name="leave-opacity" type="int" value="100"/>
+  </property>
+  <!-- Top system menu bar (macOS-style frosted glass strip, 28px) -->
+  <property name="panel-1" type="empty">
+    <property name="position" type="string" value="p=6;x=0;y=0"/>
+    <property name="length" type="int" value="100"/>
+    <property name="position-locked" type="bool" value="true"/>
+    <property name="size" type="int" value="28"/>
+    <property name="icon-size" type="int" value="16"/>
+    <property name="enable-struts" type="bool" value="true"/>
+    <property name="plugin-ids" type="array">
+      <value type="int" value="2"/>
+      <value type="int" value="3"/>
+      <value type="int" value="12"/>
     </property>
+    <property name="enter-opacity" type="int" value="100"/>
+    <property name="leave-opacity" type="int" value="100"/>
   </property>
   <property name="plugins" type="empty">
     <!-- Date and time at the far left, one control center button at the far right -->

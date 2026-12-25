@@ -1,0 +1,13 @@
+[Unit]
+Description=Show the boot log on the Meow OS splash
+DefaultDependencies=no
+After=systemd-journald.service plymouth-start.service plymouth-poweroff.service plymouth-reboot.service
+Before=plymouth-quit.service
+Conflicts=plymouth-quit.service
+
+[Service]
+ExecStart=/usr/local/libexec/meowos-bootlog
+RuntimeMaxSec=90
+
+[Install]
+WantedBy=sysinit.target plymouth-poweroff.service plymouth-reboot.service

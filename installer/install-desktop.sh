@@ -28,7 +28,7 @@ hardware_pkgs() {
 }
 
 install_packages() {
-    local trim=$1 conf=/tmp/glayphos-pacman.conf
+    local trim=$1 conf=/tmp/meowos-pacman.conf
     local -a hw
     mapfile -t hw < <(hardware_pkgs)
     if ((!DRY_RUN)); then

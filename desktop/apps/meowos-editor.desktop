@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Editor
+Icon=accessories-text-editor
+Exec=meowos-app editor %f
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+StartupWMClass=meowos-editor
+StartupNotify=true

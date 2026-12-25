@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GlayphOS installer.
+# Meow OS installer.
 set -Euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SRC=$(dirname "$HERE")
@@ -14,7 +14,7 @@ source "$HERE/configure-system.sh"
 
 usage() {
     cat <<'EOT'
-Usage: glayphos-install [options]
+Usage: meowos-install [options]
   --dry-run        print every action, change nothing
   --disk DEV       target disk
   --fs auto|ext4|btrfs   (auto: btrfs+zstd below 16 GiB, else ext4)
@@ -77,7 +77,7 @@ main() {
     fi
 
     if ((unattended || DRY_RUN)); then
-        user=tester password=glayphos-test
+        user=tester password=meowos-test
     else
         read -r -p "User name: " user
         [[ $user =~ ^[a-z_][a-z0-9_-]{0,30}$ && $user != root ]] || die "invalid user name"
@@ -96,13 +96,13 @@ main() {
     install_packages "$trim"
     configure_system "$disk" "$mode" "$user" "$password"
     if ((probe)); then
-        run install -Dm755 "$SRC/system/optimization/probe.sh" "$TARGET/usr/local/bin/glayphos-probe"
-        run install -Dm644 "$SRC/system/optimization/probe.service" "$TARGET/etc/systemd/system/glayphos-probe.service"
-        run systemctl --root="$TARGET" enable glayphos-probe.service
+        run install -Dm755 "$SRC/system/optimization/probe.sh" "$TARGET/usr/local/bin/meowos-probe"
+        run install -Dm644 "$SRC/system/optimization/probe.service" "$TARGET/etc/systemd/system/meowos-probe.service"
+        run systemctl --root="$TARGET" enable meowos-probe.service
         write_file "$TARGET/etc/systemd/system/getty@tty1.service.d/test-autologin.conf" <<<$'[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin tester --noclear - $TERM'
     fi
     if ((!DRY_RUN)); then
-        cp "$LOG" "$TARGET/var/log/glayphos-install.log"
+        cp "$LOG" "$TARGET/var/log/meowos-install.log"
         sync
     fi
     log "done. Remove the USB drive and reboot."

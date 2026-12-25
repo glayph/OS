@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Safe airootfs trimming script invoked during ISO build before mksquashfs.
-# Preserves boot, kernel, initramfs, pacman DB, networking, and GlayphOS assets.
+# Preserves boot, kernel, initramfs, pacman DB, networking, and Meow OS assets.
 set -euo pipefail
 
 ROOTFS=${1:?usage: iso-trim.sh <airootfs-path>}
 [[ -d $ROOTFS ]] || { echo "Missing airootfs dir: $ROOTFS" >&2; exit 1; }
 
 # Clear package download caches and stale logs
-rm -rf "$ROOTFS/var/cache/pacman/pkg/"* "$ROOTFS/var/log/"*.log "$ROOTFS/tmp/"* 2>/dev/null || true
+rm -rf "$ROOTFS/var/cache/pacman/pkg/"* "$ROOTFS/var/log/"*.log "$ROOTFS/var/log/journal/"* "$ROOTFS/tmp/"* 2>/dev/null || true
 
 # Remove static archives and headers unneeded on a live installer medium
-find "$ROOTFS/usr/lib" -maxdepth 3 -name '*.a' -delete 2>/dev/null || true
+find "$ROOTFS/usr/lib" -name '*.a' -delete 2>/dev/null || true
 rm -rf "${ROOTFS:?}/usr/include" 2>/dev/null || true
 
 # Remove docs/man/info that may bypass NoExtract

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Feed journal lines to the boot splash until the splash goes away.
+last_ms=0
+journalctl -b -f -n 7 -o cat --no-pager 2>/dev/null | while IFS= read -r line; do
+    line=${line//[^[:print:]]/}
+    line=${line:0:64}
+    [ -z "$line" ] && continue
+    now_ms=0
+    if [ -n "${EPOCHREALTIME:-}" ]; then
+        IFS=. read -r sec usec <<< "$EPOCHREALTIME"
+        now_ms=$(( sec * 1000 + 10#${usec:0:3} ))
+    fi
+    if (( now_ms == 0 || now_ms - last_ms >= 200 )); then
+        plymouth --ping 2>/dev/null || break
+        plymouth update --status="$line" 2>/dev/null || true
+        last_ms=$now_ms
+    fi
+done

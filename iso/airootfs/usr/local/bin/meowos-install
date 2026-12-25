@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Front end for the installer. Unattended mode exists only for disposable test VMs.
+set -u
+installer=/usr/local/share/meowos/installer/install.sh
+if [[ ${1:-} == --from-boot ]]; then
+    auto=$(grep -oE 'meowos\.auto=/dev/[a-z0-9]+' /proc/cmdline | cut -d= -f2)
+    if [[ -n $auto ]] && systemd-detect-virt --quiet --vm; then
+        nm-online -q -t 90
+        "$installer" --unattended --disk "$auto" --test-probe && poweroff
+        exit
+    fi
+    echo "Meow OS installer. Connect Wi-Fi with 'nmtui', then run 'meowos-install'."
+    echo "Preview without changes: meowos-install --dry-run"
+    exit 0
+fi
+exec "$installer" "$@"

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Meow OS
+Comment=Install Meow OS to this computer
+Icon=meowos-install
+Exec=meowos-install
+Categories=System;
+StartupWMClass=calamares

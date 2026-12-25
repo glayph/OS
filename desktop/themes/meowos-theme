@@ -1,0 +1,520 @@
+#!/usr/bin/env bash
+# meowos-theme light|dark|auto|toggle|apply|motion eco|balanced|smooth [--no-restart]
+set -u
+
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
+data=${XDG_DATA_HOME:-$HOME/.local/share}/meowos
+xdg_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+gtk3_dir=$xdg_cfg/gtk-3.0
+gtk4_dir=$xdg_cfg/gtk-4.0
+term_dir=$xdg_cfg/xfce4/terminal
+
+mkdir -p "$conf" "$data" "$gtk3_dir" "$gtk4_dir" "$term_dir"
+
+mode=$(cat "$conf/mode" 2>/dev/null || echo light)
+walls=${MEOWOS_WALLPAPERS:-/usr/share/backgrounds/meowos}
+no_restart=0
+
+args=()
+for a in "$@"; do
+    if [[ $a == "--no-restart" ]]; then
+        no_restart=1
+    else
+        args+=("$a")
+    fi
+done
+set -- "${args[@]+"${args[@]}"}"
+
+effective() {
+    [[ $mode != auto ]] && { echo "$mode"; return; }
+    local h=$((10#$(date +%H)))
+    if ((h >= 7 && h < 19)); then echo light; else echo dark; fi
+}
+
+set_prop() {
+    command -v xfconf-query >/dev/null 2>&1 || return 0
+    xfconf-query -c "$1" -p "$2" -n -t "$3" -s "$4" 2>/dev/null || true
+}
+
+case ${1:-apply} in
+    light | dark | auto) mode=$1 ;;
+    toggle) if [[ $(effective) == light ]]; then mode=dark; else mode=light; fi ;;
+    accent)
+        if [[ ${2:-} =~ ^#[0-9a-fA-F]{6}$ ]]; then echo "$2" >"$conf/accent"
+        elif [[ ${2:-} == none ]]; then rm -f "$conf/accent"
+        else echo "usage: meowos-theme accent '#rrggbb'|none" >&2; exit 2; fi
+        rm -f "$conf/applied" ;;
+    motion)
+        prof=${2:-smooth}
+        command -v meowos-profile >/dev/null 2>&1 && meowos-profile "$prof"
+        exit 0 ;;
+    apply) ;;
+    *) echo "usage: meowos-theme light|dark|auto|toggle|apply|motion eco|balanced|smooth [--no-restart]" >&2; exit 2 ;;
+esac
+
+echo "$mode" >"$conf/mode"
+now=$(effective)
+
+if [[ $now == dark ]]; then
+    gtk=adw-gtk3-dark
+    prefer_dark=1
+    wm=MeowOS-Dark
+    accent='#8b7cff'
+    accent_fg='#09090b'
+    panel1_rgba=(0.05 0.05 0.06 0.78)
+    bg_base='#0e1020'
+    bg_surface='#1b1e36'
+    bg_sidebar='#161830'
+    bg_elevated='#232744'
+    bg_panel='rgba(30, 33, 58, 0.66)'
+    bg_hover='rgba(255, 255, 255, 0.10)'
+    border='#343860'
+    border_subtle='rgba(255, 255, 255, 0.13)'
+    fg='#f2f3ff'
+    fg_sec='#b4b7d6'
+    fg_muted='#9094b8'
+    term_bg='#12142a'
+    term_fg='#e6e7fb'
+    term_palette='#2b2e4a;#e0496e;#1f9d74;#b7791f;#4c6ef5;#8b5cf6;#0e8fa8;#8c90b0;#565a7c;#ff6b8a;#34c79a;#e0a030;#7b93ff;#a78bfa;#35c3da;#b9bcd6'
+    root_bg='#18181b'
+    root_fg='#d4d4d8'
+    root_bd='#52525b'
+else
+    gtk=adw-gtk3
+    prefer_dark=0
+    wm=MeowOS-Light
+    accent='#5b48e0'
+    accent_fg='#ffffff'
+    panel1_rgba=(0.99 0.99 0.99 0.76)
+    bg_base='#eef0fa'
+    bg_surface='#fbfbff'
+    bg_sidebar='#eef0fb'
+    bg_elevated='#ffffff'
+    bg_panel='rgba(250, 251, 255, 0.62)'
+    bg_hover='rgba(91, 72, 224, 0.09)'
+    border='#dfe2f2'
+    border_subtle='rgba(91, 96, 150, 0.16)'
+    fg='#15172b'
+    fg_sec='#51557a'
+    fg_muted='#62678a'
+    term_bg='#f8f9ff'
+    term_fg='#1b1e36'
+    term_palette='#1b1e36;#b81d4a;#0f6b4e;#854d0e;#1d4ed8;#6d28d9;#0e6273;#4b5070;#4c5070;#a61c42;#115e46;#78450b;#1e40af;#5b21b6;#155e75;#2b2e4a'
+    root_bg='#f4f4f5'
+    root_fg='#27272a'
+    root_bd='#a1a1aa'
+fi
+
+if [[ -f $conf/accent ]]; then
+    raw_accent=$(cat "$conf/accent" 2>/dev/null || echo "")
+    if [[ $raw_accent =~ ^#[0-9a-fA-F]{6}$ ]]; then
+        accent=$raw_accent
+        rgb=$((16#${accent:1}))
+        if (((rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 > 140000)); then
+            accent_fg='#09090b'
+        else accent_fg='#ffffff'; fi
+    fi
+fi
+
+old=$(cat "$conf/applied" 2>/dev/null || echo "")
+old_accent=$(cat "$conf/applied_accent" 2>/dev/null || echo "")
+
+if [[ ${1:-apply} == apply && ! -f $conf/dirty && $now == "$old" && $accent == "$old_accent" ]]; then
+    exit 0
+fi
+
+if [[ $accent_fg == '#09090b' ]]; then
+    suggested_grad="linear-gradient(135deg, $accent, mix($accent, #4fd8e8, 0.55))"
+else
+    suggested_grad="linear-gradient(135deg, $accent, mix($accent, #0e6f8c, 0.35))"
+fi
+
+write_gtk_css() {
+    local target=$1
+    cat >"$target" <<EOT
+/* Meow OS Aurora Glass ($now) */
+@define-color accent_color $accent;
+@define-color accent_bg_color $accent;
+@define-color accent_fg_color $accent_fg;
+@define-color theme_selected_bg_color $accent;
+@define-color theme_selected_fg_color $accent_fg;
+@define-color meowos_bg_base $bg_base;
+@define-color meowos_bg_surface $bg_surface;
+@define-color meowos_bg_sidebar $bg_sidebar;
+@define-color meowos_bg_elevated $bg_elevated;
+@define-color meowos_border $border;
+@define-color meowos_fg $fg;
+@define-color meowos_fg_sec $fg_sec;
+@define-color meowos_fg_muted $fg_muted;
+
+@keyframes meowos_fade_in {
+  from { opacity: 0.0; }
+  to   { opacity: 1.0; }
+}
+
+/* Scoped lightweight motion on interactive controls only */
+button, entry, switch, switch slider, menu menuitem, notebook > header tab {
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+*:focus-visible { outline: 1px solid alpha($accent, 0.55); outline-offset: -1px; }
+
+button {
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+button:hover { background-color: $bg_hover; }
+button.suggested-action {
+  background-color: $accent;
+  color: $accent_fg;
+  border-radius: 999px;
+}
+
+entry, searchbar entry {
+  border-radius: 999px;
+  border: 1px solid $border_subtle;
+  background-color: $bg_elevated;
+  color: $fg;
+  padding: 5px 12px;
+}
+entry:focus {
+  border-color: alpha($accent, 0.45);
+  box-shadow: 0 0 0 2px alpha($accent, 0.10);
+}
+
+switch { border-radius: 999px; min-width: 36px; min-height: 20px; }
+switch:checked { background-color: $accent; }
+switch slider { border-radius: 999px; }
+
+/* Ultra-thin overlay scrollbars */
+scrollbar slider {
+  border-radius: 999px;
+  min-width: 4px;
+  min-height: 4px;
+  background-color: alpha($fg_muted, 0.35);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 180ms ease, min-width 180ms ease, min-height 180ms ease;
+}
+scrollbar slider:hover { background-color: alpha($fg, 0.55); }
+
+/* Floating menus & popovers with fade-in motion */
+menu, popover, .popup {
+  border-radius: 12px;
+  border: 1px solid $border_subtle;
+  background-color: $bg_elevated;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  animation: meowos_fade_in 150ms ease;
+}
+menu menuitem {
+  border-radius: 7px;
+  padding: 5px 10px;
+  color: $fg;
+}
+menu menuitem:hover { background-color: $bg_hover; }
+
+/* Slim monochrome top bar: 28px, 12px side padding to match the panels below */
+.xfce4-panel#XfcePanelWindow { color: $fg; font-weight: 500; }
+.xfce4-panel.background#XfcePanelWindowWrapper {
+  background-color: $bg_panel;
+  border-bottom: 1px solid $border_subtle;
+}
+#clock-button { padding: 0 4px; }
+#launcher-button { margin-right: 4px; }
+.xfce4-panel button {
+  border-radius: 6px;
+  margin: 2px 2px;
+  padding: 0 6px;
+  color: $fg;
+  background: transparent;
+  border: none;
+}
+.xfce4-panel button:hover { background-color: $bg_hover; }
+.xfce4-panel button:checked { background-color: alpha($accent, 0.14); }
+
+
+/* Minimal Whisker Menu launcher */
+#whiskermenu-window {
+  background-color: $bg_elevated;
+  border: 1px solid $border_subtle;
+  border-radius: 18px;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.28);
+  animation: meowos_fade_in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#whiskermenu-window entry {
+  border-radius: 999px;
+  padding: 8px 14px;
+  margin: 10px 12px;
+  background-color: $bg_sidebar;
+  border: 1px solid $border_subtle;
+}
+#whiskermenu-window treeview { background: transparent; padding: 4px; }
+#whiskermenu-window treeview:selected {
+  background-color: alpha($accent, 0.12);
+  color: $fg;
+  border-radius: 8px;
+}
+#whiskermenu-window .frame { border: none; }
+
+/* Thunar File Manager (ultra-clean monochrome surfaces) */
+.thunar window,
+.thunar .standard-view { background-color: $bg_surface; color: $fg; }
+.thunar toolbar,
+.thunar .location-bar {
+  background-color: $bg_base;
+  border-bottom: 1px solid $border_subtle;
+  padding: 4px 8px;
+}
+.thunar .shortcuts-pane,
+.thunar .side-pane treeview {
+  background-color: $bg_sidebar;
+  color: $fg_sec;
+  border-right: 1px solid $border_subtle;
+}
+.thunar .shortcuts-pane treeview:selected,
+.thunar .side-pane treeview:selected {
+  background-color: alpha($accent, 0.12);
+  color: $fg;
+  border-radius: 7px;
+  font-weight: 600;
+}
+.thunar statusbar {
+  background-color: $bg_base;
+  border-top: 1px solid $border_subtle;
+  color: $fg_muted;
+  padding: 2px 10px;
+}
+.thunar infobar.warning {
+  background-color: $root_bg;
+  color: $root_fg;
+  border-bottom: 1px solid alpha($root_bd, 0.35);
+  padding: 2px 10px;
+  font-size: 0.88em;
+}
+
+/* Floating notification toast cards */
+#XfceNotifyWindow {
+  background-color: $bg_elevated;
+  color: $fg;
+  border: 1px solid $border_subtle;
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26);
+  padding: 10px 14px;
+  animation: meowos_fade_in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#XfceNotifyWindow label#summary { font-weight: 700; color: $fg; }
+#XfceNotifyWindow label#body { color: $fg_sec; }
+
+/* Logout / power dialog */
+.xfsm-logout-dialog {
+  background-color: $bg_elevated;
+  border-radius: 18px;
+  border: 1px solid $border_subtle;
+  padding: 16px;
+  animation: meowos_fade_in 180ms ease;
+}
+
+/* Tooltips */
+tooltip, tooltip.background {
+  background-color: $bg_elevated;
+  color: $fg;
+  border: 1px solid $border_subtle;
+  border-radius: 8px;
+  padding: 4px 8px;
+  animation: meowos_fade_in 140ms ease;
+}
+
+/* Meow OS title bars and tool bars */
+headerbar, toolbar, .primary-toolbar, menubar { background: $bg_surface; border: none; border-bottom: 1px solid $border_subtle; box-shadow: none; color: $fg; }
+headerbar { min-height: 40px; padding: 0 8px; }
+toolbar, .primary-toolbar { padding: 4px 8px; }
+headerbar .title { font-weight: 600; }
+toolbar button, headerbar button { border-radius: 8px; border: 1px solid transparent; background: transparent; box-shadow: none; }
+toolbar button:hover, headerbar button:hover { background-color: $bg_hover; }
+headerbar button.titlebutton { border-radius: 999px; min-width: 24px; min-height: 24px; padding: 0; }
+
+/* One size system: 32px controls, 8px radius, one text size, 16px icons. */
+button, entry, spinbutton, combobox button { min-height: 22px; border-radius: 8px; }
+button { padding: 4px 12px; }
+button, button label { font-weight: 500; }
+button.image-button { padding: 4px 8px; min-width: 16px; }
+combobox button { padding: 4px 10px; }
+entry, searchbar entry { border-radius: 8px; min-height: 30px; padding: 0 10px; }
+spinbutton entry { min-height: 30px; }
+spinbutton button { padding: 0 8px; }
+switch { min-width: 36px; min-height: 20px; padding: 0; border-width: 1px; font-size: 10px; }
+switch slider { min-width: 18px; min-height: 18px; margin: 1px; }
+check, radio { min-width: 16px; min-height: 16px; }
+menu menuitem, popover modelbutton { min-height: 22px; padding: 4px 10px; }
+notebook > header tab { min-height: 24px; padding: 3px 12px; }
+stackswitcher button, .linked > button { min-height: 22px; }
+headerbar { min-height: 38px; padding: 0 6px; }
+headerbar button, headerbar button.titlebutton { min-height: 22px; min-width: 22px; padding: 3px; margin: 0; }
+headerbar .title { font-weight: 600; }
+treeview.view header button { min-height: 22px; padding: 2px 8px; }
+scale slider { min-width: 14px; min-height: 14px; }
+.xfce4-panel button { min-height: 0; }
+
+/* Depth: one light source from above, soft shadows under anything that floats. */
+button { box-shadow: 0 1px 2px alpha(black, 0.07); }
+button:active, button:checked { box-shadow: inset 0 1px 2px alpha(black, 0.16); }
+button.flat, headerbar button, toolbar button, menubar button, .xfce4-panel button,
+treeview.view header button, scrollbar button, spinbutton button { box-shadow: none; }
+menu, popover, .popup { box-shadow: 0 8px 24px alpha(black, 0.20), 0 1px 3px alpha(black, 0.12); }
+tooltip, tooltip.background { border-radius: 8px; border: 1px solid $border_subtle; }
+/* adw-gtk3 tooltips assume a dark background: its text shadow doubled the letters on light glass. */
+tooltip, tooltip * { text-shadow: none; -gtk-icon-shadow: none; }
+tooltip label { color: $fg; }
+switch slider { box-shadow: 0 1px 3px alpha(black, 0.30); }
+/* Aurora Glass: rounded, reflective surfaces */
+menu, .menu, popover, popover.background, tooltip.background {
+  background-image: linear-gradient(160deg, alpha($bg_elevated, 0.98), alpha($bg_surface, 0.92));
+  border: 1px solid $border_subtle; border-radius: 14px; }
+headerbar { background-image: linear-gradient(to bottom, $bg_elevated, $bg_sidebar); box-shadow: inset 0 1px alpha(white, 0.14); }
+button { border-radius: 10px; }
+button.suggested-action, switch:checked, progressbar progress, scale highlight {
+  background-image: $suggested_grad; }
+/* App layouts: roomy rows, pill tabs, floating side panes */
+toolbar, .primary-toolbar { padding: 8px 12px; }
+toolbar button { min-height: 30px; min-width: 30px; }
+.sidebar treeview.view, .thunar .shortcuts-pane treeview.view { padding: 6px 8px; background-color: $bg_sidebar; }
+treeview.view { padding: 5px 4px; }
+treeview.view:selected, iconview:selected, .view:selected { border-radius: 10px; background-color: alpha($accent, 0.18); color: $fg; }
+notebook > header { background: $bg_sidebar; border: none; padding: 6px; }
+notebook > header tab { border-radius: 999px; border: none; padding: 4px 16px; }
+notebook > header tab:checked { background: $bg_elevated; box-shadow: 0 1px 4px alpha(black, 0.12); }
+statusbar { padding: 4px 14px; color: $fg_muted; }
+vte-terminal { padding: 16px; }
+textview { font-size: 10.5pt; }
+textview text selection { background-color: alpha($accent, 0.28); }
+dialog .dialog-action-area button { min-width: 88px; border-radius: 999px; }
+frame > border { border-radius: 14px; border-color: $border_subtle; }
+#XfceNotifyWindow { border-radius: 18px; background-image: linear-gradient(160deg, $bg_elevated, $bg_surface); }
+EOT
+}
+
+strip_gtk3_for_gtk4() {
+    local src=$1 dst=$2
+    sed -E \
+        -e 's/-gtk-icon-shadow:[^;]*;//g' \
+        -e 's/menu menuitem,[[:space:]]*//g' \
+        -e 's/,[[:space:]]*menu menuitem//g' \
+        -e 's/,[[:space:]]*\.xfce4-panel button//g' \
+        -e 's/,[[:space:]]*\.thunar \.shortcuts-pane treeview\.view//g' \
+        "$src" | awk '
+        BEGIN { skip=0; depth=0 }
+        skip {
+            for (i=1; i<=length($0); i++) {
+                c=substr($0, i, 1)
+                if (c=="{") depth++
+                else if (c=="}") { depth--; if (depth<=0) { skip=0; depth=0 } }
+            }
+            next
+        }
+        /^[[:space:]]*(menu menuitem|vte-terminal|\.xfce4-panel|#whiskermenu-window|\.thunar|#XfceNotifyWindow)/ {
+            depth=0
+            for (i=1; i<=length($0); i++) {
+                c=substr($0, i, 1)
+                if (c=="{") depth++
+                else if (c=="}") depth--
+            }
+            if (depth>0) skip=1
+            next
+        }
+        { print }
+    ' >"$dst"
+}
+
+write_gtk_css "$gtk3_dir/gtk.css"
+strip_gtk3_for_gtk4 "$gtk3_dir/gtk.css" "$gtk4_dir/gtk.css"
+
+for dir in "$gtk3_dir" "$gtk4_dir"; do
+    cat >"$dir/settings.ini" <<EOT
+[Settings]
+gtk-theme-name=$gtk
+gtk-icon-theme-name=MeowOS-Icons
+gtk-font-name=Inter 10
+gtk-cursor-theme-name=breeze_cursors
+gtk-cursor-theme-size=24
+gtk-application-prefer-dark-theme=$prefer_dark
+gtk-decoration-layout=close,minimize,maximize:menu
+gtk-dialogs-use-header=true
+gtk-enable-animations=true
+gtk-enable-event-sounds=false
+gtk-enable-input-feedback-sounds=false
+gtk-xft-antialias=1
+gtk-xft-hinting=1
+gtk-xft-hintstyle=hintslight
+gtk-xft-rgba=none
+EOT
+done
+
+# Pure monochrome xfce4-terminal palette
+cat >"$term_dir/terminalrc" <<EOT
+[Configuration]
+ColorForeground=$term_fg
+ColorBackground=$term_bg
+ColorCursor=$accent
+ColorPalette=$term_palette
+FontName=JetBrains Mono 10
+BackgroundMode=TERMINAL_BACKGROUND_TRANSPARENT
+BackgroundDarkness=0.90
+MiscMenubarDefault=FALSE
+MiscBordersDefault=TRUE
+MiscShowUnsafePasteDialog=FALSE
+MiscDefaultGeometry=96x28
+ScrollingOnOutput=FALSE
+ScrollingLines=5000
+TabActivityColor=$accent
+TitleMode=TERMINAL_TITLE_REPLACE
+EOT
+
+wall="$walls/$now.svg"
+# Newer xfce4-terminal keeps its colours in xfconf and reads terminalrc only once.
+set_prop xfce4-terminal /color-foreground string "$term_fg"
+set_prop xfce4-terminal /color-background string "$term_bg"
+set_prop xfce4-terminal /color-cursor string "$accent"
+set_prop xfce4-terminal /color-palette string "$term_palette"
+set_prop xfce4-terminal /tab-activity-color string "$accent"
+set_prop xsettings /Net/ThemeName string "$gtk"
+set_prop xsettings /Net/IconThemeName string "MeowOS-Icons"
+set_prop xsettings /Gtk/EnableAnimations bool true
+set_prop xfwm4 /general/theme string "$wm"
+set_prop xfwm4 /general/button_layout string "CHM|"
+
+if command -v xfconf-query >/dev/null 2>&1; then
+    set_prop xfce4-panel /panels/panel-1/background-style uint 1
+    xfconf-query -c xfce4-panel -p /panels/panel-1/background-rgba -n -a \
+        -t double -s "${panel1_rgba[0]}" -t double -s "${panel1_rgba[1]}" \
+        -t double -s "${panel1_rgba[2]}" -t double -s "${panel1_rgba[3]}" 2>/dev/null || true
+fi
+
+# Follow light/dark only while the default wallpaper is in use; keep the user's choice.
+chosen=$(xfconf-query -c xfce4-desktop -l -v 2>/dev/null | awk '/last-image/{print $2; exit}')
+if [[ -f $wall && ( -z $chosen || $chosen == */backgrounds/xfce/* || $chosen == */light.svg || $chosen == */dark.svg ) ]] &&
+    command -v xrandr >/dev/null 2>&1; then
+    for mon in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
+        for ws in 0 1 2 3; do
+            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/last-image" string "$wall"
+            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/image-style" int 5
+        done
+    done
+fi
+
+echo "$accent" >"$conf/applied_accent"
+rm -f "$conf/dirty"
+
+if [[ $now != "$old" ]]; then
+    echo "$now" >"$conf/applied"
+    if ((!no_restart)); then
+        # GTK 4 / libadwaita apps (the browser) follow this setting.
+        command -v gsettings >/dev/null 2>&1 &&
+            gsettings set org.gnome.desktop.interface color-scheme "prefer-$now" 2>/dev/null
+        # The file manager daemon keeps the old CSS until restarted.
+        command -v thunar >/dev/null 2>&1 && thunar -q >/dev/null 2>&1
+        pgrep -x -u "$(id -u)" xfce4-panel >/dev/null 2>&1 && xfce4-panel -r
+        command -v notify-send >/dev/null 2>&1 && notify-send -t 1800 "Meow OS" "Switched to $now mode" 2>/dev/null || true
+    fi
+fi

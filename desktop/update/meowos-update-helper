@@ -1,0 +1,169 @@
+#!/usr/bin/python3 -I
+"""Root side of Update & Security. Started through pkexec; see org.meowos.update.policy.
+
+meowos-update-helper check | setup | upgrade | install PACKAGE...
+Exit codes: 1 failed, 3 no network, 4 not enough disk space, 5 another update is running.
+"""
+from collections import deque
+import fcntl
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'DEBIAN_FRONTEND': 'noninteractive', 'LANG': 'C.UTF-8'}
+# Wait for other package tools, never remove anything (kernels included), keep edited config files.
+APT = ['apt-get', '-o', 'DPkg::Lock::Timeout=120', '-o', 'Dpkg::Options::=--force-confdef',
+       '-o', 'Dpkg::Options::=--force-confold', '--no-install-recommends', '--no-remove']
+
+
+def fail(code, message):
+    print('error:' + message, flush=True)
+    sys.exit(code)
+
+
+def stream(command):
+    process = subprocess.Popen(command, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors='replace')
+    seen = deque(maxlen=200)
+    for line in process.stdout:
+        print(line, end='', flush=True)
+        seen.append(line)
+    return process.wait(), ''.join(seen)
+
+
+def offline(output):
+    return any(text in output for text in ('Could not resolve', 'Failed to fetch', 'Temporary failure',
+                                           'Could not connect', 'Network is unreachable'))
+
+
+def check_free_space(needed):
+    seen_devs = set()
+    for path in ('/', '/var', '/boot'):
+        if not os.path.exists(path):
+            continue
+        try:
+            dev = os.stat(path).st_dev
+            if dev in seen_devs:
+                continue
+            seen_devs.add(dev)
+            if shutil.disk_usage(path).free < needed:
+                fail(4, f'Not enough free space on {path}: about {needed / 1e9:.1f} GB is needed.')
+        except OSError:
+            continue
+
+
+ARCH = shutil.which('pacman', path=ENV['PATH']) is not None and shutil.which('apt-get', path=ENV['PATH']) is None
+
+
+def pacman(*arguments):
+    code, output = stream(['pacman', '--noconfirm', '--noprogressbar', *arguments])
+    if code:
+        if any(text in output for text in ('failed to synchronize', 'failed retrieving file', 'Could not resolve')):
+            fail(3, 'Could not reach the Arch servers. Check your internet connection.')
+        fail(1, 'The package step failed. You can try again.')
+
+
+def check():
+    if ARCH:
+        # Avoid pacman -Sy (partial sync); prefer checkupdates (temp DB) or read-only pacman -Qu.
+        if shutil.which('checkupdates', path=ENV['PATH']):
+            code, output = stream(['checkupdates'])
+            if code in (0, 2):          # 0 = updates available, 2 = up to date
+                return
+            if any(text in output for text in ('failed to synchronize', 'failed retrieving file', 'Could not resolve')):
+                fail(3, 'Could not reach the Arch servers. Check your internet connection.')
+            fail(1, 'The update list could not be refreshed.')
+        code, output = stream(['pacman', '-Qu'])
+        if code in (0, 1):              # 1 simply means no pending upgrades in local sync DB
+            return
+        fail(1, 'The update list could not be refreshed.')
+    code, output = stream(APT[:3] + ['update'])
+    if offline(output):
+        fail(3, 'Could not reach the Ubuntu servers. Check your internet connection.')
+    if code:
+        fail(1, 'The update list could not be refreshed.')
+
+
+def change(arguments):
+    if ARCH:
+        check_free_space(2 * 10**9)
+        # Arch does not support partial upgrades: every installation also brings the system up to date.
+        return pacman('-Syu', '--needed', *arguments[1:] if arguments[0] == 'install' else [])
+    # Finish anything an interrupted update left half done.
+    if stream(['dpkg', '--configure', '-a'])[0]:
+        fail(1, 'An earlier installation could not be repaired.')
+    planned = subprocess.run(APT + ['-qq', '--print-uris', '-y'] + arguments, env=ENV, capture_output=True, text=True)
+    if planned.returncode != 0:
+        fail(1, 'Could not plan package changes. You can try again.')
+    download = 0
+    for line in planned.stdout.splitlines():
+        if line.startswith("'"):
+            parts = line.split()
+            if len(parts) >= 3:
+                try:
+                    download += int(parts[2])
+                except ValueError:
+                    continue
+    needed = download * 4 + 300 * 10**6          # the files, their unpacked size and some headroom
+    check_free_space(needed)
+    code, output = stream(APT + ['-y', '-o', 'APT::Status-Fd=1'] + arguments)
+    if code:
+        if offline(output):
+            fail(3, 'The download stopped. Check your internet connection and try again.')
+        fail(1, 'The installation failed. Nothing was removed; you can try again.')
+
+
+def setup():
+    """Everything a new installation needs, behind one password prompt."""
+    check()
+    # Root-owned on an installed system; the second entry serves a source checkout.
+    sys.path[:0] = ['/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__))]
+    import meowos_updates
+    missing = [package for package, _reason in meowos_updates.drivers()]
+    if ARCH:
+        if missing:
+            change(['install'] + missing)        # runs pacman -Syu --needed <missing>
+        else:
+            change(['upgrade', '--with-new-pkgs'])
+        return
+    if missing:
+        change(['install'] + missing)
+    change(['upgrade', '--with-new-pkgs'])
+
+
+def package_known(name):
+    cmd = ['pacman', '-Si', name] if ARCH else ['apt-cache', 'show', name]
+    result = subprocess.run(cmd, env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return result.returncode == 0
+
+
+def main(arguments):
+    if os.geteuid():
+        fail(1, 'Run through pkexec.')
+    lock = open('/run/meowos-update.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fail(5, 'Another update is already running.')
+    if arguments == ['check']:
+        check()
+    elif arguments == ['setup']:
+        setup()
+    elif arguments == ['upgrade']:
+        change(['upgrade', '--with-new-pkgs'])
+    elif len(arguments) > 1 and arguments[0] == 'install':
+        pattern = r'[a-z0-9][a-z0-9+._-]+' if ARCH else r'[a-z0-9][a-z0-9+.-]+'
+        # Exact names from the signed archive only: no options, files or "name-" removals.
+        bad = [p for p in arguments[1:] if not re.fullmatch(pattern, p) or not package_known(p)]
+        if bad:
+            fail(1, 'Unknown package: ' + ', '.join(bad))
+        change(['install'] + arguments[1:])
+    else:
+        fail(1, 'Unknown command.')
+    print('done', flush=True)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

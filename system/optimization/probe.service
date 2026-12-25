@@ -1,10 +1,10 @@
 [Unit]
-Description=GlayphOS test measurement
+Description=Meow OS test measurement
 After=multi-user.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/glayphos-probe
+ExecStart=/usr/local/bin/meowos-probe
 
 [Install]
 WantedBy=multi-user.target

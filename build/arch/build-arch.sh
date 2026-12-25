@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the GlayphOS live ISO on an Arch base: the same desktop as the Ubuntu image.
+# Build the Meow OS live ISO on an Arch base: the same desktop as the Ubuntu image.
 # Run as root on Arch.   build/arch/build-arch.sh [workdir]
 # Host packages: arch-install-scripts squashfs-tools libisoburn grub mtools librsvg ttf-dejavu curl patch
 #   for picom: meson ninja gcc pkgconf cmake libconfig dbus libev libgl libepoxy pcre2 pixman xcb-util-* uthash
@@ -15,7 +15,7 @@ D=$SRC/desktop
 CALAMARES_VER=v3.3.14
 ((EUID == 0)) || { echo "Run as root." >&2; exit 1; }
 [[ ! -e $R ]] || { echo "$R already exists; choose an empty work directory." >&2; exit 1; }
-mkdir -p "$R" "$WORK/dl" "$WORK/iso/arch/x86_64" "$WORK/iso/arch/boot/x86_64" "$WORK/iso/boot/grub/themes/glayphos" "$WORK/out"
+mkdir -p "$R" "$WORK/dl" "$WORK/iso/arch/x86_64" "$WORK/iso/arch/boot/x86_64" "$WORK/iso/boot/grub/themes/meowos" "$WORK/out"
 in_root() { arch-chroot "$R" "$@"; }
 
 echo "== base system and packages"
@@ -24,9 +24,9 @@ pacstrap -K "$R" "${packages[@]}"
 rm -f "$R/etc/xdg/autostart/picom.desktop"
 
 . "$SRC/build/common/desktop.sh"
-glayphos_session_defaults
-glayphos_desktop_files
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="GlayphOS 2.0 (Arch base)"/' "$R/usr/lib/os-release"
+meowos_session_defaults
+meowos_desktop_files
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS 2.0 (Arch base)"/' "$R/usr/lib/os-release"
 for f in Regular:be3d8ce18188bc559de37e4355f5f902b4960a7b65a99efb78c03bb65bb782e6 \
          Bold:5255b383fc8aa432e4e7e5f8005210477c0983370adc6ad6205c9bd2cd1ceb76; do
     ttf=LobsterTwo-${f%:*}.ttf
@@ -35,9 +35,9 @@ for f in Regular:be3d8ce18188bc559de37e4355f5f902b4960a7b65a99efb78c03bb65bb782e
     install -Dm644 "$WORK/dl/$ttf" "$R/usr/share/fonts/lobstertwo/$ttf"
 done
 in_root fc-cache -f
-glayphos_picom
+meowos_picom
 # Arch's polkit agent ships no autostart entry.
-cat >"$R/etc/xdg/autostart/glayphos-polkit.desktop" <<'EOT'
+cat >"$R/etc/xdg/autostart/meowos-polkit.desktop" <<'EOT'
 [Desktop Entry]
 Type=Application
 Name=Authentication agent
@@ -47,8 +47,8 @@ EOT
 
 echo "== boot theme"
 mkdir -p "$R/etc/plymouth"
-printf '[Daemon]\nTheme=glayphos\nShowDelay=0\n' >"$R/etc/plymouth/plymouthd.conf"
-glayphos_boot_theme
+printf '[Daemon]\nTheme=meowos\nShowDelay=0\n' >"$R/etc/plymouth/plymouthd.conf"
+meowos_boot_theme
 
 echo "== installer"
 curl -sfL "https://github.com/calamares/calamares/archive/refs/tags/$CALAMARES_VER.tar.gz" -o "$WORK/dl/calamares.tar.gz"
@@ -63,10 +63,10 @@ done
 install -d "$R/etc/calamares"
 cp -R "$HERE_UBUNTU/calamares/modules" "$HERE_UBUNTU/calamares/branding" "$R/etc/calamares/"
 cp -R "$HERE/calamares/settings.conf" "$HERE/calamares/modules" "$R/etc/calamares/"
-install -Dm755 "$HERE/calamares/glayphos-finish-install" "$R/usr/local/sbin/glayphos-finish-install"
-install -Dm755 "$HERE_UBUNTU/calamares/glayphos-install" "$R/usr/local/bin/glayphos-install"
-install -Dm644 "$HERE_UBUNTU/calamares/glayphos-install.desktop" "$R/usr/share/applications/glayphos-install.desktop"
-rsvg-convert -w 256 -h 256 "$D/icons/GlayphOS-Icons/scalable/apps/glayphos-install.svg" -o "$R/etc/calamares/branding/glayphos/logo.png"
+install -Dm755 "$HERE/calamares/meowos-finish-install" "$R/usr/local/sbin/meowos-finish-install"
+install -Dm755 "$HERE_UBUNTU/calamares/meowos-install" "$R/usr/local/bin/meowos-install"
+install -Dm644 "$HERE_UBUNTU/calamares/meowos-install.desktop" "$R/usr/share/applications/meowos-install.desktop"
+rsvg-convert -w 256 -h 256 "$D/icons/MeowOS-Icons/scalable/apps/meowos-install.svg" -o "$R/etc/calamares/branding/meowos/logo.png"
 rm -f "$R/usr/share/applications/calamares.desktop"
 
 echo "== live system"
@@ -74,14 +74,14 @@ sed -i 's/^#\(en_US.UTF-8\|bn_BD\) /\1 /' "$R/etc/locale.gen"
 in_root locale-gen
 echo 'LANG=en_US.UTF-8' >"$R/etc/locale.conf"
 in_root groupadd -rf autologin
-in_root useradd -m -c 'GlayphOS User' -G wheel,audio,video,autologin glayph
-echo 'glayph:root' | in_root chpasswd
-printf 'autologin-user=glayph\nautologin-session=xfce\n' >>"$R/etc/lightdm/lightdm.conf"
+in_root useradd -m -c 'Meow OS User' -G wheel,audio,video meow
+echo 'meow:root' | in_root chpasswd
+# Live boot shows the Meow OS greeter/lock screen; default live password is 'root'.
+# Calamares prompts for a custom username and password during installation.
 echo '%wheel ALL=(ALL:ALL) ALL' >"$R/etc/sudoers.d/10-wheel"
-echo 'glayph ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares' >"$R/etc/sudoers.d/glayphos-install"
-chmod 440 "$R/etc/sudoers.d/10-wheel" "$R/etc/sudoers.d/glayphos-install"
-# The live session never locks.
-rm -f "$R/etc/xdg/autostart/light-locker.desktop"
+echo 'meow ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares' >"$R/etc/sudoers.d/meowos-install"
+chmod 440 "$R/etc/sudoers.d/10-wheel" "$R/etc/sudoers.d/meowos-install"
+# Keep light-locker enabled so live users can experience the lock screen (password: root).
 in_root systemctl enable lightdm.service NetworkManager.service bluetooth.service systemd-timesyncd.service
 in_root systemctl set-default graphical.target
 echo 'HOOKS=(base udev plymouth modconf kms archiso archiso_loop_mnt block filesystems keyboard)' >"$R/etc/mkinitcpio.conf.d/archiso.conf"
@@ -96,17 +96,17 @@ find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' !
 : >"$R/etc/machine-id"
 mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp xz -Xbcj x86 -b 1M -no-exports -no-recovery -wildcards -e 'boot/*'
 # The same boot menu as the Ubuntu image, with Arch's kernel parameters.
-sed -e 's|linux /casper/vmlinuz boot=casper fsck.mode=skip|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=GLAYPHOS copytoram=n|' \
+sed -e 's|linux /casper/vmlinuz boot=casper fsck.mode=skip|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=n|' \
     -e 's|initrd /casper/initrd|initrd /arch/boot/x86_64/initramfs-linux.img|' -e 's| ---$||' \
     "$HERE_UBUNTU/grub/grub.cfg" >"$WORK/iso/boot/grub/grub.cfg"
-theme=$WORK/iso/boot/grub/themes/glayphos
+theme=$WORK/iso/boot/grub/themes/meowos
 cp "$HERE_UBUNTU/grub/theme.txt" "$theme/"
 rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$theme/background.png"
 rsvg-convert -w 16 -h 16 "$HERE_UBUNTU/grub/select.svg" -o "$theme/select_c.png"
 for size in 16 20 36; do
-    grub-mkfont -s "$size" -n "GlayphOS $size" -o "$theme/sans$size.pf2" /usr/share/fonts/TTF/DejaVuSans.ttf
+    grub-mkfont -s "$size" -n "Meow OS $size" -o "$theme/sans$size.pf2" /usr/share/fonts/TTF/DejaVuSans.ttf
 done
-iso=$WORK/out/glayphos-$(date +%Y.%m.%d)-x86_64.iso
-grub-mkrescue -o "$iso" "$WORK/iso" -volid GLAYPHOS
+iso=$WORK/out/meowos-$(date +%Y.%m.%d)-x86_64.iso
+grub-mkrescue -o "$iso" "$WORK/iso" -volid MEOWOS
 (cd "$WORK/out" && sha256sum "$(basename "$iso")" >"$(basename "$iso").sha256")
 ls -l "$iso"
