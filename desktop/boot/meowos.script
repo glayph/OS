@@ -1,6 +1,8 @@
 # Meow OS boot splash: logo intro in the middle, a small live log in the bottom left.
-Window.SetBackgroundTopColor(0.020, 0.024, 0.047);
-Window.SetBackgroundBottomColor(0.055, 0.063, 0.133);
+# Pure black: some display drivers only repaint the areas under sprites, so any
+# other colour shows up as a box around the logo on an otherwise black screen.
+Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
+Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
 
 # Every head shows the same canvas, each one centred on it. Lay out for the area
 # that all of them can see, so nothing is cut off on the smallest screen.
