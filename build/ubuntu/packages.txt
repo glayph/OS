@@ -14,5 +14,7 @@ breeze-cursor-theme fonts-jetbrains-mono plymouth plymouth-theme-spinner gir1.2-
 bluez blueman at-spi2-core xdg-user-dirs gir1.2-keybinder-3.0
 # Start key, lock screen clock font, Task Manager, Disk Manager
 xcape fonts-lobstertwo python3-psutil udisks2 dosfstools ntfs-3g exfatprogs
+# Update & Security: privileged helper and vendor driver detection
+pkexec ubuntu-drivers-common
 # Installer (Calamares) and what it needs to set up a bootable system
 calamares squashfs-tools rsync grub2-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober e2fsprogs parted locales

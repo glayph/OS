@@ -1,0 +1,103 @@
+"""What this PC could use: pending updates and missing driver packages. Needs no privileges."""
+import glob
+import os
+import re
+import subprocess
+
+HELPER = '/usr/local/libexec/customos-update-helper'
+
+
+def output(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=120,
+                              env={**os.environ, 'LANG': 'C.UTF-8'}).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def helper_command(*arguments):
+    local = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'customos-update-helper')
+    helper = HELPER if os.path.exists(HELPER) else local
+    return ([] if os.geteuid() == 0 else ['pkexec']) + [helper, *arguments]
+
+
+def upgrades():
+    """[(package, new version)] that 'upgrade' would install."""
+    text = output('apt-get', '-s', '--no-install-recommends', 'upgrade', '--with-new-pkgs')
+    return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
+def devices(root='/sys/bus/pci/devices'):
+    """(vendor, class, has a driver) for every PCI device."""
+    return [(read(d + '/vendor'), read(d + '/class'), os.path.exists(d + '/driver'))
+            for d in glob.glob(root + '/*')]
+
+
+def wanted(found, cpu, bluetooth):
+    """{package: reason} for this hardware."""
+    need = {}
+    for vendor, kind, _driver in found:
+        display, audio = kind.startswith('0x03'), kind.startswith('0x04')
+        if display and vendor == '0x8086':
+            need['intel-media-va-driver'] = 'Video acceleration for Intel graphics'
+            need['mesa-vulkan-drivers'] = '3D (Vulkan) for your graphics'
+        if display and vendor == '0x1002':
+            need['mesa-va-drivers'] = 'Video acceleration for AMD graphics'
+            need['mesa-vulkan-drivers'] = '3D (Vulkan) for your graphics'
+        if audio and vendor == '0x8086':
+            need['firmware-sof-signed'] = 'Sound firmware for Intel audio'
+            need['alsa-ucm-conf'] = 'Speaker and microphone setup'
+    if 'GenuineIntel' in cpu:
+        need['intel-microcode'] = 'Processor fixes for Intel'
+    if 'AuthenticAMD' in cpu:
+        need['amd64-microcode'] = 'Processor fixes for AMD'
+    if bluetooth:
+        need['libspa-0.2-bluetooth'] = 'Bluetooth headphones and speakers'
+    return need
+
+
+def installed(package):
+    return 'install ok installed' in output('dpkg-query', '-W', '-f=${Status}', package)
+
+
+def available(package):
+    found = re.search(r'Candidate: (\S+)', output('apt-cache', 'policy', package))
+    return bool(found) and found.group(1) != '(none)'
+
+
+def drivers():
+    """[(package, reason)] recommended and not installed yet."""
+    need = wanted(devices(), read('/proc/cpuinfo'), bool(glob.glob('/sys/class/bluetooth/hci*')))
+    # Ubuntu's own tool picks the NVIDIA and other vendor drivers.
+    for package in re.findall(r'driver\s*:\s*(\S+) .*recommended', output('ubuntu-drivers', 'devices')):
+        need.setdefault(package, 'Recommended driver for your hardware')
+    return [(p, why) for p, why in sorted(need.items()) if not installed(p) and available(p)]
+
+
+def unsupported():
+    """Network, display and sound devices that no driver has claimed."""
+    names = {'0x02': 'Network adapter', '0x03': 'Display adapter', '0x04': 'Sound device'}
+    return [f'{names[kind[:4]]} ({vendor[2:]})' for vendor, kind, driver in devices()
+            if not driver and kind[:4] in names]
+
+
+def restart_needed():
+    newest = output('sh', '-c', 'ls /usr/lib/modules | sort -V | tail -1').strip()
+    return os.path.exists('/run/reboot-required') or bool(newest) and newest != os.uname().release \
+        and os.path.exists('/boot/vmlinuz-' + newest)
+
+
+def secure_boot():
+    found = glob.glob('/sys/firmware/efi/efivars/SecureBoot-*')
+    if not found:
+        return 'Not available (BIOS start-up)' if not os.path.exists('/sys/firmware/efi') else 'Unknown'
+    with open(found[0], 'rb') as f:
+        return 'On' if f.read()[-1:] == b'\x01' else 'Off'

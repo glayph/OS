@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CustomOS Settings: a sidebar with coloured icons, grouped rows on the right.
 
-customos-settings [system|display|sound|network|personalize|taskbar|apps]
+customos-settings [system|display|sound|network|personalize|taskbar|apps|update]
 """
 import json
 import os
@@ -15,6 +15,10 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+sys.path[:0] = ['/usr/local/lib/customos',
+                os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'update')]
+import customos_updates as updates  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'customos')
 ACCENTS = [('none', '#8a8a93'), ('#3b82f6', '#3b82f6'), ('#8b5cf6', '#8b5cf6'), ('#ec4899', '#ec4899'),
@@ -73,7 +77,7 @@ def css(dark):
     accent = read('accent') or ('#8b7cff' if dark else '#5b48e0')
     tiles = ''.join(f'.cs .tile-{n} {{ background: {c}; }}\n' for n, c in (
         ('system', '#6b7280'), ('display', '#0ea5e9'), ('sound', '#ec4899'), ('network', '#3b82f6'),
-        ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b')))
+        ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b'), ('update', '#22c55e')))
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
     return f"""
     .cs {{ background: {bg}; color: {fg}; font-family: Inter, sans-serif; font-size: 10pt; }}
@@ -304,13 +308,119 @@ def apps():
     return [group(*rows)]
 
 
+class UpdatePage(Gtk.Box):
+    """Like Windows Update: look, list, and install only when asked."""
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        self.busy = False
+        self.check = Gtk.Button(label='Check for updates')
+        self.check.connect('clicked', lambda *_: self.run('Checking for updates…', 'check'))
+        self.status = Gtk.Label(label='Looking at this PC…', xalign=0, wrap=True, max_width_chars=60,
+                                margin_start=14)
+        self.progress = Gtk.ProgressBar(no_show_all=True, margin_start=14, margin_end=14)
+        self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        for widget in (group(row('Software updates', self.check, 'From the signed Ubuntu repositories')),
+                       self.status, self.progress, self.lists):
+            self.add(widget)
+        self.refresh('Press “Check for updates” to get the newest list.')
+
+    def refresh(self, message):
+        later(lambda: (updates.upgrades(), updates.drivers(), updates.unsupported(), updates.restart_needed()),
+              lambda found: self.fill(message, *found))
+
+    def fill(self, message, upgrades, drivers, unsupported, restart):
+        for child in self.lists.get_children():
+            child.destroy()
+        if restart:
+            message += ' Restart your PC to finish.'
+        self.status.set_text(message)
+        if drivers:
+            rows, boxes = [], {}
+            for package, reason in drivers:
+                boxes[package] = Gtk.CheckButton(active=True)
+                rows.append(row(reason, boxes[package], package))
+            install = Gtk.Button(label='Install selected', halign=Gtk.Align.END)
+
+            def chosen(*_):
+                picked = [p for p, box in boxes.items() if box.get_active()]
+                if picked:
+                    self.run('Installing drivers…', 'install', *picked)
+            install.connect('clicked', chosen)
+            self.lists.add(group(*rows, heading='Recommended for this PC'))
+            self.lists.add(install)
+        if upgrades:
+            install = Gtk.Button(label=f'Install all ({len(upgrades)})', halign=Gtk.Align.END)
+            install.connect('clicked', lambda *_: self.run('Installing updates…', 'upgrade'))
+            rows = [row(name, value(version[:28])) for name, version in upgrades[:100]]
+            if len(upgrades) > 100:
+                rows.append(row(f'and {len(upgrades) - 100} more'))
+            self.lists.add(group(*rows, heading='Updates'))
+            self.lists.add(install)
+        if unsupported:
+            self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
+        self.lists.add(group(row('Secure Boot', value(updates.secure_boot())),
+                             row('Undo', value('Not available'), 'Installed updates cannot be rolled back yet'),
+                             heading='Security'))
+        self.lists.show_all()
+
+    def run(self, message, *arguments):
+        if self.busy:
+            return
+        self.busy = True
+        self.check.set_sensitive(False)
+        self.lists.set_sensitive(False)
+        self.status.set_text(message)
+        self.progress.set_fraction(0)
+        self.progress.show()
+        threading.Thread(target=self.work, args=(arguments,), daemon=True).start()
+
+    def work(self, arguments):
+        error = ''
+        try:
+            process = subprocess.Popen(updates.helper_command(*arguments), stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, text=True, errors='replace')
+            for line in process.stdout:
+                parts = line.rstrip().split(':', 3)
+                if parts[0] in ('dlstatus', 'pmstatus') and len(parts) == 4:
+                    GLib.idle_add(self.advance, parts[0], parts[2], parts[3])
+                elif parts[0] == 'error':
+                    error = line.rstrip()[6:]
+                elif arguments[0] == 'check':
+                    GLib.idle_add(self.progress.pulse)
+            code = process.wait()
+        except OSError as problem:
+            code, error = 1, str(problem)
+        if code in (126, 127):
+            error = 'Permission was not given, so nothing changed.'
+        done = 'The list is up to date.' if arguments[0] == 'check' else 'Installation finished.'
+        GLib.idle_add(self.finish, done if code == 0 else error or 'Something went wrong. Try again.')
+
+    def advance(self, stage, percent, text):
+        try:
+            self.progress.set_fraction(float(percent) / 100)
+        except ValueError:
+            return False
+        self.status.set_text(('Downloading: ' if stage == 'dlstatus' else 'Installing: ') + text)
+        return False
+
+    def finish(self, message):
+        self.busy = False
+        self.check.set_sensitive(True)
+        self.lists.set_sensitive(True)
+        self.progress.hide()
+        self.refresh(message)
+        return False
+
+
 PAGES = [('system', 'System', 'computer-symbolic', system),
          ('display', 'Display', 'video-display-symbolic', display),
          ('sound', 'Sound', 'audio-volume-high-symbolic', sound),
          ('network', 'Network', 'network-wireless-symbolic', network),
          ('personalize', 'Appearance', 'preferences-desktop-wallpaper-symbolic', personalize),
          ('taskbar', 'Dock & Bar', 'view-app-grid-symbolic', taskbar),
-         ('apps', 'Apps', 'application-x-executable-symbolic', apps)]
+         ('apps', 'Apps', 'application-x-executable-symbolic', apps),
+         ('update', 'Update & Security', 'software-update-available-symbolic', lambda: [UpdatePage()])]
 
 
 class Window(Gtk.ApplicationWindow):

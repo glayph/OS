@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Run by a user timer: refresh the list and offer updates. Never installs anything."""
+import os
+import subprocess
+import sys
+import time
+
+sys.path[:0] = ['/usr/local/lib/customos', os.path.dirname(os.path.realpath(__file__))]
+import customos_updates as updates  # noqa: E402
+
+if os.path.exists('/cdrom/casper'):        # nothing to keep up to date on the live system
+    sys.exit()
+state = os.path.expanduser('~/.config/customos/update-check')
+first = not os.path.exists(state)
+if not first and time.time() - os.path.getmtime(state) < 86400:
+    sys.exit()
+if subprocess.run(updates.helper_command('check'), capture_output=True).returncode:
+    sys.exit()                             # offline: the timer tries again later
+os.makedirs(os.path.dirname(state), exist_ok=True)
+open(state, 'w').close()
+count = len(updates.upgrades()) + len(updates.drivers())
+if count:
+    title = 'Finish setting up your PC' if first else 'Updates are available'
+    chosen = subprocess.run(['notify-send', '-a', 'Update & Security', '-u', 'critical' if first else 'normal',
+                             '-i', 'software-update-available', '-A', 'open=Open updates', title,
+                             f'{count} items are ready. Nothing is installed until you allow it.'],
+                            capture_output=True, text=True).stdout.strip()
+    if chosen == 'open':
+        subprocess.Popen(['customos-settings', 'update'], start_new_session=True).wait()
