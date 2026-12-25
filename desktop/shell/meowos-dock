@@ -46,6 +46,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 
 import meowos_windows  # noqa: E402
 from meowos_layout import consume_theme_request, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
+from meowos_snap import Rect, rect_for_zone, zone_at  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
@@ -382,6 +383,216 @@ def transparent(window):
         window.connect('draw', clip_to_glass)
 
 
+
+class SnapAssist:
+    """Windows-style edge Snap Assist; the preview never steals the drag pointer."""
+
+    EDGE = 22
+
+    def __init__(self):
+        self.window = None
+        self.timer = 0
+        self.zone = None
+        self.area = None
+        self.monitor = None
+        self.preview = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        self.preview.set_title('meowos-snap-assist')
+        self.preview.set_decorated(False)
+        self.preview.set_resizable(False)
+        self.preview.set_accept_focus(False)
+        self.preview.set_focus_on_map(False)
+        self.preview.set_skip_taskbar_hint(True)
+        self.preview.set_skip_pager_hint(True)
+        self.preview.set_keep_above(True)
+        self.preview.set_type_hint(Gdk.WindowTypeHint.DND)
+        screen = Gdk.Screen.get_default()
+        visual = screen.get_rgba_visual() if screen else None
+        if visual:
+            self.preview.set_visual(visual)
+        self.preview.set_app_paintable(True)
+        self.preview.connect('draw', self.draw)
+        self.preview.realize()
+        preview_window = self.preview.get_window()
+        if preview_window is not None and hasattr(preview_window, 'set_pass_through'):
+            preview_window.set_pass_through(True)
+        self.preview.hide()
+
+    @staticmethod
+    def pointer_state():
+        display = Gdk.Display.get_default()
+        screen = Gdk.Screen.get_default()
+        if display is None or screen is None:
+            return None
+        seat = display.get_default_seat()
+        device = seat.get_pointer() if seat else None
+        root = screen.get_root_window()
+        if device is None or root is None:
+            return None
+        try:
+            _child, x, y, mask = root.get_device_position(device)
+            return int(x), int(y), mask
+        except (AttributeError, TypeError, RuntimeError):
+            return None
+
+    @staticmethod
+    def monitor_workarea(x, y):
+        display = Gdk.Display.get_default()
+        if display is None:
+            return None
+        monitor = display.get_monitor_at_point(x, y)
+        monitor = monitor or display.get_primary_monitor() or display.get_monitor(0)
+        if monitor is None:
+            return None
+        try:
+            area = monitor.get_workarea()
+        except (AttributeError, TypeError):
+            area = monitor.get_geometry()
+        if area.width <= 0 or area.height <= 0:
+            return None
+        rect = Rect(int(area.x), int(area.y), int(area.width), int(area.height))
+        return monitor, rect
+
+    def observe(self, window):
+        if window.get_window_type() != Wnck.WindowType.NORMAL:
+            return
+        if window.is_minimized() or window.is_maximized():
+            return
+        state = self.pointer_state()
+        if state is None:
+            return
+        x, y, mask = state
+        if not (mask & Gdk.ModifierType.BUTTON1_MASK):
+            return
+        xid = window.get_xid()
+        if self.window is None or self.window.get_xid() != xid:
+            self.cancel()
+            self.window = window
+        if not self.timer:
+            self.timer = GLib.timeout_add(16, self.tick)
+        self.update_preview(x, y)
+
+    def update_preview(self, x, y):
+        found = self.monitor_workarea(x, y)
+        if found is None:
+            self.hide_preview()
+            return
+        monitor, area = found
+        zone = zone_at(x, y, area, self.EDGE)
+        if zone is None:
+            self.hide_preview()
+            return
+        target = rect_for_zone(zone, area)
+        if (zone == self.zone and area == self.area and self.monitor is not None and
+                monitor.get_scale_factor() == self.monitor.get_scale_factor()):
+            return
+        self.zone, self.area, self.monitor = zone, area, monitor
+        self.preview.resize(target.width, target.height)
+        self.preview.move(target.x, target.y)
+        self.preview.show_all()
+        gdk_window = self.preview.get_window()
+        if gdk_window is not None and hasattr(gdk_window, 'set_pass_through'):
+            gdk_window.set_pass_through(True)
+        self.preview.queue_draw()
+
+    def draw(self, widget, cr):
+        width, height = widget.get_allocated_width(), widget.get_allocated_height()
+        if width <= 0 or height <= 0:
+            return False
+        radius = min(18.0, width / 8.0, height / 8.0)
+        cr.new_path()
+        cr.move_to(radius, 1)
+        cr.line_to(width - radius, 1)
+        cr.arc(width - radius, radius, radius - 1, -1.5708, 0)
+        cr.line_to(width - 1, height - radius)
+        cr.arc(width - radius, height - radius, radius - 1, 0, 1.5708)
+        cr.line_to(radius, height - 1)
+        cr.arc(radius, height - radius, radius - 1, 1.5708, 3.1416)
+        cr.line_to(1, radius)
+        cr.arc(radius, radius, radius - 1, 3.1416, 4.7124)
+        cr.close_path()
+        cr.set_source_rgba(0.34, 0.50, 0.98, 0.25)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.60, 0.72, 1.0, 0.88)
+        cr.set_line_width(2)
+        cr.stroke()
+        cr.rectangle(5, 5, max(0, width - 10), max(0, height - 10))
+        cr.set_source_rgba(1, 1, 1, 0.10)
+        cr.set_line_width(1)
+        cr.stroke()
+        return True
+
+    def hide_preview(self):
+        self.preview.hide()
+        self.zone = None
+        self.area = None
+        self.monitor = None
+
+    def tick(self):
+        state = self.pointer_state()
+        if state is None or self.window is None:
+            self.timer = 0
+            self.cancel()
+            return False
+        x, y, mask = state
+        if mask & Gdk.ModifierType.BUTTON1_MASK:
+            self.update_preview(x, y)
+            return True
+
+        window = self.window
+        found = self.monitor_workarea(x, y)
+        if found is not None:
+            monitor, area = found
+            zone = zone_at(x, y, area, self.EDGE)
+        else:
+            zone, area, monitor = self.zone, self.area, self.monitor
+        self.timer = 0
+        self.window = None
+        self.hide_preview()
+        if zone and area and monitor is not None and not window.is_minimized():
+            self.apply(window.get_xid(), zone, area, monitor.get_scale_factor())
+        return False
+
+    def apply(self, xid, zone, area, scale):
+        target = rect_for_zone(zone, area)
+        window_id = f'0x{int(xid):x}'
+        if zone == 'maximize':
+            command = ['wmctrl', '-ir', window_id, '-b', 'add,maximized_vert,maximized_horz']
+            commands = [command]
+        else:
+            x, y = round(target.x * scale), round(target.y * scale)
+            width, height = round(target.width * scale), round(target.height * scale)
+            commands = [
+                ['wmctrl', '-ir', window_id, '-b', 'remove,maximized_vert,maximized_horz'],
+                ['wmctrl', '-ir', window_id, '-e', f'0,{x},{y},{width},{height}'],
+            ]
+
+        def run_commands():
+            for command in commands:
+                try:
+                    result = subprocess.run(command, stdin=subprocess.DEVNULL,
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                            text=True, timeout=2)
+                    if result.returncode != 0:
+                        print('meowos-snap-assist:', result.stderr.strip(), file=sys.stderr)
+                        break
+                except (OSError, subprocess.SubprocessError) as error:
+                    print('meowos-snap-assist:', error, file=sys.stderr)
+                    break
+
+        threading.Thread(target=run_commands, daemon=True).start()
+
+    def cancel_window(self, window):
+        if self.window is not None and self.window.get_xid() == window.get_xid():
+            self.cancel()
+
+    def cancel(self):
+        if self.timer:
+            GLib.source_remove(self.timer)
+            self.timer = 0
+        self.window = None
+        self.hide_preview()
+
+
 def all_apps():
     found = {}
     for info in Gio.AppInfo.get_all():
@@ -457,6 +668,7 @@ class Dock:
         self._dock_target_timer = 0
         self._dock_targets = {}
         self.screen = Wnck.Screen.get_default()
+        self.snap_assist = SnapAssist()
         self.screen.force_update()
         self.screen.connect('window-opened', self.on_window_opened)
         self.screen.connect('window-closed', self.on_window_closed)
@@ -676,8 +888,13 @@ class Dock:
         self._win_handlers[xid] = (
             window.connect('state-changed', lambda *_: self.queue()),
             window.connect('workspace-changed', lambda *_: self.queue()),
-            window.connect('geometry-changed', lambda w: w.is_maximized() and self.queue()),
+            window.connect('geometry-changed', self.on_window_geometry),
         )
+
+    def on_window_geometry(self, window):
+        self.snap_assist.observe(window)
+        if window.is_maximized():
+            self.queue()
 
     def on_window_opened(self, _screen, window):
         self.watch(window)
@@ -686,6 +903,8 @@ class Dock:
         self.queue()
 
     def on_window_closed(self, _screen, window):
+        self.snap_assist.cancel_window(window)
+        self._dock_targets.pop(window.get_xid(), None)
         for handler_id in self._win_handlers.pop(window.get_xid(), ()):
             if window.handler_is_connected(handler_id):
                 window.disconnect(handler_id)
@@ -784,6 +1003,36 @@ class Dock:
         self._dock_target_timer = GLib.timeout_add(100, self.update_minimize_targets)
         return False
 
+    def update_minimize_targets(self):
+        self._dock_target_timer = 0
+        if self.win.get_window() is None:
+            return False
+        origin_ok, origin_x, origin_y = self.win.get_window().get_origin()
+        if not origin_ok:
+            return False
+        scale = max(1, self.win.get_scale_factor())
+        current = {}
+        for window in self.screen.get_windows():
+            if window.get_window_type() != Wnck.WindowType.NORMAL:
+                continue
+            button = self.buttons.get(self.app_for(window))
+            if button is None or not button.get_visible():
+                continue
+            allocation = button.get_allocation()
+            translated = button.translate_coordinates(self.win, allocation.width // 2, allocation.height // 2)
+            if not translated or not translated[0]:
+                continue
+            x = round((origin_x + translated[1]) * scale)
+            y = round((origin_y + translated[2]) * scale)
+            xid = window.get_xid()
+            target = (x, y)
+            current[xid] = target
+            if self._dock_targets.get(xid) != target:
+                spawn(['xprop', '-id', f'0x{xid:x}', '-f', '_MEOWOS_DOCK_TARGET', '32c',
+                       '-set', '_MEOWOS_DOCK_TARGET', f'{x}, {y}'])
+        self._dock_targets = current
+        return False
+
     def place(self):
         display = Gdk.Display.get_default()
         monitor = display.get_primary_monitor() or display.get_monitor(0)
@@ -804,39 +1053,6 @@ class Dock:
         self.win.resize(width, height)
         self.win.move(x, y)
         self.strut(area)
-
-    def update_minimize_targets(self):
-        """Publish the current centre of each running app's Dock button to Picom."""
-        self._dock_target_timer = 0
-        gdk_window = self.win.get_window()
-        if gdk_window is None:
-            return False
-        origin_ok, origin_x, origin_y = gdk_window.get_origin()
-        if not origin_ok:
-            return False
-        scale = max(1, self.win.get_scale_factor())
-        current = {}
-        for window in self.screen.get_windows():
-            if window.get_window_type() != Wnck.WindowType.NORMAL:
-                continue
-            button = self.buttons.get(self.app_for(window))
-            if button is None or not button.get_visible():
-                continue
-            allocation = button.get_allocation()
-            translated = button.translate_coordinates(
-                self.win, allocation.width // 2, allocation.height // 2)
-            if not translated or not translated[0]:
-                continue
-            x = round((origin_x + translated[1]) * scale)
-            y = round((origin_y + translated[2]) * scale)
-            xid = window.get_xid()
-            target = (x, y)
-            current[xid] = target
-            if self._dock_targets.get(xid) != target:
-                spawn(['xprop', '-id', f'0x{xid:x}', '-f', '_MEOWOS_DOCK_TARGET', '32c',
-                       '-set', '_MEOWOS_DOCK_TARGET', f'{x}, {y}'])
-        self._dock_targets = current
-        return False
 
     def set_margin(self, size):
         for side in ('top', 'bottom', 'start', 'end'):

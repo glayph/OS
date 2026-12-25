@@ -17,7 +17,7 @@ breeze-cursor-theme fonts-jetbrains-mono plymouth plymouth-label gir1.2-vte-2.91
 # Bluetooth stack (the control center calls bluetoothctl), accessibility bus, Documents/Downloads folders
 bluez blueman at-spi2-core xdg-user-dirs gir1.2-keybinder-3.0
 # Start key, lock screen clock font, Task Manager, Disk Manager
-xcape fonts-lobstertwo python3-psutil udisks2 dosfstools ntfs-3g exfatprogs
+xcape fonts-lobstertwo python3-psutil udisks2 dosfstools ntfs-3g exfatprogs wmctrl
 # Update & Security: privileged helper and vendor driver detection
 pkexec ubuntu-drivers-common
 # Installer (Calamares) and what it needs to set up a bootable system

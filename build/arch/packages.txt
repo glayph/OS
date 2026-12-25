@@ -13,7 +13,7 @@ adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-
 picom libnotify librsvg chromium
 python-gobject python-cairo gtk3 libwnck3 mpv tumbler gsettings-desktop-schemas plymouth vte3 gtksourceview4
 bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3
-xcape python-psutil udisks2 dosfstools ntfs-3g exfatprogs pacman-contrib
+xcape python-psutil udisks2 dosfstools ntfs-3g exfatprogs pacman-contrib wmctrl
 # Installer (Calamares is built by build-arch.sh) and what it needs to set up a bootable system
 qt5ct qt6ct qt6-base qt6-svg qt6-declarative kpmcore yaml-cpp boost-libs libpwquality kcoreaddons kconfig ki18n kwidgetsaddons
 squashfs-tools rsync grub efibootmgr os-prober e2fsprogs parted

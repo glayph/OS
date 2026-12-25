@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contracts for app-icon-directed minimize/restore and compositor timing."""
+"""Static integration contracts for Picom motion, Dock targets and Snap Assist."""
 import json
 import pathlib
 
@@ -7,6 +7,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 picom = (ROOT / "desktop/animations/picom.conf").read_text(encoding="utf-8")
 dock = (ROOT / "desktop/shell/meowos-dock").read_text(encoding="utf-8")
 patch = (ROOT / "build/ubuntu/picom-shadow-strength.patch").read_text(encoding="utf-8")
+xfwm = (ROOT / "desktop/xfce/xfconf/xfce-perchannel-xml/xfwm4.xml").read_text(encoding="utf-8")
+common = (ROOT / "build/common/desktop.sh").read_text(encoding="utf-8")
 design = json.loads((ROOT / "desktop/themes/design-system.json").read_text(encoding="utf-8"))
 
 assert "fading = false;" in picom
@@ -14,18 +16,29 @@ for trigger in ("open", "close", "hide", "show"):
     assert f'triggers = [ "{trigger}" ]' in picom
 assert "window-dock-target-valid" in picom
 assert "window-dock-target-x" in picom and "window-dock-target-y" in picom
-assert 'triggers = [ "geometry" ]' not in picom
-assert "animations = ();" in picom
+assert 'triggers = [ "geometry" ]' not in picom, "manual drag/resize must not be animated by Picom"
+assert "meowos-snap-assist" in picom and "animations = ();" in picom
+
 assert "_MEOWOS_DOCK_TARGET" in patch
 assert "window-dock-target-x" in patch and "window-dock-target-y" in patch
 assert "meowos_dock_target_valid" in patch
+
 assert "def update_minimize_targets(self):" in dock
-assert "button.translate_coordinates(self.win" in dock
 assert "xprop" in dock and "_MEOWOS_DOCK_TARGET" in dock
+assert "self.snap_assist.observe(window)" in dock
+assert "set_pass_through(True)" in dock
+assert "wmctrl" in dock
+assert "button.translate_coordinates(self.win" in dock
+
+assert 'name="tile_on_move" type="bool" value="false"' in xfwm
+assert "meowos_snap.py" in common
+for package_file in ("build/arch/packages.txt", "build/ubuntu/packages.txt", "installer/install-desktop.sh"):
+    assert "wmctrl" in (ROOT / package_file).read_text(encoding="utf-8")
+
 motion = design["motion"]
 assert motion["open_duration_s"] == 0.20
 assert motion["close_duration_s"] == 0.16
 assert motion["minimize_duration_s"] == 0.30
 assert motion["restore_duration_s"] == 0.28
 assert motion["geometry_duration_s"] == 0.0
-print("app-icon minimize/restore motion contract: PASS")
+print("window motion / Dock target / Snap Assist integration: PASS")

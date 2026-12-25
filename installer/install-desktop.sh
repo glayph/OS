@@ -11,7 +11,7 @@ DESKTOP_PKGS=(
     adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-mono breeze-cursors qt5ct qt6ct
     picom libnotify librsvg gtk3 python-gobject python-cairo libwnck3 mpv tumbler gsettings-desktop-schemas
     vte3 gtksourceview4
-    bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3 xcape python-psutil udisks2
+    bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3 xcape python-psutil udisks2 wmctrl
     dosfstools ntfs-3g exfatprogs pacman-contrib chromium plymouth
 )
 
