@@ -88,6 +88,7 @@ install -Dm644 "$D/lib/meowos_network.py" "$R/usr/local/lib/meowos/meowos_networ
 install -Dm644 "$D/lib/meowos_snap.py" "$R/usr/local/lib/meowos/meowos_snap.py"
 install -Dm644 "$D/lib/meowos_x11.py" "$R/usr/local/lib/meowos/meowos_x11.py"
 install -Dm644 "$D/lib/meowos_colors.py" "$R/usr/local/lib/meowos/meowos_colors.py"
+install -Dm644 "$D/lib/meowos_tiles.py" "$R/usr/local/lib/meowos/meowos_tiles.py"
 install -Dm644 "$D/lib/meowos_prefs.py" "$R/usr/local/lib/meowos/meowos_prefs.py"
 install -Dm644 "$D/lib/meowos_flyout.py" "$R/usr/local/lib/meowos/meowos_flyout.py"
 for f in meowos-tasks meowos-disks; do

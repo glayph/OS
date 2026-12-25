@@ -30,6 +30,7 @@ Two images are built from one desktop: Ubuntu 24.04 (live, with installer) and A
 | Shape and size | Corners, panel opacity, interface scale, pointer size, window button side |
 | Top bar | Height, clock position, date, seconds, 12/24 h, first day of week |
 | Dock | Size, floating, left or centre |
+| Control center | Edit: drag to reorder, resize between icon and wide, add or remove tiles, reset |
 | Backup | Export, import, reset |
 
 Settings live in `~/.config/meowos` and are validated by `desktop/lib/meowos_prefs.py`; changes apply live.

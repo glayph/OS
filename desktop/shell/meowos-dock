@@ -50,6 +50,7 @@ from meowos_snap import Rect, rect_for_zone, zone_at  # noqa: E402
 from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
 from meowos_x11 import DockTargetPublisher  # noqa: E402
 import meowos_prefs as prefs  # noqa: E402
+import meowos_tiles as tiles  # noqa: E402
 from meowos_flyout import WIDTH as FLYOUT_WIDTH, DateFlyout  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
@@ -220,7 +221,7 @@ def css(current):
     .cos button:hover, .cos button:focus, .cos flowboxchild:selected {{ background: {hover}; }}
 
     .cos-dock {{ background-image: {bg}; background-color: transparent; border: 1px solid {line}; border-radius: 22px; padding: 0 6px;
-                box-shadow: 0 3px 8px rgba(0,0,0,0.18), inset 0 1px 0 {shine};
+                box-shadow: 0 2px 5px rgba(0,0,0,0.18), inset 0 1px 0 {shine};
                 transition: border-radius 180ms ease; }}
     .cos-dock.full {{ background-image: {solid}; background-color: transparent; border-radius: 0; border-width: 1px 0 0 0; box-shadow: none; }}
     .cos-dock button {{ min-width: 32px; min-height: 30px; }}
@@ -278,14 +279,14 @@ def css(current):
     .cos .module {{ background: alpha({fg}, 0.055); border-radius: 16px; padding: 10px; }}
     .cos .module-title {{ font-weight: 600; font-size: 9.5pt; }}
     .cos .sub {{ font-size: 8pt; color: alpha({fg}, 0.55); }}
-    .cos button.orb {{ min-width: 32px; min-height: 32px; border-radius: 16px; background: alpha({fg}, 0.10); }}
-    .cos button.orb:checked {{ background: {tint}; }}
-    .cos button.orb:checked image {{ color: {on_tint}; }}
-    .cos button.square {{ background: alpha({fg}, 0.055); border-radius: 16px; padding: 8px; }}
-    .cos button.square:checked {{ background: {tint}; }}
-    .cos button.square:checked label, .cos button.square:checked image {{ color: {on_tint}; }}
     .cos button.pill {{ padding: 0 12px; min-height: 30px; border-radius: 15px; background: alpha({fg}, 0.07); }}
     .cos button.circle {{ min-width: 30px; min-height: 30px; border-radius: 15px; background: alpha({fg}, 0.07); }}
+    .cos button.qs {{ background: alpha({fg}, 0.07); border-radius: 22px; min-height: 44px; min-width: 44px;
+                     padding: 0 10px; border: 1px solid transparent; }}
+    .cos button.qs:checked {{ background: {tint}; border-radius: 16px; }}
+    .cos button.qs:checked label, .cos button.qs:checked image {{ color: {on_tint}; }}
+    .cos button.qs.editing {{ border: 1px dashed alpha({fg}, 0.35); }}
+    .cos button.qs.picked {{ border: 2px solid {tint}; }}
     .cos .module scale {{ padding: 4px 2px; }}
     .cos .module scale trough {{ min-height: 20px; border-radius: 10px; background: alpha({fg}, 0.10); }}
     .cos .module scale highlight {{ min-height: 20px; border-radius: 10px; background: {tint}; }}
@@ -304,11 +305,11 @@ def css(current):
             border-color: {line};
             box-shadow: 0 5px 14px rgba(0,0,0,0.16), inset 0 1px 0 {shine};
         }}
-        .cos .module, .cos .tile, .cos button.square, .cos button.orb {{
+        .cos .module, .cos .tile, .cos button.qs {{
             border: 1px solid {line};
             box-shadow: 0 2px 5px rgba(0,0,0,0.10), inset 0 1px 0 {shine};
         }}
-        .cos .module:active, .cos .tile:checked, .cos button.square:checked {{
+        .cos .module:active, .cos .tile:checked, .cos button.qs:checked {{
             box-shadow: inset 2px 2px 5px rgba(0,0,0,0.14), inset -1px -1px 3px {shine};
         }}
         """
@@ -320,12 +321,12 @@ def css(current):
             border: 1px solid {line};
             box-shadow: 4px 5px 12px rgba(0,0,0,0.20), -3px -3px 9px {shine}, inset 0 1px 0 {shine};
         }}
-        .cos .module, .cos .tile, .cos button.square, .cos button.orb {{
+        .cos .module, .cos .tile, .cos button.qs {{
             border: 1px solid {line};
             background-image: linear-gradient(145deg, rgba({top},0.94), rgba({base},0.88));
             box-shadow: 2px 3px 7px rgba(0,0,0,0.18), -2px -2px 6px {shine}, inset 0 1px 0 {shine};
         }}
-        .cos .module:active, .cos .tile:checked, .cos button.square:checked {{
+        .cos .module:active, .cos .tile:checked, .cos button.qs:checked {{
             box-shadow: inset 2px 2px 5px rgba(0,0,0,0.22), inset -2px -2px 5px {shine};
         }}
         """
@@ -1823,13 +1824,56 @@ def battery():
     return ''
 
 
+PROFILES = ('eco', 'balanced', 'smooth')
+
+
+def current_profile():
+    try:
+        with open(os.path.join(CONF, 'profile')) as handle:
+            value = handle.read().strip()
+    except OSError:
+        value = ''
+    return value if value in PROFILES else 'balanced'
+
+
+def keep_awake(on):
+    """No blanking or suspend while watching or presenting."""
+    run('xfconf-query', '-c', 'xfce4-power-manager', '-p', '/xfce4-power-manager/presentation-mode',
+        '-n', '-t', 'bool', '-s', 'true' if on else 'false')
+    run('xset', *(('s', 'off', '-dpms') if on else ('s', 'on', '+dpms')))
+
+
+def take_screenshot():
+    root = Gdk.get_default_root_window()
+    image = Gdk.pixbuf_get_from_window(root, 0, 0, root.get_width(), root.get_height())
+    folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or GLib.get_home_dir()
+    path = os.path.join(folder, time.strftime('Screenshot %Y-%m-%d %H-%M-%S.png'))
+    try:
+        os.makedirs(folder, exist_ok=True)
+        image.savev(path, 'png', [], [])
+        spawn(['notify-send', 'Screenshot saved', path])
+    except (OSError, GLib.Error, AttributeError) as error:
+        spawn(['notify-send', 'Screenshot failed', str(error)])
+    return False
+
+
 class ControlCenter:
-    """Opens at once; slow helpers report their state from a worker thread."""
-    WIDTH = 296
+    """Opens at once; slow helpers report their state from a worker thread.
+
+    The tiles can be edited as on Android: reorder (drag, or the arrows), resize
+    between icon and wide, remove and add back. The layout lives in settings.json.
+    """
+    WIDTH = 320
 
     def __init__(self, dock):
         self.dock = dock
         self.filling = False
+        self.editing = False
+        self.dragging = False
+        self.picked = None
+        self.state = {}
+        self.buttons = {}
+        self.layout = settings()['tiles']
         self.win = Gtk.Window(application=dock.app, decorated=False, resizable=False)
         self.win.set_title('meowos-control')
         self.win.set_type_hint(Gdk.WindowTypeHint.DOCK)
@@ -1843,28 +1887,10 @@ class ControlCenter:
         for side, size in (('top', 6), ('end', MARGIN), ('start', 2 * MARGIN), ('bottom', 3 * MARGIN)):
             root.set_property('margin-' + side, size)
 
-        upper = Gtk.Box(spacing=8, homogeneous=True)
-        links = self.module(spacing=4)
-        links.set_homogeneous(True)      # spread over the card: no empty space below
-        self.wifi = self.link(links, 'Wi-Fi', 'network-wireless-symbolic',
-                              lambda on: WORKER.submit('wifi', lambda: run('nmcli', 'radio', 'wifi', 'on' if on else 'off')))
-        self.bluetooth = None
-        if glob.glob('/sys/class/bluetooth/hci*'):
-            self.bluetooth = self.link(links, 'Bluetooth', 'bluetooth-active-symbolic',
-                                       lambda on: WORKER.submit(
-                                           'bluetooth', lambda: run('bluetoothctl', 'power', 'on' if on else 'off')))
-        self.focus = self.link(links, 'Focus', 'notifications-disabled-symbolic',
-                               lambda on: WORKER.submit(
-                                   'focus', lambda: run('xfconf-query', '-c', 'xfce4-notifyd', '-p', '/do-not-disturb',
-                                                        '-n', '-t', 'bool', '-s', 'true' if on else 'false')))
-        upper.add(links)
-        squares = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, homogeneous=True)
-        squares.add(self.square('Dark mode', 'weather-clear-night-symbolic', mode() != 'light',
-                                lambda on: spawn(['meowos-theme', 'dark' if on else 'light'])))
-        squares.add(self.square('Night light', 'weather-clear-symbolic', settings()['night'],
-                                lambda on: save_setting('night', on)))
-        upper.add(squares)
-        root.add(upper)
+        self.grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+        self.editor = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, no_show_all=True)
+        root.add(self.grid)
+        root.add(self.editor)
 
         self.light = Brightness()
         display_box, self.brightness = self.slider('Display', self.light.set)
@@ -1873,10 +1899,10 @@ class ControlCenter:
         root.add(sound_box)
 
         footer = Gtk.Box(spacing=6)
-        custom = Gtk.Button(label='Customize')
-        custom.get_style_context().add_class('pill')
-        custom.connect('clicked', lambda *_: (self.close(), dock.customize()))
-        footer.pack_start(custom, False, False, 0)
+        self.edit_button = Gtk.ToggleButton(label='Edit', tooltip_text='Edit quick settings')
+        self.edit_button.get_style_context().add_class('pill')
+        self.edit_button.connect('toggled', lambda b: self.set_editing(b.get_active()))
+        footer.pack_start(self.edit_button, False, False, 0)
         if battery():
             label = Gtk.Label(label=battery().split('\u00b7')[0].strip())
             label.get_style_context().add_class('sub')
@@ -1889,7 +1915,13 @@ class ControlCenter:
             button.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
             button.connect('clicked', lambda _b, c=command: (self.close(), spawn(c)))
             footer.pack_end(button, False, False, 0)
+        custom = Gtk.Button(tooltip_text='Customize appearance')
+        custom.get_style_context().add_class('circle')
+        custom.add(Gtk.Image.new_from_icon_name('applications-graphics-symbolic', Gtk.IconSize.MENU))
+        custom.connect('clicked', lambda *_: (self.close(), dock.customize()))
+        footer.pack_end(custom, False, False, 0)
         root.add(footer)
+        self.render()
 
         self.reveal = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
                                    transition_duration=200 if settings()['animations'] and not dock.maximized else 0)
@@ -1898,12 +1930,10 @@ class ControlCenter:
         self.win.connect('key-press-event',
                          lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close() or True))
         self.win.connect('focus-out-event', lambda *_: GLib.timeout_add(150, self.lost_focus) and False)
-        area = primary_area()
         root.show_all()
-        width = root.get_preferred_width()[1]     # includes the shadow margins
-        height = root.get_preferred_height()[1]
-        y = area.y + area.height - BAR - height if dock.maximized else area.y + TOPBAR
-        self.win.move(area.x + area.width - width, y)
+        # Editing changes the height; a panel standing on the bottom bar must move with it.
+        self.win.connect('size-allocate', self.anchor)
+        self.win.move(*self.spot(root.get_preferred_width()[1], root.get_preferred_height()[1]))
         self.win.show_all()
         stamp = Gtk.get_current_event_time()
         if not stamp and isinstance(self.win.get_window(), GdkX11.X11Window):
@@ -1915,15 +1945,235 @@ class ControlCenter:
         # pending probes and keeps the shell's worker count bounded.
         WORKER.submit('control-probe', self.probe)
 
+    def spot(self, width, height):
+        area = primary_area()
+        y = area.y + area.height - BAR - height if self.dock.maximized else area.y + TOPBAR
+        return area.x + area.width - width, max(area.y, y)
+
+    def anchor(self, window, allocation):
+        if self.dock.maximized and self.win is not None:
+            window.move(*self.spot(allocation.width, allocation.height))
+
+    # --- tiles ---------------------------------------------------------------
+    def available(self, name):
+        return name != 'bluetooth' or bool(glob.glob('/sys/class/bluetooth/hci*'))
+
+    def render(self):
+        for child in self.grid.get_children():
+            child.destroy()
+        self.buttons = {}
+        shown = [item for item in self.layout if self.available(item[0])]
+        for name, column, row, span in tiles.pack(shown):
+            button = self.tile(name, span)
+            self.grid.attach(button, column, row, span, 1)
+            self.buttons[name] = button
+        # An invisible row keeps the four columns even when every tile in a row is narrow.
+        rows = 1 + max((row for _n, _c, row, _s in tiles.pack(shown)), default=0)
+        for column in range(tiles.COLUMNS):
+            self.grid.attach(Gtk.Box(), column, rows, 1, 1)
+        self.grid.show_all()
+        self.render_editor()
+        self.paint()
+
+    def tile(self, name, span):
+        title_, icon, _width = tiles.CATALOG[name]
+        button = (Gtk.Button if self.editing else Gtk.ToggleButton)(tooltip_text=title_)
+        style = button.get_style_context()
+        style.add_class('qs')
+        box = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER if span == 1 else Gtk.Align.FILL)
+        box.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
+        button.state_label = None
+        if span == 2:
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+            text.add(self.label(title_, 'module-title'))
+            button.state_label = self.label('', 'sub')
+            text.add(button.state_label)
+            box.add(text)
+        button.add(box)
+        if not self.editing:
+            button.connect('toggled', self.toggled, name)
+            return button
+        style.add_class('editing')
+        if name == self.picked:
+            style.add_class('picked')
+        button.connect('clicked', lambda *_: self.pick(name))
+        target = [Gtk.TargetEntry.new('meowos-tile', Gtk.TargetFlags.SAME_APP, 0)]
+        button.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, target, Gdk.DragAction.MOVE)
+        button.drag_dest_set(Gtk.DestDefaults.ALL, target, Gdk.DragAction.MOVE)
+
+        def begin(_widget, context):
+            self.dragging = True
+            Gtk.drag_set_icon_name(context, icon, 0, 0)
+
+        def end(*_):
+            self.dragging = False
+
+        def send(_widget, _context, data, *_):
+            data.set(data.get_target(), 8, name.encode())
+
+        def receive(_widget, context, _x, _y, data, _info, stamp):
+            moved = (data.get_data() or b'').decode(errors='ignore')
+            Gtk.drag_finish(context, True, False, stamp)
+            if moved in tiles.CATALOG and moved != name:
+                # Rebuild after GTK has finished with the widgets of this drag.
+                GLib.idle_add(self.change, tiles.move(self.layout, moved, tiles.position(self.layout, name)))
+        button.connect('drag-begin', begin)
+        button.connect('drag-end', end)
+        button.connect('drag-data-get', send)
+        button.connect('drag-data-received', receive)
+        return button
+
+    def set_editing(self, on):
+        self.editing = on
+        self.picked = None
+        self.edit_button.set_label('Done' if on else 'Edit')
+        self.render()
+
+    def pick(self, name):
+        self.picked = None if self.picked == name else name
+        self.render()
+
+    def change(self, layout):
+        if self.win is not None:
+            self.layout = layout
+            save_setting('tiles', layout)
+            self.render()
+        return False
+
+    def render_editor(self):
+        for child in self.editor.get_children():
+            child.destroy()
+        self.editor.set_visible(self.editing)
+        if not self.editing:
+            return
+
+        def chip(row, text, action, enabled=True, tip=None):
+            button = Gtk.Button(label=text, sensitive=enabled, tooltip_text=tip)
+            button.get_style_context().add_class('pill')
+            button.connect('clicked', lambda *_: action())
+            row.add(button)
+
+        name = self.picked if tiles.position(self.layout, self.picked) is not None else None
+        hint = Gtk.Label(label=tiles.CATALOG[name][0] if name else 'Drag to reorder, or select a tile', xalign=0)
+        hint.get_style_context().add_class('sub')
+        self.editor.add(hint)
+        at = tiles.position(self.layout, name) if name else 0
+        row = Gtk.Box(spacing=6)
+        chip(row, '\u25c0', lambda: self.change(tiles.move(self.layout, name, at - 1)), bool(name), 'Move earlier')
+        chip(row, '\u25b6', lambda: self.change(tiles.move(self.layout, name, at + 1)), bool(name), 'Move later')
+        chip(row, 'Resize', lambda: self.change(tiles.resize(self.layout, name)), bool(name))
+        chip(row, 'Remove', lambda: self.change(tiles.remove(self.layout, name)), bool(name))
+        self.editor.add(row)
+        spare = Gtk.Grid(column_spacing=4, row_spacing=4)
+        hidden = [key for key in tiles.CATALOG
+                  if tiles.position(self.layout, key) is None and self.available(key)]
+        for index, key in enumerate(hidden):
+            cell = Gtk.Box()
+            chip(cell, '+ ' + tiles.CATALOG[key][0], lambda k=key: self.change(tiles.add(self.layout, k)))
+            spare.attach(cell, index % 3, index // 3, 1, 1)
+        self.editor.add(spare)
+        row = Gtk.Box()
+        chip(row, 'Reset tiles', lambda: self.change([list(item) for item in tiles.DEFAULT]))
+        self.editor.add(row)
+        for child in self.editor.get_children():
+            child.show_all()
+
+    def toggled(self, button, name):
+        if self.filling:
+            return
+        on = button.get_active()
+
+        def command(*words):
+            WORKER.submit(name, lambda: run(*words))
+        if name == 'wifi':
+            command('nmcli', 'radio', 'wifi', 'on' if on else 'off')
+        elif name == 'bluetooth':
+            command('bluetoothctl', 'power', 'on' if on else 'off')
+        elif name == 'focus':
+            set_focus(on)
+        elif name == 'dark':
+            spawn(['meowos-theme', 'dark' if on else 'light'])
+        elif name == 'night':
+            save_setting('night', on)
+        elif name == 'mute':
+            command('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '1' if on else '0')
+        elif name == 'mic':
+            command('wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', '1' if on else '0')
+        elif name == 'awake':
+            WORKER.submit(name, lambda: keep_awake(on))
+        elif name == 'airplane':
+            command('nmcli', 'radio', 'all', 'off' if on else 'on')
+            self.state['wifi'] = not on
+        elif name == 'performance':
+            profile = PROFILES[(PROFILES.index(current_profile()) + 1) % len(PROFILES)]
+            self.state['profile'] = profile
+            spawn(['meowos-profile', profile])
+        else:                                   # one-shot actions, not switches
+            self.close()
+            if name == 'screenshot':
+                GLib.timeout_add(350, take_screenshot)    # after the panel has left the screen
+            else:
+                spawn(['meowos-tasks' if name == 'tasks' else 'meowos-wallpaper'])
+            return
+        self.state[name] = on
+        self.paint()
+
+    def paint(self):
+        """Show the last probed state on whatever tiles exist now."""
+        state = self.state
+        self.filling = True
+        try:
+            for name, button in self.buttons.items():
+                on = bool(state.get(name))
+                text = 'On' if on else 'Off'
+                sensitive = True
+                if name == 'dark':
+                    on = mode() != 'light' if 'dark' not in state else bool(state['dark'])
+                    text = 'On' if on else 'Off'
+                elif name == 'night':
+                    on = bool(state.get('night', settings()['night']))
+                    text = 'On' if on else 'Off'
+                elif name == 'wifi' and 'adapter' in state:
+                    sensitive = state['adapter']
+                    on = on and sensitive
+                    text = (state.get('network') or ('On' if on else 'Off')) if sensitive else 'No adapter'
+                elif name == 'airplane' and 'adapter' in state:
+                    sensitive = state['adapter']
+                    text = text if sensitive else 'No radio'
+                elif name in ('mute', 'mic') and name in state and state[name] is None:
+                    sensitive, on, text = False, False, 'No device'
+                elif name == 'performance':
+                    on, text = False, state.get('profile', current_profile()).title()
+                elif name in ('screenshot', 'tasks', 'wallpaper'):
+                    on, text = False, 'Open' if name != 'screenshot' else 'Capture'
+                if button.state_label is not None:
+                    button.state_label.set_text(text)
+                if not self.editing:
+                    button.set_sensitive(sensitive)
+                    button.set_active(on)
+        finally:
+            self.filling = False
+
     def probe(self):
+        def muted(device):
+            words = run('wpctl', 'get-volume', device).split()
+            return '[MUTED]' in words if len(words) > 1 else None
+        adapter = 'wifi' in run('nmcli', '-t', '-f', 'TYPE', 'device').split()
+        wifi = run('nmcli', 'radio', 'wifi') == 'enabled'
         state = {
-            'adapter': 'wifi' in run('nmcli', '-t', '-f', 'TYPE', 'device').split(),
-            'wifi': run('nmcli', 'radio', 'wifi') == 'enabled',
+            'adapter': adapter,
+            'wifi': wifi,
+            'airplane': adapter and not wifi,
             'network': next((line.split(':', 1)[1] for line in run(
                 'nmcli', '-t', '-f', 'TYPE,CONNECTION', 'device').splitlines()
                 if line.startswith(('wifi:', 'ethernet:')) and not line.endswith(':')), ''),
-            'bluetooth': self.bluetooth is not None and 'Powered: yes' in run('bluetoothctl', 'show'),
-            'focus': run('xfconf-query', '-c', 'xfce4-notifyd', '-p', '/do-not-disturb') == 'true',
+            'bluetooth': self.available('bluetooth') and 'Powered: yes' in run('bluetoothctl', 'show'),
+            'focus': focus_enabled(),
+            'mute': muted('@DEFAULT_AUDIO_SINK@'),
+            'mic': muted('@DEFAULT_AUDIO_SOURCE@'),
+            'awake': run('xfconf-query', '-c', 'xfce4-power-manager',
+                         '-p', '/xfce4-power-manager/presentation-mode') == 'true',
+            'profile': current_profile(),
             'volume': run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@').split(),
             'brightness': self.light.get(),
         }
@@ -1932,17 +2182,12 @@ class ControlCenter:
     def apply(self, state):
         if self.win is None:
             return False
+        volume = state.pop('volume')
+        brightness = state.pop('brightness')
+        self.state.update(state)
+        self.paint()
         self.filling = True
         try:
-            self.wifi[0].set_sensitive(state['adapter'])
-            self.wifi[0].set_active(state['adapter'] and state['wifi'])
-            off = ('On' if state['wifi'] else 'Off') if state['adapter'] else 'No adapter'
-            self.wifi[1].set_text(state['network'] or off)
-            for pair, key in ((self.bluetooth, 'bluetooth'), (self.focus, 'focus')):
-                if pair:
-                    pair[0].set_active(state[key])
-                    pair[1].set_text('On' if state[key] else 'Off')
-            volume = state['volume']
             level = None
             if len(volume) > 1:
                 try:
@@ -1953,7 +2198,7 @@ class ControlCenter:
             self.volume.set_value(level if level is not None else 0)
             self.volume.value_label.set_text(f'{self.volume.get_value():.0f}%' if level is not None else 'No device')
             self.brightness.set_sensitive(True)
-            self.brightness.set_value(state['brightness'])
+            self.brightness.set_value(brightness)
             self.brightness.value_label.set_text(f"{self.brightness.get_value():.0f}%")
         finally:
             self.filling = False
@@ -1968,38 +2213,6 @@ class ControlCenter:
         label = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12)
         label.get_style_context().add_class(name)
         return label
-
-    def link(self, parent, title_, icon, action):
-        row = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
-        orb = Gtk.ToggleButton(tooltip_text=title_, valign=Gtk.Align.CENTER)
-        orb.get_style_context().add_class('orb')
-        orb.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
-        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
-        state = self.label('', 'sub')
-        text.add(self.label(title_, 'module-title'))
-        text.add(state)
-
-        def toggled(button):
-            if not self.filling:
-                state.set_text('On' if button.get_active() else 'Off')
-                action(button.get_active())
-        orb.connect('toggled', toggled)
-        row.add(orb)
-        row.add(text)
-        parent.add(row)
-        return orb, state
-
-    def square(self, title_, icon, active, action):
-        button = Gtk.ToggleButton(active=active)
-        button.get_style_context().add_class('square')
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
-        box.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR))
-        label = Gtk.Label(label=title_)
-        label.get_style_context().add_class('sub')
-        box.add(label)
-        button.add(box)
-        button.connect('toggled', lambda b: action(b.get_active()))
-        return button
 
     def slider(self, title_, action):
         box = self.module()
@@ -2024,7 +2237,7 @@ class ControlCenter:
         return box, scale
 
     def lost_focus(self):
-        if self.win is not None and not self.win.is_active():
+        if self.win is not None and not self.win.is_active() and not self.dragging:
             self.dock.control_closed = GLib.get_monotonic_time()
             self.close()
         return False

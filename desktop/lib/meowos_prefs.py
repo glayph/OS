@@ -8,6 +8,8 @@ import os
 import re
 import tempfile
 
+import meowos_tiles
+
 # key: (default, allowed values). A bool default accepts only booleans.
 OPTIONS = {
     'size': ('compact', ('compact', 'medium', 'large')),
@@ -23,6 +25,7 @@ OPTIONS = {
     'week_start': ('sunday', ('sunday', 'monday')),
     'corners': ('round', ('round', 'soft', 'square')),
     'opacity': ('100', ('70', '85', '100')),
+    'tiles': (meowos_tiles.DEFAULT, None),
 }
 DEFAULTS = {key: default for key, (default, _allowed) in OPTIONS.items()}
 BAR_HEIGHTS = {'compact': 25, 'normal': 30, 'large': 36}
@@ -49,7 +52,11 @@ def clean(data):
         return result
     for key, (default, allowed) in OPTIONS.items():
         value = data.get(key)
-        if isinstance(default, bool):
+        if key == 'tiles':
+            layout = meowos_tiles.clean(value)
+            if layout is not None:
+                result[key] = layout
+        elif isinstance(default, bool):
             if isinstance(value, bool):
                 result[key] = value
         elif isinstance(value, str) and value in allowed:
