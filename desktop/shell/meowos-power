@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Meow OS power screen: lock, sleep, log out, restart and shut down in one quiet card.
+
+Replaces the stock XFCE logout dialog."""
+import fcntl
+import os
+import subprocess
+import sys
+
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+# (id, label, icon, commands run in order)
+ACTIONS = (
+    ('lock', 'Lock', 'system-lock-screen-symbolic', (['xflock4'],)),
+    ('sleep', 'Sleep', 'weather-clear-night-symbolic', (['xfce4-session-logout', '--suspend'],)),
+    ('logout', 'Log out', 'system-log-out-symbolic', (['xfce4-session-logout', '--logout'],)),
+    ('restart', 'Restart', 'view-refresh-symbolic', (['xfce4-session-logout', '--reboot'],)),
+    ('shutdown', 'Shut down', 'system-shutdown-symbolic', (['xfce4-session-logout', '--halt'],)),
+)
+FADE = 140000  # microseconds
+
+
+def dark():
+    conf = os.path.join(GLib.get_user_config_dir(), 'meowos')
+    for name in ('applied', 'mode'):
+        try:
+            with open(os.path.join(conf, name)) as handle:
+                return handle.read().strip() == 'dark'
+        except OSError:
+            pass
+    return False
+
+
+def stylesheet(night, composited):
+    card, fg, hover, border = (('#1b1e36', '#f2f3ff', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0.14)')
+                               if night else
+                               ('#fbfbff', '#15172b', 'rgba(91,72,224,0.10)', 'rgba(91,96,150,0.18)'))
+    shade = 'rgba(8,9,20,0.48)' if composited else '#14162a'
+    return f"""
+#meowos-power {{ background: {shade}; }}
+#meowos-power .card {{ background: {card}; border: 1px solid {border}; border-radius: 24px; padding: 18px;
+                      box-shadow: 0 18px 46px rgba(0,0,0,0.32); }}
+#meowos-power button {{ background: transparent; background-image: none; border: 2px solid transparent;
+                       border-radius: 18px; box-shadow: none; text-shadow: none; padding: 14px 6px 10px;
+                       min-width: 84px; color: {fg}; }}
+#meowos-power button:hover, #meowos-power button:focus {{ background-color: {hover}; outline: none; }}
+#meowos-power button:focus {{ border-color: #8b7cff; }}
+#meowos-power label {{ color: {fg}; font-size: 10pt; font-weight: 500; }}
+""".encode()
+
+
+class Power:
+    def __init__(self):
+        screen = Gdk.Screen.get_default()
+        composited = screen.is_composited()
+        provider = Gtk.CssProvider()
+        provider.load_from_data(stylesheet(dark(), composited))
+        Gtk.StyleContext.add_provider_for_screen(screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+
+        # A popup is not managed by the window manager: no title bar, no animation of its own.
+        self.win = Gtk.Window(type=Gtk.WindowType.POPUP, name='meowos-power')
+        visual = screen.get_rgba_visual()
+        if composited and visual:
+            self.win.set_visual(visual)
+        root = screen.get_root_window()
+        width, height = root.get_width(), root.get_height()
+        self.win.set_default_size(width, height)
+        self.win.move(0, 0)
+
+        card = Gtk.Box(spacing=6)
+        card.get_style_context().add_class('card')
+        self.buttons = []
+        for name, label, icon, commands in ACTIONS:
+            button = Gtk.Button()
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DIALOG)
+            image.set_pixel_size(30)
+            box.add(image)
+            box.add(Gtk.Label(label=label))
+            button.add(box)
+            button.connect('clicked', lambda _b, c=commands: self.run(c))
+            card.add(button)
+            self.buttons.append(button)
+
+        # Centre the card on the primary monitor, not between two screens.
+        display = screen.get_display()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        area = monitor.get_geometry()
+        card.show_all()
+        card_width, card_height = card.get_preferred_width()[1], card.get_preferred_height()[1]
+        fixed = Gtk.Fixed()
+        fixed.put(card, area.x + max(0, (area.width - card_width) // 2),
+                  area.y + max(0, (area.height - card_height) // 2))
+        self.win.add(fixed)
+        self.card = card
+
+        self.win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+        self.win.connect('key-press-event', self.key)
+        self.win.connect('button-press-event', self.clicked_outside)
+        Gtk.Widget.set_opacity(self.win, 0)
+        self.win.show_all()
+        self.started = None
+        self.win.add_tick_callback(self.fade)
+        self.tries = 0
+        if not self.grab():
+            GLib.timeout_add(50, self.retry_grab)
+
+    def fade(self, widget, clock):
+        now = clock.get_frame_time()
+        self.started = self.started or now
+        progress = min(1.0, (now - self.started) / FADE)
+        Gtk.Widget.set_opacity(widget, 1 - (1 - progress) ** 3)
+        return progress < 1.0
+
+    def grab(self):
+        seat = Gdk.Display.get_default().get_default_seat()
+        status = seat.grab(self.win.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
+        if status != Gdk.GrabStatus.SUCCESS:
+            return False
+        self.buttons[0].grab_focus()
+        return True
+
+    def retry_grab(self):
+        # A menu that opened this screen may still hold the pointer for a moment.
+        self.tries += 1
+        if self.grab():
+            return False
+        if self.tries < 20:
+            return True
+        Gtk.main_quit()  # without the keyboard the screen could not be closed
+        return False
+
+    def key(self, _window, event):
+        if event.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
+        step = {Gdk.KEY_Left: -1, Gdk.KEY_Right: 1}.get(event.keyval)
+        if step:
+            focused = self.win.get_focus()
+            at = self.buttons.index(focused) if focused in self.buttons else 0
+            self.buttons[(at + step) % len(self.buttons)].grab_focus()
+            return True
+        return False
+
+    def clicked_outside(self, _window, event):
+        area = self.card.get_allocation()
+        if not (area.x <= event.x_root < area.x + area.width and area.y <= event.y_root < area.y + area.height):
+            Gtk.main_quit()
+        return False
+
+    def run(self, commands):
+        Gdk.Display.get_default().get_default_seat().ungrab()
+        self.win.hide()
+        Gdk.flush()
+        for command in commands:
+            try:
+                subprocess.Popen(command, start_new_session=True)
+            except OSError as error:
+                print(f'meowos-power: {command[0]}: {error}', file=sys.stderr)
+        Gtk.main_quit()
+
+
+def main():
+    # Pressing the shortcut twice must not stack two screens.
+    lock = open(os.path.join(GLib.get_user_runtime_dir(), 'meowos-power.lock'), 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    Power()
+    Gtk.main()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

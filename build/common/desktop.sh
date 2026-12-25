@@ -30,6 +30,10 @@ for parent in tree.iter('property'):
     for item in list(parent):
         if item.get('name') in ('<Alt>Tab', '<Alt><Shift>Tab', '<Primary>Escape', '<Super>Tab'):
             parent.remove(item)
+# Ctrl+Alt+Del and friends open the Meow OS power screen, not the stock XFCE dialog.
+for item in tree.iter('property'):
+    if item.get('value') in ('xfce4-session-logout', 'xfce4-session-logout --fast'):
+        item.set('value', 'meowos-power')
 tree.write(path, encoding='UTF-8', xml_declaration=True)
 PY
 if [[ -f $R/etc/xdg/autostart/blueman.desktop ]]; then
@@ -72,7 +76,7 @@ install -Dm644 "$D/shell/meowos_windows.py" "$R/usr/local/lib/meowos/meowos_wind
 for f in meowos-tasks meowos-disks; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
-for f in meowos-dock meowos-wallpaper meowos-displays; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
+for f in meowos-dock meowos-wallpaper meowos-displays meowos-power; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
 for f in meowos-dock meowos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
 install -Dm644 "$D/shell/meowos-wallpaper.desktop" "$R/usr/share/applications/meowos-wallpaper.desktop"
 install -Dm644 "$D/shell/meowos-customize.desktop" "$R/usr/share/applications/meowos-customize.desktop"

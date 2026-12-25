@@ -1014,7 +1014,7 @@ class StartMenu:
                                     ellipsize=Pango.EllipsizeMode.END), True, True, 0)
         for icon, tip, command in (('emblem-system-symbolic', 'Settings', ['meowos-settings']),
                                    ('system-lock-screen-symbolic', 'Lock', ['xflock4']),
-                                   ('system-shutdown-symbolic', 'Power', ['xfce4-session-logout'])):
+                                   ('system-shutdown-symbolic', 'Power', ['meowos-power'])):
             button = Gtk.Button(tooltip_text=tip, valign=Gtk.Align.CENTER)
             button.get_style_context().add_class('round')
             button.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
@@ -1309,7 +1309,7 @@ class ControlCenter:
             label = Gtk.Label(label=battery().split('\u00b7')[0].strip())
             label.get_style_context().add_class('sub')
             footer.pack_start(label, False, False, 4)
-        for icon, tip, command in (('system-shutdown-symbolic', 'Power', ['xfce4-session-logout']),
+        for icon, tip, command in (('system-shutdown-symbolic', 'Power', ['meowos-power']),
                                    ('system-lock-screen-symbolic', 'Lock', ['xflock4']),
                                    ('emblem-system-symbolic', 'Settings', ['meowos-settings'])):
             button = Gtk.Button(tooltip_text=tip)
