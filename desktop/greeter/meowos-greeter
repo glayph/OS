@@ -150,16 +150,26 @@ class Greeter:
         column.add(self.card)
         layers.add_overlay(column)
 
-        power = Gtk.Box(spacing=4, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=16)
+        power = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=16)
+        power.get_style_context().add_class('power-actions')
         for icon, tip, allowed, action in (
                 ('weather-clear-night-symbolic', 'Sleep', LightDM.get_can_suspend, LightDM.suspend),
                 ('view-refresh-symbolic', 'Restart', LightDM.get_can_restart, LightDM.restart),
                 ('system-shutdown-symbolic', 'Shut down', LightDM.get_can_shutdown, LightDM.shutdown)):
-            if allowed():
-                item = Gtk.Button(tooltip_text=tip)
-                item.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
-                item.connect('clicked', lambda _b, a=action, t=tip: self.run_power_action(a, t))
-                power.add(item)
+            try:
+                available = bool(allowed())
+            except Exception:
+                available = False
+            item = Gtk.Button(tooltip_text=tip if available else f'{tip} is unavailable on this device')
+            item.set_sensitive(available)
+            item.set_can_focus(True)
+            item.set_size_request(42, 42)
+            item.set_accessible_name(tip)
+            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
+            item.add(image)
+            item.connect('clicked', lambda _b, a=action, check=allowed, t=tip:
+                         self.run_power_action(a, check, t))
+            power.add(item)
         layers.add_overlay(power)
         window.add(layers)
         self.secondary_wins = []
@@ -200,8 +210,12 @@ class Greeter:
         self.animate(0, 40)
         self.start_auth()
 
-    def run_power_action(self, action, tip):
+    def run_power_action(self, action, allowed, tip):
         try:
+            if not bool(allowed()):
+                self.message.get_style_context().add_class('error')
+                self.message.set_text(f'{tip} is not supported by this device.')
+                return
             action()
         except Exception as error:
             print(f'meowos-greeter: power action {tip} failed: {error}', file=sys.stderr)
