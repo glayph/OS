@@ -15,8 +15,8 @@ strings:
     versionedName: Meow OS 2.0
     shortVersionedName: Meow OS 2.0
     bootloaderEntryName: Meow OS
-    productUrl: https://github.com/meow/OS
-    supportUrl: https://github.com/meow/OS/issues
+    productUrl: https://github.com/glayph/OS
+    supportUrl: https://github.com/glayph/OS/issues
 images:
     productIcon: logo.png
     productLogo: logo.png

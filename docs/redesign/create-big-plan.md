@@ -1,6 +1,6 @@
 # Meow OS "Aurora Glass" Redesign: A to Z প্ল্যান
 
-Repo: `meow/OS`, branch `main`
+Repo: `glayph/OS`, branch `main`
 
 ## ০. বর্তমান অবস্থা
 
