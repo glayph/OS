@@ -655,6 +655,7 @@ class Dock:
         self.customizer = None
         self.menu = None
         self.full = False
+        self.covered = False       # a fullscreen window has the focus
         self.control = None
         self.control_closed = 0
         self.night_applied = False
@@ -1066,7 +1067,8 @@ class Dock:
         if layout_changed:
             self.shown = layout
             self.rebuild(groups, others)
-        self._group_windows = groups
+        # Ids only: libwnck crashes if Python drops the last reference to a closed window.
+        self._group_windows = {app: {w.get_xid() for w in found} for app, found in groups.items()}
         # A focus change only moves the highlight: the buttons, tooltips and previews stay.
         for app_id, button in self.buttons.items():
             windows = groups.get(app_id, [])
@@ -1083,8 +1085,15 @@ class Dock:
         self.full = self.maximized = maximized
         self.lead.set_visible(maximized)
         self.tail.set_visible(maximized)
+        covered = self.fullscreen_active()
+        if covered != self.covered:
+            self.covered = covered
+            self.close_popups()
+            self.win.set_visible(not covered)
+            self._last_placement = self.strut_values = None    # a remapped window is placed afresh
         if self.topbar:
-            self.topbar.win.set_visible(not maximized)    # an unmapped window reserves no space
+            # an unmapped window reserves no space
+            self.topbar.win.set_visible(not maximized and not covered)
         placement_changed = self.place()
         # Focus changes do not move Dock buttons. Recomputing every window's
         # animation target on every focus event caused O(windows) idle work.
@@ -1094,13 +1103,20 @@ class Dock:
             self._dock_target_timer = GLib.timeout_add(100, self.update_minimize_targets)
         return False
 
+    def fullscreen_active(self):
+        """Videos and games own the whole screen; the shell's keep-above surfaces step aside."""
+        window = self.screen.get_active_window()
+        return bool(window is not None and window.is_fullscreen() and on_primary(window))
+
     def on_active_window_changed(self, *_):
         """Update active markers without rescanning every managed window."""
+        if self.fullscreen_active() != self.covered:
+            self.queue()
         active = self.screen.get_active_window()
         for app_id, button in self.buttons.items():
             windows = self._group_windows.get(app_id, ())
             style = button.get_style_context()
-            if active in windows:
+            if active is not None and active.get_xid() in windows:
                 style.add_class('active')
             else:
                 style.remove_class('active')
@@ -1157,7 +1173,9 @@ class Dock:
             context.remove_class('full')
             self.set_margin(MARGIN)          # room for the soft shadow
             self.bar.set_size_request(-1, BAR - MARGIN)
-            width = min(self.bar.get_preferred_width()[1] + 2 * MARGIN, area.width)
+            # GTK 3 preferred sizes already include the margins; adding them again pushed
+            # the floating dock left of centre.
+            width = max(1, min(self.bar.get_preferred_width()[1], area.width))
             height = BAR + MARGIN
             x, y = area.x + (area.width - width) // 2, area.y + area.height - BAR - MARGIN
             if current['dock_align'] == 'left':
