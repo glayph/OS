@@ -5,7 +5,9 @@ cd "$(dirname "$0")/.." || exit 1
 fail=0
 ok() { echo "PASS  $1"; }
 bad() { echo "FAIL  $1"; fail=1; }
-check() { local n=$1; shift; if "$@" >/tmp/check.out 2>&1; then ok "$n"; else bad "$n"; sed 's/^/      /' /tmp/check.out | head -20; fi; }
+check() { local n=$1; shift; if "$@" >/tmp/check.out 2>&1; then ok "$n"; else bad "$n"; sed 's/^/      /' /tmp/check.out | head -20
+         # In GitHub Actions, put the reason in an annotation as well.
+         [[ -z ${GITHUB_ACTIONS:-} ]] || echo "::error::$n: $(tail -8 /tmp/check.out | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; fi; }
 
 mapfile -t scripts < <(grep -rlE '^#!/usr/bin/env bash' build installer desktop system tests iso)
 for f in "${scripts[@]}" system/boot/startx.sh iso/airootfs/root/.bash_profile; do check "bash -n $f" bash -n "$f"; done
