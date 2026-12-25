@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Layout decisions of meowos-displays, from captured xrandr output."""
+import importlib.machinery
+import importlib.util
+import pathlib
+import unittest
+
+path = str(pathlib.Path(__file__).parent.parent / 'desktop/shell/meowos-displays')
+loader = importlib.machinery.SourceFileLoader('displays', path)
+displays = importlib.util.module_from_spec(importlib.util.spec_from_loader('displays', loader))
+loader.exec_module(displays)
+
+
+def plan(*lines):
+    return ' '.join(displays.plan(displays.parse('\n'.join(lines))))
+
+
+class Layout(unittest.TestCase):
+    def test_single_screen_is_left_alone(self):
+        self.assertEqual(plan('eDP-1 connected primary 1920x1080+0+0 (normal) 344mm x 193mm'), '')
+
+    def test_mirrored_screens_are_extended(self):
+        self.assertEqual(plan('HDMI-1 connected 1920x1080+0+0', 'eDP-1 connected 1920x1080+0+0'),
+                         '--output eDP-1 --auto --primary --pos 0x0 --output HDMI-1 --auto --right-of eDP-1')
+
+    def test_new_screen_is_switched_on(self):
+        self.assertIn('--output DP-1 --auto --right-of eDP-1',
+                      plan('eDP-1 connected primary 1920x1080+0+0', 'DP-1 connected (normal left)'))
+
+    def test_unplugged_screen_is_switched_off(self):
+        self.assertIn('--output DP-1 --off',
+                      plan('eDP-1 connected primary 1920x1080+0+0', 'DP-1 disconnected 1920x1080+1920+0'))
+
+    def test_extended_layout_is_kept(self):
+        self.assertEqual(plan('eDP-1 connected primary 1920x1080+0+0', 'DP-1 connected 1280x1024+1920+0'), '')
+
+
+if __name__ == '__main__':
+    unittest.main()

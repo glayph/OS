@@ -431,6 +431,15 @@ class Dock:
         self.taskview = meowos_windows.TaskView(self.thumbs, lambda: mode() != 'light')
         self.refresh()
         self.win.show_all()
+        self.plugged = connectors()
+        GLib.timeout_add_seconds(2, self.check_cables)
+
+    def check_cables(self):
+        now = connectors()
+        if now != self.plugged:
+            self.plugged = now
+            WORKER.submit('displays', lambda: run('meowos-displays', '--hotplug'))
+        return True
 
     # --- state -------------------------------------------------------------
     def load_pins(self):
@@ -592,6 +601,7 @@ class Dock:
         self._win_handlers[xid] = (
             window.connect('state-changed', lambda *_: self.queue()),
             window.connect('workspace-changed', lambda *_: self.queue()),
+            window.connect('geometry-changed', lambda w: w.is_maximized() and self.queue()),
         )
 
     def on_window_opened(self, _screen, window):
@@ -685,6 +695,7 @@ class Dock:
                 style.add_class(name) if on else style.remove_class(name)
         space = self.screen.get_active_workspace()
         maximized = any(w.is_maximized() and not w.is_minimized() and (space is None or w.is_on_workspace(space))
+                        and on_primary(w)
                         for ws in groups.values() for w in ws)
         if maximized != self.maximized:
             self.close_popups()
@@ -1558,6 +1569,16 @@ def primary_area():
     return all_monitor_areas()[0]
 
 
+def on_primary(window):
+    """Wnck reports physical pixels, GDK logical ones."""
+    display = Gdk.Display.get_default()
+    monitor = display.get_primary_monitor() or display.get_monitor(0)
+    area, scale = monitor.get_geometry(), monitor.get_scale_factor()
+    x, y, width, height = window.get_geometry()
+    return (area.x <= (x + width / 2) / scale < area.x + area.width
+            and area.y <= (y + height / 2) / scale < area.y + area.height)
+
+
 def network_icon(root='/sys/class/net'):
     """Wired, wireless or offline, read from sysfs so that it costs no subprocess."""
     wireless = False
@@ -1645,9 +1666,10 @@ class TopBar:
         window = self.win.get_window()
         if not isinstance(window, GdkX11.X11Window):
             return
-        xid = str(window.get_xid())
+        xid, scale = str(window.get_xid()), self.win.get_scale_factor()
         spawn(['xprop', '-id', xid, '-f', '_NET_WM_STRUT_PARTIAL', '32c', '-set', '_NET_WM_STRUT_PARTIAL',
-               f'0, 0, {area.y + TOPBAR}, 0, 0, 0, 0, 0, {area.x}, {area.x + area.width - 1}, 0, 0'])
+               f'0, 0, {(area.y + TOPBAR) * scale}, 0, 0, 0, 0, 0, '
+               f'{area.x * scale}, {(area.x + area.width) * scale - 1}, 0, 0'])
 
     def tick(self, force=False):
         """Checks each second, so the minute never lags; redraws only when the text changes."""
@@ -1665,6 +1687,18 @@ class TopBar:
             show_status(self.status, names)
             show_status(self.dock.status, names)
         return True
+
+
+def connectors(root='/sys/class/drm'):
+    """Which video outputs have a cable in them; reading sysfs costs no subprocess."""
+    found = []
+    for path in sorted(glob.glob(root + '/card*-*/status')):
+        try:
+            with open(path) as f:
+                found.append((path, f.read().strip()))
+        except OSError:
+            pass
+    return found
 
 
 class Desktop:

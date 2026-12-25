@@ -16,6 +16,7 @@ if [[ ! -e $conf/initialised ]]; then
 fi
 # Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
 command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
+meowos-displays --login
 meowos-theme apply
 meowos-profile start
 # Auto theme: a systemd user timer, so nothing of ours stays resident.

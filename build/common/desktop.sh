@@ -72,7 +72,7 @@ install -Dm644 "$D/shell/meowos_windows.py" "$R/usr/local/lib/meowos/meowos_wind
 for f in meowos-tasks meowos-disks; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
-for f in meowos-dock meowos-wallpaper; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
+for f in meowos-dock meowos-wallpaper meowos-displays; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
 for f in meowos-dock meowos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
 install -Dm644 "$D/shell/meowos-wallpaper.desktop" "$R/usr/share/applications/meowos-wallpaper.desktop"
 install -Dm644 "$D/shell/meowos-customize.desktop" "$R/usr/share/applications/meowos-customize.desktop"

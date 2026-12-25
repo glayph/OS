@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Put every connected monitor to use, side by side.
+
+X starts extra screens as copies of the first and leaves hot-plugged ones off.
+--login fixes that unless the user saved a layout in Display settings;
+--hotplug runs when a cable is plugged or pulled.
+"""
+import re
+import subprocess
+import sys
+
+OUTPUT = re.compile(r'^(\S+) (connected|disconnected)( primary)?(?: (\d+x\d+\+\d+\+\d+))?')
+
+
+def parse(query):
+    """[(name, connected, primary, geometry or None)] from `xrandr --query`."""
+    return [(m[1], m[2] == 'connected', bool(m[3]), m[4])
+            for m in map(OUTPUT.match, query.splitlines()) if m]
+
+
+def plan(outputs):
+    """xrandr arguments that extend the desktop, or [] when nothing needs to change."""
+    connected = [o for o in outputs if o[1]]
+    stale = [o[0] for o in outputs if not o[1] and o[3]]
+    origins = [o[3].split('+', 1)[1] for o in connected if o[3]]
+    if not stale and len(origins) == len(connected) == len(set(origins)):
+        return []
+    if not connected:
+        return []
+    # Keep the current primary; otherwise the built-in panel of a laptop.
+    connected.sort(key=lambda o: (not o[2], not o[0].upper().startswith(('EDP', 'LVDS', 'DSI')), o[3] is None))
+    args, previous = [], None
+    for name, *_ in connected:
+        args += ['--output', name, '--auto']
+        args += ['--right-of', previous] if previous else ['--primary', '--pos', '0x0']
+        previous = name
+    for name in stale:
+        args += ['--output', name, '--off']
+    return args
+
+
+def output(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def main(mode):
+    # A layout chosen in Display settings wins at login: xfsettingsd restores it.
+    if mode == '--login' and '/Default/' in output('xfconf-query', '-c', 'displays', '-l'):
+        return 0
+    args = plan(parse(output('xrandr', '--query')))
+    return subprocess.run(['xrandr', *args]).returncode if args else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else '--hotplug'))

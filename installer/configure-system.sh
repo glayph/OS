@@ -33,6 +33,7 @@ install_files() {
     run install -Dm755 "$d/shell/meowos-dock" "$t/usr/local/bin/meowos-dock"
     run install -Dm644 "$d/shell/meowos_windows.py" "$t/usr/local/lib/meowos/meowos_windows.py"
     run install -Dm755 "$d/shell/meowos-wallpaper" "$t/usr/local/bin/meowos-wallpaper"
+    run install -Dm755 "$d/shell/meowos-displays" "$t/usr/local/bin/meowos-displays"
     run install -Dm644 "$d/shell/meowos-dock.desktop" "$t/etc/xdg/autostart/meowos-dock.desktop"
     run install -Dm644 "$d/shell/meowos-live.desktop" "$t/etc/xdg/autostart/meowos-live.desktop"
     run install -Dm644 "$d/shell/meowos-wallpaper.desktop" "$t/usr/share/applications/meowos-wallpaper.desktop"
