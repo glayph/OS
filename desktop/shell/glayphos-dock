@@ -319,6 +319,7 @@ class Dock:
         self.menu = None
         self.full = False
         self.control = None
+        self.control_closed = 0
         self.night_applied = False
         self.pins = self.load_pins()
         self.track_new()
@@ -417,7 +418,7 @@ class Dock:
             ICON, BAR = size
             self.shown = None
         if current['night'] != self.night_applied:
-            night_light(current['night'])
+            WORKER.submit('screen', apply_screen)
             self.night_applied = current['night']
 
     def close_popups(self):
@@ -477,7 +478,8 @@ class Dock:
     def toggle_control(self):
         if self.control:
             self.control.close()
-        else:
+        # The click that took its focus away has just closed it: leave it closed.
+        elif GLib.get_monotonic_time() - self.control_closed > 350000:
             self.control = ControlCenter(self)
 
     def load_css(self):
@@ -1047,11 +1049,55 @@ class StartMenu:
             GLib.timeout_add(150, lambda: setattr(self.dock, 'menu', None))
 
 
-def night_light(on):
-    gamma = '1.0:0.86:0.68' if on else '1.0:1.0:1.0'
+class Worker:
+    """Runs slow helpers off the UI thread, one at a time. A newer request with the same
+    name replaces the waiting one, so dragging a slider never builds up a queue."""
+
+    def __init__(self):
+        self.jobs = {}
+        self.lock = threading.Lock()
+        self.busy = False
+
+    def submit(self, name, job):
+        with self.lock:
+            self.jobs.pop(name, None)
+            self.jobs[name] = job
+            if self.busy:
+                return
+            self.busy = True
+        threading.Thread(target=self.drain, daemon=True).start()
+
+    def drain(self):
+        while True:
+            with self.lock:
+                if not self.jobs:
+                    self.busy = False
+                    return
+                job = self.jobs.pop(next(iter(self.jobs)))
+            try:
+                job()
+            except (OSError, ValueError) as error:
+                print('glayphos-dock:', error, file=sys.stderr)
+
+
+WORKER = Worker()
+
+
+def software_brightness():
+    try:
+        with open(os.path.join(CONF, 'brightness')) as f:
+            return max(10, min(100, int(f.read())))
+    except (OSError, ValueError):
+        return 100
+
+
+def apply_screen():
+    """xrandr sets gamma and software brightness in one go; setting one alone resets the other."""
+    gamma = '1.0:0.86:0.68' if settings()['night'] else '1.0:1.0:1.0'
+    dim = 100 if glob.glob('/sys/class/backlight/*') else software_brightness()
     for line in run('xrandr', '--query').splitlines():
         if ' connected' in line:
-            run('xrandr', '--output', line.split()[0], '--gamma', gamma)
+            run('xrandr', '--output', line.split()[0], '--brightness', f'{dim / 100:.2f}', '--gamma', gamma)
 
 
 class Brightness:
@@ -1065,10 +1111,7 @@ class Brightness:
         if self.device:
             with open(self.device + '/brightness') as now, open(self.device + '/max_brightness') as top:
                 return 100 * int(now.read()) / int(top.read())
-        for line in run('xrandr', '--verbose').splitlines():
-            if line.strip().startswith('Brightness:'):
-                return 100 * float(line.split()[1]) or 100
-        return 100
+        return software_brightness()
 
     def set(self, percent):
         percent = max(10, min(100, percent))     # never fully black
@@ -1079,9 +1122,10 @@ class Brightness:
                 'org.freedesktop.login1.Session', 'SetBrightness', 'ssu', 'backlight',
                 os.path.basename(self.device), str(value))
             return
-        for line in run('xrandr', '--query').splitlines():
-            if ' connected' in line:
-                run('xrandr', '--output', line.split()[0], '--brightness', f'{percent / 100:.2f}')
+        os.makedirs(CONF, exist_ok=True)
+        with open(os.path.join(CONF, 'brightness'), 'w') as f:
+            f.write(str(int(percent)))
+        apply_screen()
 
 
 def battery():
@@ -1115,16 +1159,19 @@ class ControlCenter:
             root.set_property('margin-' + side, size)
 
         upper = Gtk.Box(spacing=8, homogeneous=True)
-        links = self.module(spacing=10)
+        links = self.module(spacing=4)
+        links.set_homogeneous(True)      # spread over the card: no empty space below
         self.wifi = self.link(links, 'Wi-Fi', 'network-wireless-symbolic',
-                              lambda on: run('nmcli', 'radio', 'wifi', 'on' if on else 'off'))
+                              lambda on: WORKER.submit('wifi', lambda: run('nmcli', 'radio', 'wifi', 'on' if on else 'off')))
         self.bluetooth = None
         if glob.glob('/sys/class/bluetooth/hci*'):
             self.bluetooth = self.link(links, 'Bluetooth', 'bluetooth-active-symbolic',
-                                       lambda on: run('bluetoothctl', 'power', 'on' if on else 'off'))
+                                       lambda on: WORKER.submit(
+                                           'bluetooth', lambda: run('bluetoothctl', 'power', 'on' if on else 'off')))
         self.focus = self.link(links, 'Focus', 'notifications-disabled-symbolic',
-                               lambda on: run('xfconf-query', '-c', 'xfce4-notifyd', '-p', '/do-not-disturb', '-n',
-                                              '-t', 'bool', '-s', 'true' if on else 'false'))
+                               lambda on: WORKER.submit(
+                                   'focus', lambda: run('xfconf-query', '-c', 'xfce4-notifyd', '-p', '/do-not-disturb',
+                                                        '-n', '-t', 'bool', '-s', 'true' if on else 'false')))
         upper.add(links)
         squares = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, homogeneous=True)
         squares.add(self.square('Dark mode', 'weather-clear-night-symbolic', mode() != 'light',
@@ -1174,12 +1221,16 @@ class ControlCenter:
         y = area.y + area.height - BAR - height if dock.maximized else area.y + TOPBAR
         self.win.move(area.x + area.width - width, y)
         self.win.show_all()
-        self.win.present_with_time(Gtk.get_current_event_time())
+        stamp = Gtk.get_current_event_time()
+        if not stamp and isinstance(self.win.get_window(), GdkX11.X11Window):
+            stamp = GdkX11.x11_get_server_time(self.win.get_window())      # opened by a shortcut
+        self.win.present_with_time(stamp)
         self.reveal.set_reveal_child(True)
         threading.Thread(target=self.probe, daemon=True).start()
 
     def probe(self):
         state = {
+            'adapter': 'wifi' in run('nmcli', '-t', '-f', 'TYPE', 'device').split(),
             'wifi': run('nmcli', 'radio', 'wifi') == 'enabled',
             'network': next((line.split(':', 1)[1] for line in run(
                 'nmcli', '-t', '-f', 'TYPE,CONNECTION', 'device').splitlines()
@@ -1195,8 +1246,10 @@ class ControlCenter:
         if self.win is None:
             return False
         self.filling = True
-        self.wifi[0].set_active(state['wifi'])
-        self.wifi[1].set_text(state['network'] or ('On' if state['wifi'] else 'Off'))
+        self.wifi[0].set_sensitive(state['adapter'])
+        self.wifi[0].set_active(state['adapter'] and state['wifi'])
+        off = ('On' if state['wifi'] else 'Off') if state['adapter'] else 'No adapter'
+        self.wifi[1].set_text(state['network'] or off)
         for pair, key in ((self.bluetooth, 'bluetooth'), (self.focus, 'focus')):
             if pair:
                 pair[0].set_active(state[key])
@@ -1204,8 +1257,10 @@ class ControlCenter:
         volume = state['volume']
         self.volume.set_sensitive(len(volume) > 1)
         self.volume.set_value(float(volume[1]) * 100 if len(volume) > 1 else 0)
+        self.volume.value_label.set_text(f'{self.volume.get_value():.0f}%' if len(volume) > 1 else 'No device')
         self.brightness.set_sensitive(True)
         self.brightness.set_value(state['brightness'])
+        self.brightness.value_label.set_text(f"{self.brightness.get_value():.0f}%")
         self.filling = False
         return False
 
@@ -1220,7 +1275,7 @@ class ControlCenter:
         return label
 
     def link(self, parent, title_, icon, action):
-        row = Gtk.Box(spacing=8)
+        row = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
         orb = Gtk.ToggleButton(tooltip_text=title_, valign=Gtk.Align.CENTER)
         orb.get_style_context().add_class('orb')
         orb.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
@@ -1253,16 +1308,29 @@ class ControlCenter:
 
     def slider(self, title_, action):
         box = self.module()
-        box.add(self.label(title_, 'module-title'))
+        head = Gtk.Box()
+        head.pack_start(self.label(title_, 'module-title'), True, True, 0)
+        shown = Gtk.Label()
+        shown.get_style_context().add_class('sub')
+        head.pack_end(shown, False, False, 0)
+        box.add(head)
         scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
         scale.set_draw_value(False)
         scale.set_sensitive(False)
-        scale.connect('value-changed', lambda s: None if self.filling else action(s.get_value()))
+        scale.value_label = shown
+
+        def changed(widget):
+            value = widget.get_value()
+            shown.set_text(f'{value:.0f}%')
+            if not self.filling:
+                WORKER.submit(title_, lambda: action(value))
+        scale.connect('value-changed', changed)
         box.add(scale)
         return box, scale
 
     def lost_focus(self):
         if self.win is not None and not self.win.is_active():
+            self.dock.control_closed = GLib.get_monotonic_time()
             self.close()
         return False
 
@@ -1270,7 +1338,7 @@ class ControlCenter:
         if self.win is not None:
             window, self.win = self.win, None
             window.destroy()
-            GLib.timeout_add(200, lambda: setattr(self.dock, 'control', None))
+            self.dock.control = None
 
 
 ACCENTS = ['', '#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f59e0b', '#22c55e', '#14b8a6']
