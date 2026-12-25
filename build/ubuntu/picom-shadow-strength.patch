@@ -27,7 +27,7 @@ diff -ru a/src/config.h b/src/config.h
 -	       a->full_shadow == b->full_shadow && a->shader == b->shader;
 +	       a->full_shadow == b->full_shadow && a->shader == b->shader &&
 +	       (a->shadow_strength == b->shadow_strength ||
-+	        (safe_isnan(a->shadow_strength) && safe_isnan(b->shadow_strength)));
++	        (__builtin_isnan(a->shadow_strength) && __builtin_isnan(b->shadow_strength)));
  }
  
  /// Structure representing all options.
