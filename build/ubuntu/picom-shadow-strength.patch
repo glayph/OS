@@ -104,3 +104,127 @@ diff -ru a/src/wm/win.h b/src/wm/win.h
  	    .shader = maybe.shader ? maybe.shader : def.shader,
  	};
  	win_script_fold(maybe.animations, def.animations, ret.animations);
+
+# Dock-targeted minimize/restore coordinates for Picom script animations.
+diff -ru a/src/atom.h b/src/atom.h
+--- a/src/atom.h
++++ b/src/atom.h
+@@ -49,7 +49,8 @@
+ 	_NET_WM_STATE_FULLSCREEN, \
+ 	_NET_WM_BYPASS_COMPOSITOR, \
+ 	UTF8_STRING, \
+-	C_STRING
++	C_STRING, \
++	_MEOWOS_DOCK_TARGET
+ // clang-format on
+ 
+ #define ATOM_DEF(x) xcb_atom_t a##x
+
+diff -ru a/src/wm/win.h b/src/wm/win.h
+--- a/src/wm/win.h
++++ b/src/wm/win.h
+@@ -4,7 +4,8 @@
+ // Copyright (c) 2018 Yuxuan Shui <yshuiv7@gmail.com>
+ 
+ #pragma once
+-#include <stdbool.h>
++#include <stdbool.h>
++#include <stdint.h>
+ #include <xcb/damage.h>
+ #include <xcb/render.h>
+ #include <xcb/xcb.h>
+@@ -210,9 +210,12 @@
+ 	/// Cached value of opacity window attribute.
+ 	opacity_t opacity_prop;
+ 	/// Last window opacity value set by the rules.
+-	double opacity_set;
+-
+-	float border_col[4];
++	double opacity_set;
++	bool meowos_dock_target_valid;
++	int32_t meowos_dock_target_x;
++	int32_t meowos_dock_target_y;
++
++	float border_col[4];
+ 
+ 	// Frame-opacity-related members
+ 	/// Current window frame opacity. Affected by window opacity.
+@@ -278,8 +278,9 @@
+ 	double x_before, y_before, width_before, height_before;
+ 	double opacity_before, opacity;
+ 	double monitor_x, monitor_y;
+-	double monitor_width, monitor_height;
+-};
++	double monitor_width, monitor_height;
++	double dock_target_valid, dock_target_x, dock_target_y;
++};
+ static_assert(SCRIPT_CTX_PLACEHOLDER_BASE > sizeof(struct win_script_context),
+               "win_script_context too large");
+ 
+@@ -298,8 +298,11 @@
+     {"window-monitor-x", offsetof(struct win_script_context, monitor_x)},
+     {"window-monitor-y", offsetof(struct win_script_context, monitor_y)},
+     {"window-monitor-width", offsetof(struct win_script_context, monitor_width)},
+-    {"window-monitor-height", offsetof(struct win_script_context, monitor_height)},
+-    {NULL, 0}        //
++    {"window-monitor-height", offsetof(struct win_script_context, monitor_height)},
++    {"window-dock-target-valid", offsetof(struct win_script_context, dock_target_valid)},
++    {"window-dock-target-x", offsetof(struct win_script_context, dock_target_x)},
++    {"window-dock-target-y", offsetof(struct win_script_context, dock_target_y)},
++    {NULL, 0}        //
+ };
+ 
+ static const struct script_output_info win_script_outputs[] = {
+
+diff -ru a/src/wm/win.c b/src/wm/win.c
+--- a/src/wm/win.c
++++ b/src/wm/win.c
+@@ -349,8 +349,22 @@
+ 		}
+ 	}
+ 
++	if (win_fetch_and_unset_property_stale(w, ps->atoms->a_MEOWOS_DOCK_TARGET)) {
++		auto client_window = win_client_id(w, /*fallback_to_self=*/true);
++		auto prop = x_get_prop(&ps->c, client_window, ps->atoms->a_MEOWOS_DOCK_TARGET,
++		                      2L, XCB_ATOM_CARDINAL, 32);
++		w->meowos_dock_target_valid = false;
++		if (prop.nitems == 2 && prop.c32[0] <= (uint32_t)INT32_MAX &&
++		    prop.c32[1] <= (uint32_t)INT32_MAX) {
++			w->meowos_dock_target_x = (int32_t)prop.c32[0];
++			w->meowos_dock_target_y = (int32_t)prop.c32[1];
++			w->meowos_dock_target_valid = true;
++		}
++		free_winprop(&prop);
++	}
++
+ 	if (ps->o.track_leader &&
+ 	    (win_fetch_and_unset_property_stale(w, ps->atoms->aWM_CLIENT_LEADER) ||
+ 	     win_fetch_and_unset_property_stale(w, ps->atoms->aWM_TRANSIENT_FOR) ||
+ 	     win_fetch_and_unset_property_stale(w, XCB_ATOM_WM_HINTS))) {
+ 		auto client_win = win_client_id(w, /*fallback_to_self=*/true);
+@@ -1414,8 +1414,9 @@
+ 	    ps->atoms->a_NET_WM_NAME,        ps->atoms->aWM_CLASS,
+ 	    ps->atoms->aWM_WINDOW_ROLE,      ps->atoms->a_COMPTON_SHADOW,
+ 	    ps->atoms->aWM_CLIENT_LEADER,    ps->atoms->aWM_TRANSIENT_FOR,
+-	    ps->atoms->a_NET_WM_STATE,
+-	};
++	    ps->atoms->a_NET_WM_STATE,
++	    ps->atoms->a_MEOWOS_DOCK_TARGET,
++	};
+ 	win_set_properties_stale(new, init_stale_props, ARR_SIZE(init_stale_props));
+ 	c2_window_state_init(ps->c2_state, &new->c2_state);
+ 	pixman_region32_init(&new->damaged);
+@@ -1768,8 +1768,11 @@
+ 	    .monitor_x = monitor.x1,
+ 	    .monitor_y = monitor.y1,
+ 	    .monitor_width = monitor.x2 - monitor.x1,
+-	    .monitor_height = monitor.y2 - monitor.y1,
+-	};
++	    .monitor_height = monitor.y2 - monitor.y1,
++	    .dock_target_valid = w->meowos_dock_target_valid ? 1.0 : 0.0,
++	    .dock_target_x = (double)w->meowos_dock_target_x,
++	    .dock_target_y = (double)w->meowos_dock_target_y,
++	};
+ 	return ret;
+ }
+ 

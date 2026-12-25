@@ -38,6 +38,7 @@ done
 
 check "boot microcode/initramfs contract" python3 tests/test-boot.py
 check "hybrid material/theme and Qt contract" python3 tests/test-surface-styles.py
+check "window motion / Dock-target contract" python3 tests/test-window-motion.py
 
 if command -v pacman >/dev/null; then
     # shellcheck source=installer/install-desktop.sh

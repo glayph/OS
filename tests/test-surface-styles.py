@@ -5,7 +5,7 @@ import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ds = json.loads((ROOT / 'desktop/themes/design-system.json').read_text(encoding='utf-8'))
-assert ds['version'] == '5.1.0'
+assert ds['version'] == '5.2.0'
 assert ds['surface_style_default'] == 'glass-hybrid'
 styles = ds['surface_styles']
 assert set(styles) == {'glass-hybrid', 'neu-hybrid'}

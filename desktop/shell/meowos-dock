@@ -454,6 +454,8 @@ class Dock:
 
         self._win_handlers = {}
         self._config_timer = 0
+        self._dock_target_timer = 0
+        self._dock_targets = {}
         self.screen = Wnck.Screen.get_default()
         self.screen.force_update()
         self.screen.connect('window-opened', self.on_window_opened)
@@ -777,6 +779,9 @@ class Dock:
         if self.topbar:
             self.topbar.win.set_visible(not maximized)    # an unmapped window reserves no space
         self.place()
+        if self._dock_target_timer:
+            GLib.source_remove(self._dock_target_timer)
+        self._dock_target_timer = GLib.timeout_add(100, self.update_minimize_targets)
         return False
 
     def place(self):
@@ -799,6 +804,39 @@ class Dock:
         self.win.resize(width, height)
         self.win.move(x, y)
         self.strut(area)
+
+    def update_minimize_targets(self):
+        """Publish the current centre of each running app's Dock button to Picom."""
+        self._dock_target_timer = 0
+        gdk_window = self.win.get_window()
+        if gdk_window is None:
+            return False
+        origin_ok, origin_x, origin_y = gdk_window.get_origin()
+        if not origin_ok:
+            return False
+        scale = max(1, self.win.get_scale_factor())
+        current = {}
+        for window in self.screen.get_windows():
+            if window.get_window_type() != Wnck.WindowType.NORMAL:
+                continue
+            button = self.buttons.get(self.app_for(window))
+            if button is None or not button.get_visible():
+                continue
+            allocation = button.get_allocation()
+            translated = button.translate_coordinates(
+                self.win, allocation.width // 2, allocation.height // 2)
+            if not translated or not translated[0]:
+                continue
+            x = round((origin_x + translated[1]) * scale)
+            y = round((origin_y + translated[2]) * scale)
+            xid = window.get_xid()
+            target = (x, y)
+            current[xid] = target
+            if self._dock_targets.get(xid) != target:
+                spawn(['xprop', '-id', f'0x{xid:x}', '-f', '_MEOWOS_DOCK_TARGET', '32c',
+                       '-set', '_MEOWOS_DOCK_TARGET', f'{x}, {y}'])
+        self._dock_targets = current
+        return False
 
     def set_margin(self, size):
         for side in ('top', 'bottom', 'start', 'end'):
