@@ -15,4 +15,4 @@ bluez blueman at-spi2-core xdg-user-dirs gir1.2-keybinder-3.0
 # Start key, lock screen clock font, Task Manager, Disk Manager
 xcape fonts-lobstertwo python3-psutil udisks2 dosfstools ntfs-3g exfatprogs
 # Installer (Calamares) and what it needs to set up a bootable system
-calamares grub2-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober e2fsprogs parted locales
+calamares squashfs-tools rsync grub2-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober e2fsprogs parted locales
