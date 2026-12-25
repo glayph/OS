@@ -73,6 +73,8 @@ install -Dm755 "$D/xfce-session/meowos-session" "$R/usr/local/bin/meowos-session
 install -Dm644 "$D/animations/picom.conf" "$R/etc/xdg/meowos/picom.conf"
 install -Dm644 "$D/xfce-session/meowos-session.desktop" "$R/etc/xdg/autostart/meowos-session.desktop"
 install -Dm644 "$D/shell/meowos_windows.py" "$R/usr/local/lib/meowos/meowos_windows.py"
+install -Dm644 "$D/lib/meowos_layout.py" "$R/usr/local/lib/meowos/meowos_layout.py"
+install -Dm644 "$D/lib/meowos_worker.py" "$R/usr/local/lib/meowos/meowos_worker.py"
 for f in meowos-tasks meowos-disks; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done

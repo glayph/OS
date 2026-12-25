@@ -42,8 +42,9 @@ gi.require_version('Wnck', '3.0')
 from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck  # noqa: E402
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib', 'meowos'),
-                os.path.dirname(os.path.realpath(__file__))]
+                '/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__))]
 import meowos_windows  # noqa: E402
+from meowos_worker import Worker  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
@@ -56,9 +57,12 @@ ICON, BAR = SIZES['compact']   # BAR stays fixed per size so maximized windows n
 MARGIN = 8         # the one gap used between surfaces and screen edges
 # Settings dialogs and helpers stay out of the start menu until searched for.
 MENU_KEEP = {'meowos-settings.desktop'}
-MENU_HIDE = {'xfce-settings-manager.desktop', 'xfce4-about.desktop', 'xfce4-appfinder.desktop', 'thunar-bulk-rename.desktop',
-             'xfce4-file-manager.desktop', 'xfce4-mail-reader.desktop', 'xfce4-terminal-emulator.desktop',
-             'xfce4-web-browser.desktop', 'xfce4-session-logout.desktop', 'picom.desktop', 'compton.desktop',
+MENU_HIDE = {'xfce-settings-manager.desktop', 'xfce4-about.desktop', 'xfce4-appfinder.desktop',
+             'thunar-bulk-rename.desktop', 'xfce4-file-manager.desktop', 'thunar.desktop',
+             'xfce4-terminal.desktop', 'xfce4-terminal-emulator.desktop',
+             'org.xfce.mousepad.desktop', 'org.xfce.ristretto.desktop',
+             'xfce4-mail-reader.desktop', 'xfce4-web-browser.desktop',
+             'xfce4-session-logout.desktop', 'picom.desktop', 'compton.desktop',
              'mpv.desktop', 'umpv.desktop', 'xfce4-run.desktop', 'display-im6.q16.desktop'}
 # Short, plain names instead of program names.
 NAMES = {'thunar.desktop': 'Files', 'xfce4-terminal.desktop': 'Terminal', 'org.xfce.mousepad.desktop': 'Editor',
@@ -843,7 +847,7 @@ class Dock:
 
 class StartMenu:
     """A small card above the dock: pinned apps, or the list of all apps and results."""
-    WIDTH = 420
+    WIDTH = 380
     COLUMNS = 4
     SHADOW = 24
 
@@ -865,7 +869,7 @@ class StartMenu:
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=self.SHADOW - MARGIN,
                        margin_start=self.SHADOW, margin_end=self.SHADOW, margin_bottom=MARGIN)
         root.get_style_context().add_class('cos-start')
-        root.set_size_request(self.WIDTH, -1)
+        root.set_size_request(min(self.WIDTH, max(160, primary_area().width - 2 * (self.SHADOW + MARGIN))), -1)
         self.entry = Gtk.SearchEntry(placeholder_text='Search apps')
         self.entry.get_style_context().add_class('start-search')
         self.entry.connect('changed', lambda *_: self.search())
@@ -1156,40 +1160,6 @@ class StartMenu:
             self._close_timer = GLib.timeout_add(150, clear)
 
 
-class Worker:
-    """Runs slow helpers off the UI thread, one at a time. A newer request with the same
-    name replaces the waiting one, so dragging a slider never builds up a queue."""
-
-    def __init__(self):
-        self.jobs = {}
-        self.lock = threading.Lock()
-        self.busy = False
-
-    def submit(self, name, job):
-        with self.lock:
-            self.jobs.pop(name, None)
-            self.jobs[name] = job
-            if self.busy:
-                return
-            self.busy = True
-        threading.Thread(target=self.drain, daemon=True).start()
-
-    def drain(self):
-        try:
-            while True:
-                with self.lock:
-                    if not self.jobs:
-                        return
-                    job = self.jobs.pop(next(iter(self.jobs)))
-                try:
-                    job()
-                except Exception as error:
-                    print('meowos-dock:', error, file=sys.stderr)
-        finally:
-            with self.lock:
-                self.busy = False
-
-
 WORKER = Worker()
 
 
@@ -1267,7 +1237,7 @@ class ControlCenter:
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         root.get_style_context().add_class('cos-panel')
         root.get_style_context().add_class('cos-card')
-        root.set_size_request(self.WIDTH, -1)
+        root.set_size_request(min(self.WIDTH, max(180, primary_area().width - 2 * (MARGIN + 8))), -1)
         for side, size in (('top', 6), ('end', MARGIN), ('start', 2 * MARGIN), ('bottom', 3 * MARGIN)):
             root.set_property('margin-' + side, size)
 
@@ -1525,11 +1495,10 @@ class Customize:
 
     def switch(self, key, value):
         save_setting(key, value)
-        if key == 'clock24':
-            fmt = '%a %d %b   ' + ('%H:%M' if value else '%I:%M %p')
-            WORKER.submit('clock24', lambda: run('xfconf-query', '-c', 'xfce4-panel', '-p',
-                                                 '/plugins/plugin-2/digital-time-format', '-n',
-                                                 '-t', 'string', '-s', fmt))
+        if key == 'clock24' and self.dock.topbar is not None:
+            # The Meow OS TopBar owns its clock; never write settings for the
+            # removed XFCE panel.
+            self.dock.topbar.tick(True)
 
 
 def all_monitor_areas():
