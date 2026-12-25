@@ -5,6 +5,9 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
+from meowos_layout import fit_window_size  # noqa: E402
+
 CSS = b"""
 .side { background: alpha(@theme_selected_bg_color, 0.07); border-radius: 18px; margin: 10px 0 10px 10px; padding: 8px; }
 .side button { border-radius: 12px; padding: 8px 12px; background: none; border: none; box-shadow: none; }
@@ -62,15 +65,21 @@ class Shell(Gtk.Window):
         self.app_name = title
         if icon_name:
             self.set_icon_name(icon_name)
-        self.set_default_size(960, 640)
+        initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 960, 640)
+        self.set_default_size(initial_width, initial_height)
+        self.set_position(Gtk.WindowPosition.CENTER)
         self.connect('destroy', Gtk.main_quit)
         self.outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.menubar, self.bar = Gtk.MenuBar(), Gtk.Box(spacing=6, no_show_all=True)
         self.bar.get_style_context().add_class('bar')
+        self.bar_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                             vscrollbar_policy=Gtk.PolicyType.NEVER, no_show_all=True)
+        self.bar_scroll.set_shadow_type(Gtk.ShadowType.NONE)
+        self.bar_scroll.add(self.bar)
         body, main = Gtk.Box(), Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, no_show_all=True)
         self.nav.get_style_context().add_class('side')
-        self.nav.set_size_request(160, -1)
+        self.nav.set_size_request(min(160, max(104, int(initial_width * 0.19))), -1)
         self.page = Gtk.ScrolledWindow() if scrollable else Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.page.get_style_context().add_class('page')
         self.status = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
@@ -79,8 +88,8 @@ class Shell(Gtk.Window):
         main.add(self.status)
         body.add(self.nav)
         body.pack_start(main, True, True, 0)
-        for w in (self.menubar, self.bar):
-            self.outer.add(w)
+        self.outer.add(self.menubar)
+        self.outer.add(self.bar_scroll)
         self.outer.pack_start(body, True, True, 0)
         self.add(self.outer)
         self.shortcuts, self.actions = {}, {}
@@ -158,6 +167,7 @@ class Shell(Gtk.Window):
         groups.set_submenu(menu)
         view_menu.add(groups)
         self.bar.set_visible(self.toolbar_item.get_active())
+        self.bar_scroll.set_visible(self.toolbar_item.get_active())
 
     def tip(self, command):
         for (key, mods), action in self.shortcuts.items():
@@ -168,6 +178,7 @@ class Shell(Gtk.Window):
     def apply_toolbar(self):
         shown = self.toolbar_item.get_active()
         self.bar.set_visible(shown)
+        self.bar_scroll.set_visible(shown)
         data = load_prefs()
         data[self.app_name] = {'toolbar': shown, 'hidden': [t for t, i in self.group_items.items() if not i.get_active()]}
         def write():

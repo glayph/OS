@@ -6,6 +6,7 @@ last picture taken before it was minimized.
 """
 import math
 import subprocess
+from collections import OrderedDict
 
 import cairo
 import gi
@@ -21,6 +22,7 @@ except (ValueError, ImportError):      # optional: xfwm4 keeps its own Alt+Tab t
     Keybinder = None
 
 THUMB_W, THUMB_H = 220, 138
+MAX_THUMBNAILS = 48
 SKIP = ('WNCK_WINDOW_DOCK', 'WNCK_WINDOW_DESKTOP')
 
 
@@ -57,7 +59,9 @@ class Thumbnails:
 
     def __init__(self, screen):
         self.screen = screen
-        self.cache = {}
+        # A fixed upper bound prevents an old window history from retaining
+        # unbounded pixel buffers after long desktop sessions.
+        self.cache = OrderedDict()
         self.order = []            # most recently used window ids
         self.active_timer = 0
         screen.connect('active-window-changed', self.on_active)
@@ -112,8 +116,13 @@ class Thumbnails:
             pixbuf = Gdk.pixbuf_get_from_window(foreign, 0, 0, w, h)
             if pixbuf is not None:
                 scale = min(THUMB_W / w, THUMB_H / h)
-                self.cache[window.get_xid()] = pixbuf.scale_simple(
+                xid = window.get_xid()
+                thumbnail = pixbuf.scale_simple(
                     max(1, int(w * scale)), max(1, int(h * scale)), GdkPixbuf.InterpType.BILINEAR)
+                self.cache.pop(xid, None)
+                self.cache[xid] = thumbnail
+                while len(self.cache) > MAX_THUMBNAILS:
+                    self.cache.popitem(last=False)
         except TypeError:       # the window went away between listing and grabbing it
             pass
         finally:
@@ -126,6 +135,8 @@ class Thumbnails:
         if cached is None:
             self.grab(window)
             cached = self.cache.get(xid)
+        elif xid in self.cache:
+            self.cache.move_to_end(xid)
         return cached
 
     def mru(self):
