@@ -94,7 +94,7 @@ mv "$R/boot/initramfs-live.img" "$WORK/iso/arch/boot/x86_64/initramfs-linux.img"
 rm -rf "$R"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/share/{doc,man,info,gtk-doc}/*
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 : >"$R/etc/machine-id"
-mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp xz -Xbcj x86 -b 1M -no-exports -no-recovery -wildcards -e 'boot/*'
+mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/*'
 # The same boot menu as the Ubuntu image, with Arch's kernel parameters.
 sed -e 's|linux /casper/vmlinuz boot=casper fsck.mode=skip|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=n|' \
     -e 's|initrd /casper/initrd|initrd /arch/boot/x86_64/initramfs-linux.img|' -e 's| ---$||' \

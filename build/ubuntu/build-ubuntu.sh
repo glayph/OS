@@ -107,7 +107,7 @@ umount "$R/dev/pts" "$R/dev" "$R/proc" "$R/sys"
 echo "== ISO"
 cp "$(ls -v "$R"/boot/vmlinuz-* | tail -1)" "$WORK/iso/casper/vmlinuz"
 cp "$(ls -v "$R"/boot/initrd.img-* | tail -1)" "$WORK/iso/casper/initrd"
-mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -noappend -comp xz -Xbcj x86 -b 1M -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
+mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
 echo "Meow OS 2.0 amd64" >"$WORK/iso/.disk/info"
 cp "$HERE/grub/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
 mkdir -p "$WORK/iso/boot/grub/themes/meowos"

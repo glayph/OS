@@ -12,7 +12,7 @@ bootmodes=('bios.syslinux' 'uefi.grub')
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
 # Maximized XZ BCJ compression with stripped unused NFS export tables and recovery metadata
-airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1M' '-Xdict-size' '1M' '-no-exports' '-no-recovery')
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19' '-b' '256K' '-no-exports' '-no-recovery')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"
