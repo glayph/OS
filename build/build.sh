@@ -36,9 +36,12 @@ cp "$RELENG/pacman.conf" "$P/"
 sed -i "/^\[options\]/r $ROOT/system/optimization/noextract.conf" "$P/pacman.conf"
 
 E=$RELENG/airootfs/etc
-# linux.preset makes the kernel package build the archiso initramfs.
-mkdir -p "$P/airootfs/etc/mkinitcpio.d"
-for f in mkinitcpio.d/linux.preset shadow passwd systemd/system/pacman-init.service 'systemd/system/etc-pacman.d-gnupg.mount'; do
+# Older archiso ships a linux.preset; newer releases use mkinitcpio's default preset.
+if [[ -f $E/mkinitcpio.d/linux.preset ]]; then
+    install -Dm644 "$E/mkinitcpio.d/linux.preset" "$P/airootfs/etc/mkinitcpio.d/linux.preset"
+fi
+mkdir -p "$P/airootfs/etc/systemd/system"
+for f in shadow passwd systemd/system/pacman-init.service 'systemd/system/etc-pacman.d-gnupg.mount'; do
     cp -a "$E/$f" "$P/airootfs/etc/$f"
 done
 sed -i '/^root:/s|:[^:]*$|:/usr/bin/bash|' "$P/airootfs/etc/passwd"
