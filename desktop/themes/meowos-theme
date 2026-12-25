@@ -45,6 +45,20 @@ set_prop() {
     xfconf-query -c "$1" -p "$2" -n -t "$3" -s "$4" 2>/dev/null || true
 }
 
+# Keep file monitors and GTK caches quiet when a generated theme file did not change.
+write_if_changed() {
+    local target=$1 tmp
+    mkdir -p "$(dirname "$target")"
+    tmp=$(mktemp "${target}.tmp.XXXXXX") || return 1
+    if ! cat >"$tmp"; then rm -f "$tmp"; return 1; fi
+    if [[ -f $target ]] && cmp -s "$tmp" "$target"; then
+        rm -f "$tmp"
+        return 0
+    fi
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$target"
+}
+
 case ${1:-apply} in
     light | dark | auto) mode=$1 ;;
     toggle) if [[ $(effective) == light ]]; then mode=dark; else mode=light; fi ;;
@@ -128,8 +142,17 @@ fi
 old=$(cat "$conf/applied" 2>/dev/null || echo "")
 old_accent=$(cat "$conf/applied_accent" 2>/dev/null || echo "")
 
+theme_name=MeowOS-GTK-$now
+[[ -f $conf/accent ]] && theme_name+=-${accent:1}
+theme_dir=$themes/$theme_name/gtk-3.0
+gtk_cache_ok=false
+if [[ -f $theme_dir/.meowos-cache-v1 && -f $theme_dir/gtk.css && -f $theme_dir/body.css &&
+    -f $gtk3_dir/settings.ini && -f $gtk4_dir/settings.ini && -f $gtk4_dir/gtk.css &&
+    -f $term_dir/terminalrc ]]; then
+    gtk_cache_ok=true
+fi
 if [[ ${1:-apply} == apply && ! -f $conf/dirty && $now == "$old" && $accent == "$old_accent" &&
-    -f $themes/MeowOS-GTK-$now/gtk-3.0/gtk.css ]]; then
+    $gtk_cache_ok == true ]]; then
     exit 0
 fi
 
@@ -141,7 +164,7 @@ fi
 
 write_gtk_css() {
     local target=$1
-    cat >"$target" <<EOT
+    write_if_changed "$target" <<EOT
 /* Meow OS Aurora Glass ($now) */
 @define-color accent_color $accent;
 @define-color accent_bg_color $accent;
@@ -336,10 +359,17 @@ tooltip, tooltip.background {
   animation: meowos_fade_in 140ms ease;
 }
 
-/* Meow OS title bars and tool bars */
-headerbar, toolbar, .primary-toolbar, menubar { background: $bg_surface; border: none; border-bottom: 1px solid $border_subtle; box-shadow: none; color: $fg; }
-headerbar { min-height: 40px; padding: 0 8px; }
-toolbar, .primary-toolbar { padding: 4px 8px; }
+/* Compact shared titlebar contract across Meow OS applications. */
+headerbar, toolbar, .primary-toolbar, menubar {
+  color: $fg;
+  background-color: $bg_surface;
+  background-image: none;
+  border: none;
+  border-bottom: 1px solid $border_subtle;
+  box-shadow: none;
+}
+headerbar { min-height: 28px; padding: 0 6px; }
+toolbar, .primary-toolbar { padding: 2px 6px; }
 headerbar .title { font-weight: 600; }
 toolbar button, headerbar button { border-radius: 8px; border: 1px solid transparent; background: transparent; box-shadow: none; }
 toolbar button:hover, headerbar button:hover { background-color: $bg_hover; }
@@ -360,9 +390,6 @@ check, radio { min-width: 16px; min-height: 16px; }
 menu menuitem, popover modelbutton { min-height: 22px; padding: 4px 10px; }
 notebook > header tab { min-height: 24px; padding: 3px 12px; }
 stackswitcher button, .linked > button { min-height: 22px; }
-headerbar { min-height: 38px; padding: 0 6px; }
-headerbar button, headerbar button.titlebutton { min-height: 22px; min-width: 22px; padding: 3px; margin: 0; }
-headerbar .title { font-weight: 600; }
 treeview.view header button { min-height: 22px; padding: 2px 8px; }
 scale slider { min-width: 14px; min-height: 14px; }
 .xfce4-panel button { min-height: 0; }
@@ -382,7 +409,7 @@ switch slider { box-shadow: 0 1px 3px alpha(black, 0.30); }
 menu, .menu, popover, popover.background, tooltip.background {
   background-image: linear-gradient(160deg, alpha($bg_elevated, 0.98), alpha($bg_surface, 0.92));
   border: 1px solid $border_subtle; border-radius: 14px; }
-headerbar { background-image: linear-gradient(to bottom, $bg_elevated, $bg_sidebar); box-shadow: inset 0 1px alpha(white, 0.14); }
+headerbar { background-color: $bg_surface; background-image: none; box-shadow: none; }
 button { border-radius: 10px; }
 button.suggested-action, switch:checked, progressbar progress, scale highlight {
   background-image: $suggested_grad; }
@@ -440,31 +467,40 @@ strip_gtk3_for_gtk4() {
 # The colours live in a real theme: GTK reloads a theme live when its name changes,
 # but never re-reads ~/.config/gtk-3.0/gtk.css in a running application.
 base=$gtk
-theme_name=MeowOS-GTK-$now
-[[ -f $conf/accent ]] && theme_name+=-${accent:1}
-theme_dir=$themes/$theme_name/gtk-3.0
 mkdir -p "$theme_dir"
-write_gtk_css "$theme_dir/body.css"
-{
-    if [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]]; then
-        echo "@import url(\"$sys_themes/$base/gtk-3.0/gtk.css\");"
-    else # never leave windows unstyled: fall back to GTK's built-in theme
-        variant=; [[ $now == dark ]] && variant=-dark
-        echo "@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained$variant.css\");"
+if [[ ! -f $theme_dir/.meowos-cache-v1 || ! -f $theme_dir/gtk.css || ! -f $theme_dir/body.css ]]; then
+    write_gtk_css "$theme_dir/body.css"
+    {
+        if [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]]; then
+            echo "@import url(\"$sys_themes/$base/gtk-3.0/gtk.css\");"
+        else # never leave windows unstyled: fall back to GTK's built-in theme
+            variant=; [[ $now == dark ]] && variant=-dark
+            echo "@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained$variant.css\");"
+        fi
+        cat "$theme_dir/body.css"
+    } | write_if_changed "$theme_dir/gtk.css"
+    cp "$theme_dir/gtk.css" "$theme_dir/gtk-dark.css.tmp"
+    if ! cmp -s "$theme_dir/gtk-dark.css.tmp" "$theme_dir/gtk-dark.css"; then
+        mv -f "$theme_dir/gtk-dark.css.tmp" "$theme_dir/gtk-dark.css"
+    else
+        rm -f "$theme_dir/gtk-dark.css.tmp"
     fi
-    cat "$theme_dir/body.css"
-} >"$theme_dir/gtk.css"
-cp "$theme_dir/gtk.css" "$theme_dir/gtk-dark.css"
-strip_gtk3_for_gtk4 "$theme_dir/body.css" "$gtk4_dir/gtk.css"
-rm -f "$gtk3_dir/gtk.css"
+    write_if_changed "$theme_dir/.meowos-cache-v1" <<<'1'
+fi
+strip_gtk3_for_gtk4 "$theme_dir/body.css" "$gtk4_dir/gtk.css.tmp"
+if ! cmp -s "$gtk4_dir/gtk.css.tmp" "$gtk4_dir/gtk.css"; then
+    mv -f "$gtk4_dir/gtk.css.tmp" "$gtk4_dir/gtk.css"
+else
+    rm -f "$gtk4_dir/gtk.css.tmp"
+fi
 gtk=$theme_name
 
 # Tell the dock and the lock screen first, so they repaint at once.
-echo "$now" >"$conf/applied"
-echo "$now" >"/var/tmp/meowos-mode-$(id -un)" 2>/dev/null || true
+write_if_changed "$conf/applied" <<<"$now"
+write_if_changed "/var/tmp/meowos-mode-$(id -un)" <<<"$now"
 
 for dir in "$gtk3_dir" "$gtk4_dir"; do
-    cat >"$dir/settings.ini" <<EOT
+    write_if_changed "$dir/settings.ini" <<EOT
 [Settings]
 gtk-theme-name=$gtk
 gtk-icon-theme-name=MeowOS-Icons
@@ -485,7 +521,7 @@ EOT
 done
 
 # Pure monochrome xfce4-terminal palette
-cat >"$term_dir/terminalrc" <<EOT
+write_if_changed "$term_dir/terminalrc" <<EOT
 [Configuration]
 ColorForeground=$term_fg
 ColorBackground=$term_bg
@@ -519,12 +555,7 @@ set_prop xsettings /Gtk/DecorationLayout string "close,minimize,maximize:menu"
 set_prop xfwm4 /general/theme string "$wm"
 set_prop xfwm4 /general/button_layout string "CHM|"
 
-if command -v xfconf-query >/dev/null 2>&1; then
-    set_prop xfce4-panel /panels/panel-1/background-style uint 1
-    xfconf-query -c xfce4-panel -p /panels/panel-1/background-rgba -n -a \
-        -t double -s "${panel1_rgba[0]}" -t double -s "${panel1_rgba[1]}" \
-        -t double -s "${panel1_rgba[2]}" -t double -s "${panel1_rgba[3]}" 2>/dev/null || true
-fi
+# The Meow OS TopBar and Dock own panel styling; XFCE panel is not started.
 
 # Follow light/dark only while the default wallpaper is in use; keep the user's choice.
 chosen=$(xfconf-query -c xfce4-desktop -l -v 2>/dev/null | awk '/last-image/{print $2; exit}')
@@ -538,7 +569,7 @@ if [[ -f $wall && ( -z $chosen || $chosen == */backgrounds/xfce/* || $chosen == 
     done
 fi
 
-echo "$accent" >"$conf/applied_accent"
+write_if_changed "$conf/applied_accent" <<<"$accent"
 rm -f "$conf/dirty"
 
 if [[ $now != "$old" ]] && ((!no_restart)); then

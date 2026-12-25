@@ -1,62 +1,62 @@
 {
-  "name": "Meow OS Aurora Glass",
-  "version": "4.0.0",
-  "direction": "Light, reflective frosted glass",
+  "name": "Meow OS Compact Hybrid",
+  "version": "5.0.0",
+  "direction": "macOS-inspired glass desktop and motion, paired with a Windows-style Start Menu and compact application surfaces",
   "typography": {
     "ui_font_primary": "Inter",
     "ui_font_preferred_stack": "Inter, Geist, Noto Sans, DejaVu Sans",
-    "ui_size_pt": 9.5,
-    "title_font": "DejaVu Sans Bold 9",
+    "ui_size_pt": 9,
+    "title_font": "Inter SemiBold 9",
     "mono_font": "DejaVu Sans Mono 10",
     "scale": {
-      "xs": "11px",
-      "sm": "12px",
-      "base": "13px",
-      "md": "14px",
-      "lg": "16px",
-      "xl": "20px"
+      "xs": "10px",
+      "sm": "11px",
+      "base": "12px",
+      "md": "13px",
+      "lg": "15px",
+      "xl": "18px"
     }
   },
   "radii": {
-    "window": 14,
-    "xfwm_top": 8,
-    "dock": 22,
-    "launcher": 18,
-    "notification": 14,
-    "card": 16,
-    "button": 10,
-    "input": 999,
+    "window": 12,
+    "xfwm_top": 7,
+    "dock": 18,
+    "launcher": 16,
+    "notification": 12,
+    "card": 12,
+    "button": 8,
+    "input": 8,
     "pill": 999
   },
   "spacing": {
     "unit": 4,
-    "xs": 4,
-    "sm": 8,
-    "md": 12,
-    "lg": 16,
-    "xl": 24
+    "xs": 3,
+    "sm": 6,
+    "md": 8,
+    "lg": 12,
+    "xl": 16
   },
   "dimensions": {
-    "top_panel_height": 26,
-    "top_panel_icon_size": 15,
-    "bottom_dock_height": 52,
-    "bottom_dock_icon_size": 32,
+    "top_panel_height": 25,
+    "top_panel_icon_size": 14,
+    "bottom_dock_height": 44,
+    "bottom_dock_icon_size": 26,
     "titlebar_height": 28,
     "window_border": 1,
-    "button_size": 16,
-    "launcher_width": 500,
-    "launcher_height": 440
+    "button_size": 28,
+    "launcher_width": 380,
+    "launcher_height": 400
   },
   "motion": {
-    "fast_ms": 140,
-    "base_ms": 220,
-    "slow_ms": 320,
+    "fast_ms": 110,
+    "base_ms": 180,
+    "slow_ms": 240,
     "easing": "cubic-bezier(0.22, 1.0, 0.36, 1.0)",
-    "fade_delta_ms": 6,
-    "open_duration_s": 0.22,
-    "close_duration_s": 0.16,
-    "geometry_duration_s": 0.2,
-    "menu_duration_s": 0.16
+    "fade_delta_ms": 4,
+    "open_duration_s": 0.2,
+    "close_duration_s": 0.14,
+    "geometry_duration_s": 0.18,
+    "menu_duration_s": 0.15
   },
   "accent": {
     "default": "#18181b",
@@ -153,6 +153,83 @@
       "root_banner_fg": "#d4d4d8",
       "root_banner_border": "#52525b",
       "accent": "#8b7cff"
+    }
+  },
+  "surface_style_default": "glass-hybrid",
+  "surface_styles": {
+    "glass-hybrid": {
+      "label": "Glass Hybrid",
+      "mix": {
+        "glass": 0.68,
+        "neumorphic_depth": 0.32
+      },
+      "description": "Frosted panels, restrained raised controls and compact Apple-like floating surfaces.",
+      "light": {
+        "surface_alpha": 0.78,
+        "panel_alpha": 0.7,
+        "shadow_alpha": 0.12,
+        "highlight_alpha": 0.72,
+        "blur_preferred": true
+      },
+      "dark": {
+        "surface_alpha": 0.72,
+        "panel_alpha": 0.64,
+        "shadow_alpha": 0.34,
+        "highlight_alpha": 0.12,
+        "blur_preferred": true
+      },
+      "performance": {
+        "blur_profile": "balanced-or-smooth",
+        "css_only_fallback": true,
+        "animated_layers": false
+      }
+    },
+    "neu-hybrid": {
+      "label": "Neumorphic Hybrid",
+      "mix": {
+        "glass": 0.32,
+        "neumorphic_depth": 0.68
+      },
+      "description": "Soft raised and inset controls with translucent edge highlights.",
+      "light": {
+        "surface_alpha": 0.94,
+        "panel_alpha": 0.9,
+        "shadow_alpha": 0.16,
+        "highlight_alpha": 0.9,
+        "blur_preferred": false
+      },
+      "dark": {
+        "surface_alpha": 0.92,
+        "panel_alpha": 0.88,
+        "shadow_alpha": 0.46,
+        "highlight_alpha": 0.1,
+        "blur_preferred": false
+      },
+      "performance": {
+        "blur_profile": "eco-or-balanced",
+        "css_only_fallback": true,
+        "animated_layers": false
+      }
+    },
+    "windows-start": {
+      "label": "Windows Start Menu",
+      "layout": {
+        "sections": [
+          "pinned",
+          "recent",
+          "search",
+          "all-apps",
+          "account",
+          "power"
+        ],
+        "width": 380,
+        "maxHeight": "min(400px, 70vh)"
+      },
+      "navigation": "keyboard-first search and grouped categories",
+      "performance": {
+        "lazyPopulate": true,
+        "iconCache": true
+      }
     }
   }
 }
