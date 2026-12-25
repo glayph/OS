@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Photos
-Icon=image-viewer
-Exec=customos-app photos %f
-Categories=Graphics;Viewer;
-MimeType=image/png;image/jpeg;image/gif;image/svg+xml;image/webp;
-StartupWMClass=customos-photos

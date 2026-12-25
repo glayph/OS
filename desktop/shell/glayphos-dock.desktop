@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=GlayphOS dock
+Exec=glayphos-dock
+OnlyShowIn=XFCE;
+NoDisplay=true

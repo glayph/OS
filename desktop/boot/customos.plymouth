@@ -1,8 +1,0 @@
-[Plymouth Theme]
-Name=CustomOS
-Description=CustomOS logo intro with a live boot log
-ModuleName=script
-
-[script]
-ImageDir=/usr/share/plymouth/themes/customos
-ScriptFile=/usr/share/plymouth/themes/customos/customos.script

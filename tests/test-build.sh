@@ -15,7 +15,7 @@ if command -v shellcheck >/dev/null; then
     check "shellcheck (${#scripts[@]} scripts)" shellcheck -x -S warning "${scripts[@]}"
 else echo "SKIP  shellcheck not installed"; fi
 for f in desktop/xfce/xfconf/xfce-perchannel-xml/*.xml desktop/wallpapers/*.svg; do check "xml $f" xmllint --noout "$f"; done
-check "xpm decorations present" test -s desktop/themes/CustomOS-Dark/xfwm4/close-active.xpm
+check "xpm decorations present" test -s desktop/themes/GlayphOS-Dark/xfwm4/close-active.xpm
 
 # shellcheck source=installer/common.sh
 source installer/common.sh

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Editor
+Icon=accessories-text-editor
+Exec=glayphos-app editor %f
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+StartupWMClass=glayphos-editor

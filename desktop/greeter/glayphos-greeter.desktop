@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=GlayphOS Greeter
+Exec=/usr/local/bin/glayphos-greeter

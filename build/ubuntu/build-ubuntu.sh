@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the CustomOS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
+# Build the GlayphOS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
 #   sudo build/ubuntu/build-ubuntu.sh [workdir]
 # Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin fonts-dejavu-core
 # For picom: meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev
@@ -47,7 +47,7 @@ in_root apt-get update -q
 in_root apt-get install -y -q $(grep -v '^#' "$HERE/packages.txt")
 in_root apt-get upgrade -y -q
 
-# Ubuntu's picom package autostarts picom with no config; customos-profile owns the compositor.
+# Ubuntu's picom package autostarts picom with no config; glayphos-profile owns the compositor.
 rm -f "$R/etc/xdg/autostart/picom.desktop"
 # The stock failsafe session starts xfce4-panel and xfdesktop, which this image replaces and does not ship.
 in_root python3 - <<'PY'
@@ -69,7 +69,7 @@ for n, group in enumerate(keep):
 safe.find("./property[@name='Count']").set('value', str(len(keep)))
 tree.write(path, encoding='UTF-8', xml_declaration=True)
 
-# Alt+Tab, Super+Tab and Ctrl+Esc (Start) belong to the CustomOS shell.
+# Alt+Tab, Super+Tab and Ctrl+Esc (Start) belong to the GlayphOS shell.
 path = '/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml'
 tree = ET.parse(path)
 for parent in tree.iter('property'):
@@ -79,7 +79,7 @@ for parent in tree.iter('property'):
 tree.write(path, encoding='UTF-8', xml_declaration=True)
 PY
 # x11-common's Xsession.d scripts call has_option, which LightDM's session wrapper does not define.
-cat >"$R/etc/X11/Xsession.d/20customos_has_option" <<'SH'
+cat >"$R/etc/X11/Xsession.d/20glayphos_has_option" <<'SH'
 has_option() { grep -qs "^$1\$" /etc/X11/Xsession.options; }
 SH
 
@@ -89,7 +89,7 @@ fi
 
 # Without its firmware nouveau can leave NVIDIA cards with a black screen: stay on the
 # firmware framebuffer until Update & Security has installed it.
-cat >"$R/etc/modprobe.d/customos-nouveau.conf" <<'CONF'
+cat >"$R/etc/modprobe.d/glayphos-nouveau.conf" <<'CONF'
 install nouveau if [ -d /lib/firmware/nvidia/tu102 ]; then /sbin/modprobe --ignore-install nouveau $CMDLINE_OPTS; fi
 CONF
 
@@ -98,51 +98,51 @@ curl -sfL -o "$WORK/dl/adw.tar.xz" "https://github.com/lassekongo83/adw-gtk3/rel
 echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c
 tar -xf "$WORK/dl/adw.tar.xz" -C "$R/usr/share/themes"
 
-echo "== CustomOS desktop files"
+echo "== GlayphOS desktop files"
 install -Dm644 "$SRC/system/memory/zram-generator.conf" "$R/etc/systemd/zram-generator.conf"
 install -Dm644 "$SRC/system/memory/99-zram.conf" "$R/etc/sysctl.d/99-zram.conf"
 install -Dm644 "$SRC/system/services/journald-size.conf" "$R/etc/systemd/journald.conf.d/size.conf"
 install -Dm644 "$SRC/system/networking/wifi-powersave.conf" "$R/etc/NetworkManager/conf.d/wifi-powersave.conf"
 # Ubuntu leaves wired devices unmanaged unless this file is overridden.
 : >"$R/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
-mkdir -p "$R/etc/skel/.config/xfce4" "$R/usr/share/backgrounds/customos" "$R/usr/share/customos"
+mkdir -p "$R/etc/skel/.config/xfce4" "$R/usr/share/backgrounds/glayphos" "$R/usr/share/glayphos"
 cp -R "$D/xfce/." "$R/etc/skel/.config/xfce4/"
-cp -R "$D/themes/CustomOS-Light" "$D/themes/CustomOS-Dark" "$R/usr/share/themes/"
-cp -R "$D/icons/CustomOS-Icons" "$R/usr/share/icons/"
-cp "$D/themes/design-system.json" "$R/usr/share/customos/"
-cp "$D/wallpapers/light.svg" "$D/wallpapers/dark.svg" "$R/usr/share/backgrounds/customos/"
-install -Dm755 "$D/themes/customos-theme" "$R/usr/local/bin/customos-theme"
-install -Dm755 "$D/animations/customos-profile" "$R/usr/local/bin/customos-profile"
-install -Dm755 "$D/xfce-session/customos-session" "$R/usr/local/bin/customos-session"
-install -Dm644 "$D/animations/picom.conf" "$R/etc/xdg/customos/picom.conf"
-install -Dm644 "$D/xfce-session/customos-session.desktop" "$R/etc/xdg/autostart/customos-session.desktop"
-install -Dm644 "$D/shell/customos_windows.py" "$R/usr/local/lib/customos/customos_windows.py"
-for f in customos-tasks customos-disks; do
+cp -R "$D/themes/GlayphOS-Light" "$D/themes/GlayphOS-Dark" "$R/usr/share/themes/"
+cp -R "$D/icons/GlayphOS-Icons" "$R/usr/share/icons/"
+cp "$D/themes/design-system.json" "$R/usr/share/glayphos/"
+cp "$D/wallpapers/light.svg" "$D/wallpapers/dark.svg" "$R/usr/share/backgrounds/glayphos/"
+install -Dm755 "$D/themes/glayphos-theme" "$R/usr/local/bin/glayphos-theme"
+install -Dm755 "$D/animations/glayphos-profile" "$R/usr/local/bin/glayphos-profile"
+install -Dm755 "$D/xfce-session/glayphos-session" "$R/usr/local/bin/glayphos-session"
+install -Dm644 "$D/animations/picom.conf" "$R/etc/xdg/glayphos/picom.conf"
+install -Dm644 "$D/xfce-session/glayphos-session.desktop" "$R/etc/xdg/autostart/glayphos-session.desktop"
+install -Dm644 "$D/shell/glayphos_windows.py" "$R/usr/local/lib/glayphos/glayphos_windows.py"
+for f in glayphos-tasks glayphos-disks; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
-for f in customos-dock customos-wallpaper; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
-for f in customos-dock customos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
-install -Dm644 "$D/shell/customos-wallpaper.desktop" "$R/usr/share/applications/customos-wallpaper.desktop"
-install -Dm644 "$D/shell/customos-customize.desktop" "$R/usr/share/applications/customos-customize.desktop"
-cp -R "$D/wallpapers/." "$R/usr/share/backgrounds/customos/"
-rm "$R/usr/share/backgrounds/customos/generate.py"
+for f in glayphos-dock glayphos-wallpaper; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
+for f in glayphos-dock glayphos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
+install -Dm644 "$D/shell/glayphos-wallpaper.desktop" "$R/usr/share/applications/glayphos-wallpaper.desktop"
+install -Dm644 "$D/shell/glayphos-customize.desktop" "$R/usr/share/applications/glayphos-customize.desktop"
+cp -R "$D/wallpapers/." "$R/usr/share/backgrounds/glayphos/"
+rm "$R/usr/share/backgrounds/glayphos/generate.py"
 install -Dm644 "$HERE/lightdm-gtk-greeter.conf" "$R/etc/lightdm/lightdm-gtk-greeter.conf"
-install -Dm755 "$D/shell/customos-settings" "$R/usr/local/bin/customos-settings"
-install -Dm644 "$D/shell/customos-settings.desktop" "$R/usr/share/applications/customos-settings.desktop"
-install -Dm755 "$D/update/customos-update-helper" "$R/usr/local/libexec/customos-update-helper"
-install -Dm755 "$D/update/customos-update-notify" "$R/usr/local/bin/customos-update-notify"
-install -Dm644 "$D/update/customos_updates.py" "$R/usr/local/lib/customos/customos_updates.py"
-install -Dm644 "$D/update/org.customos.update.policy" "$R/usr/share/polkit-1/actions/org.customos.update.policy"
-install -Dm755 "$D/greeter/customos-greeter" "$R/usr/local/bin/customos-greeter"
-install -Dm644 "$D/greeter/customos-greeter.desktop" "$R/usr/share/xgreeters/customos-greeter.desktop"
-printf '[Seat:*]\nuser-session=xfce\ngreeter-session=customos-greeter\n' >"$R/etc/lightdm/lightdm.conf"
-gtk-update-icon-cache -f "$R/usr/share/icons/CustomOS-Icons" 2>/dev/null || true
-install -Dm644 "$D/apps/90_customos.gschema.override" "$R/usr/share/glib-2.0/schemas/90_customos.gschema.override"
-install -Dm755 "$D/apps/customos-app" "$R/usr/local/bin/customos-app"
-install -Dm644 -t "$R/usr/share/applications" "$D"/apps/customos-*.desktop
+install -Dm755 "$D/shell/glayphos-settings" "$R/usr/local/bin/glayphos-settings"
+install -Dm644 "$D/shell/glayphos-settings.desktop" "$R/usr/share/applications/glayphos-settings.desktop"
+install -Dm755 "$D/update/glayphos-update-helper" "$R/usr/local/libexec/glayphos-update-helper"
+install -Dm755 "$D/update/glayphos-update-notify" "$R/usr/local/bin/glayphos-update-notify"
+install -Dm644 "$D/update/glayphos_updates.py" "$R/usr/local/lib/glayphos/glayphos_updates.py"
+install -Dm644 "$D/update/org.glayphos.update.policy" "$R/usr/share/polkit-1/actions/org.glayphos.update.policy"
+install -Dm755 "$D/greeter/glayphos-greeter" "$R/usr/local/bin/glayphos-greeter"
+install -Dm644 "$D/greeter/glayphos-greeter.desktop" "$R/usr/share/xgreeters/glayphos-greeter.desktop"
+printf '[Seat:*]\nuser-session=xfce\ngreeter-session=glayphos-greeter\n' >"$R/etc/lightdm/lightdm.conf"
+gtk-update-icon-cache -f "$R/usr/share/icons/GlayphOS-Icons" 2>/dev/null || true
+install -Dm644 "$D/apps/90_glayphos.gschema.override" "$R/usr/share/glib-2.0/schemas/90_glayphos.gschema.override"
+install -Dm755 "$D/apps/glayphos-app" "$R/usr/local/bin/glayphos-app"
+install -Dm644 -t "$R/usr/share/applications" "$D"/apps/glayphos-*.desktop
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="CustomOS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
-echo customos >"$R/etc/hostname"
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="GlayphOS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
+echo glayphos >"$R/etc/hostname"
 
 (cd "$R/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml" && rm -f xfce4-panel.xml xfce4-desktop.xml xfce4-screensaver.xml)
 # This image locks with light-locker, which shows our greeter. The Arch installer keeps its own locker.
@@ -160,33 +160,33 @@ meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"
 
-P=$R/usr/share/plymouth/themes/customos
-install -Dm644 -t "$P" "$D/boot/customos.plymouth" "$D/boot/customos.script" "$D"/boot/theme/*.png
-install -Dm755 "$D/boot/customos-bootlog" "$R/usr/local/libexec/customos-bootlog"
-install -Dm644 "$D/boot/customos-bootlog.service" "$R/etc/systemd/system/customos-bootlog.service"
-in_root systemctl enable customos-bootlog.service
-in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth 200
-in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth
+P=$R/usr/share/plymouth/themes/glayphos
+install -Dm644 -t "$P" "$D/boot/glayphos.plymouth" "$D/boot/glayphos.script" "$D"/boot/theme/*.png
+install -Dm755 "$D/boot/glayphos-bootlog" "$R/usr/local/libexec/glayphos-bootlog"
+install -Dm644 "$D/boot/glayphos-bootlog.service" "$R/etc/systemd/system/glayphos-bootlog.service"
+in_root systemctl enable glayphos-bootlog.service
+in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/glayphos/glayphos.plymouth 200
+in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/glayphos/glayphos.plymouth
 
 echo "== installer"
 install -d "$R/etc/calamares"
 cp -R "$HERE/calamares/settings.conf" "$HERE/calamares/modules" "$HERE/calamares/branding" "$R/etc/calamares/"
-install -Dm755 "$HERE/calamares/customos-finish-install" "$R/usr/local/sbin/customos-finish-install"
-install -Dm755 "$HERE/calamares/customos-install" "$R/usr/local/bin/customos-install"
-install -Dm644 "$HERE/calamares/customos-install.desktop" "$R/usr/share/applications/customos-install.desktop"
-rsvg-convert -w 256 -h 256 "$D/icons/CustomOS-Icons/scalable/apps/customos-install.svg" -o "$R/etc/calamares/branding/customos/logo.png"
+install -Dm755 "$HERE/calamares/glayphos-finish-install" "$R/usr/local/sbin/glayphos-finish-install"
+install -Dm755 "$HERE/calamares/glayphos-install" "$R/usr/local/bin/glayphos-install"
+install -Dm644 "$HERE/calamares/glayphos-install.desktop" "$R/usr/share/applications/glayphos-install.desktop"
+rsvg-convert -w 256 -h 256 "$D/icons/GlayphOS-Icons/scalable/apps/glayphos-install.svg" -o "$R/etc/calamares/branding/glayphos/logo.png"
 # calamares ships its own launcher; ours replaces it.
 rm -f "$R/usr/share/applications/calamares.desktop"
 
 echo "== live boot"
 cat >"$R/etc/casper.conf" <<EOT
-export USERNAME="custom"
-export USERFULLNAME="CustomOS User"
-export HOST="customos"
+export USERNAME="glayph"
+export USERFULLNAME="GlayphOS User"
+export HOST="glayphos"
 export BUILD_SYSTEM="Ubuntu"
-export FLAVOUR="CustomOS"
+export FLAVOUR="GlayphOS"
 EOT
-install -Dm755 "$HERE/casper-customos" "$R/usr/share/initramfs-tools/scripts/casper-bottom/56customos"
+install -Dm755 "$HERE/casper-glayphos" "$R/usr/share/initramfs-tools/scripts/casper-bottom/56glayphos"
 in_root update-initramfs -u
 
 echo "== trim"
@@ -206,18 +206,18 @@ echo "== ISO"
 cp "$(ls -v "$R"/boot/vmlinuz-* | tail -1)" "$WORK/iso/casper/vmlinuz"
 cp "$(ls -v "$R"/boot/initrd.img-* | tail -1)" "$WORK/iso/casper/initrd"
 mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -noappend -comp xz -Xbcj x86 -b 1M -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
-echo "CustomOS 2.0 amd64" >"$WORK/iso/.disk/info"
+echo "GlayphOS 2.0 amd64" >"$WORK/iso/.disk/info"
 cp "$HERE/grub/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
-mkdir -p "$WORK/iso/boot/grub/themes/customos"
-cp "$HERE/grub/theme.txt" "$WORK/iso/boot/grub/themes/customos/"
-rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$WORK/iso/boot/grub/themes/customos/background.png"
-rsvg-convert -w 16 -h 16 "$HERE/grub/select.svg" -o "$WORK/iso/boot/grub/themes/customos/select_c.png"
+mkdir -p "$WORK/iso/boot/grub/themes/glayphos"
+cp "$HERE/grub/theme.txt" "$WORK/iso/boot/grub/themes/glayphos/"
+rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$WORK/iso/boot/grub/themes/glayphos/background.png"
+rsvg-convert -w 16 -h 16 "$HERE/grub/select.svg" -o "$WORK/iso/boot/grub/themes/glayphos/select_c.png"
 for size in 16 20 36; do
-    grub-mkfont -s "$size" -n "CustomOS $size" -o "$WORK/iso/boot/grub/themes/customos/sans$size.pf2" \
+    grub-mkfont -s "$size" -n "GlayphOS $size" -o "$WORK/iso/boot/grub/themes/glayphos/sans$size.pf2" \
         /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 done
 (cd "$WORK/iso" && find . -type f ! -name md5sum.txt ! -path './boot/grub/*' -exec md5sum {} + >md5sum.txt)
-iso=$WORK/out/customos-2.0-amd64.iso
-grub-mkrescue -o "$iso" "$WORK/iso" -volid CUSTOMOS
+iso=$WORK/out/glayphos-2.0-amd64.iso
+grub-mkrescue -o "$iso" "$WORK/iso" -volid GLAYPHOS
 (cd "$WORK/out" && sha256sum "$(basename "$iso")" >"$(basename "$iso").sha256")
 ls -l "$iso"

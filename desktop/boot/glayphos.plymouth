@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=GlayphOS
+Description=GlayphOS logo intro with a live boot log
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/glayphos
+ScriptFile=/usr/share/plymouth/themes/glayphos/glayphos.script

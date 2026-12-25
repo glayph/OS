@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Install CustomOS
-Comment=Install CustomOS to this computer
-Icon=customos-install
-Exec=customos-install
-Categories=System;
-StartupWMClass=calamares

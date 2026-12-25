@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render design-system preview mockups of CustomOS 2.0 (Light & Dark)
+"""Render design-system preview mockups of GlayphOS 2.0 (Light & Dark)
 reading exact tokens from desktop/themes/design-system.json, plus a
 before-and-after comparison sheet against the original baseline screenshots.
 """
@@ -166,7 +166,7 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
     d.rounded_rectangle([wx + 78, tb_y + 8, wx + ww - 60, tb_y + 34], radius=8,
                         fill=(*rgb(t["bg_elevated"]), 255), outline=bd_sub, width=1)
     d.text((wx + 24, tb_y + 12), "<   >", fill=fg_sec, font=font(13, bold=True))
-    d.text((wx + 94, tb_y + 13), "Home  /  Projects  /  CustomOS", fill=fg_sec, font=font(12))
+    d.text((wx + 94, tb_y + 13), "Home  /  Projects  /  GlayphOS", fill=fg_sec, font=font(12))
 
     # Recessed sidebar
     sb_w = 164
@@ -216,12 +216,12 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
     tfg = (*rgb(t["terminal_fg"]), 255)
     tacc = (*rgb(accent), 255)
     lines = [
-        ("user@customos ~ $ ", "customos-theme status"),
+        ("user@glayphos ~ $ ", "glayphos-theme status"),
         ("", f"mode: {mode}   accent: {accent}"),
-        ("", "icons: CustomOS-Icons   wm: CustomOS-" + mode.title()),
-        ("user@customos ~ $ ", "customos-profile start"),
+        ("", "icons: GlayphOS-Icons   wm: GlayphOS-" + mode.title()),
+        ("user@glayphos ~ $ ", "glayphos-profile start"),
         ("", "compositor: picom (smooth, 12px radius)"),
-        ("user@customos ~ $ ", "_"),
+        ("user@glayphos ~ $ ", "_"),
     ]
     for i, (prompt, cmd) in enumerate(lines):
         ly = ty + 54 + i * 28
@@ -235,7 +235,7 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
     d.rounded_rectangle([nx, ny, nx + nw, ny + nh], radius=14,
                         fill=(*rgb(t["bg_elevated"]), 238), outline=bd_sub, width=1)
     d.ellipse([nx + 14, ny + 18, nx + 44, ny + 48], fill=(*rgb(accent), 235))
-    d.text((nx + 58, ny + 16), f"CustomOS {mode.title()} Mode", fill=fg, font=font(12, bold=True))
+    d.text((nx + 58, ny + 16), f"GlayphOS {mode.title()} Mode", fill=fg, font=font(12, bold=True))
     d.text((nx + 58, ny + 36), "Unified theme & icons applied.", fill=fg_sec, font=font(11))
 
     # 5. Floating centered glass bottom dock
@@ -269,7 +269,7 @@ def render_desktop(mode: str, show_launcher: bool = False) -> Image.Image:
                       fill=(*rgb(accent), 255))
 
     # Subtle bottom-left label
-    d.text((16, H - 22), f"CustomOS 2.0 Design-System Preview ({mode.title()})", fill=fg_mut, font=font(10))
+    d.text((16, H - 22), f"GlayphOS 2.0 Design-System Preview ({mode.title()})", fill=fg_mut, font=font(10))
     return Image.alpha_composite(img, ov).convert("RGB")
 
 
@@ -285,14 +285,14 @@ def main() -> None:
     before_light = Image.open(DOCS / "preview-light.png").convert("RGB").resize((620, 349), Image.Resampling.LANCZOS)
     comp = Image.new("RGB", (1300, 810), rgb("#0f172a"))
     cd = ImageDraw.Draw(comp)
-    cd.text((24, 14), "CustomOS Redesign: Before (Original Baseline) vs After (2.0 Design-System Preview)", fill=(241, 245, 249), font=font(18, bold=True))
+    cd.text((24, 14), "GlayphOS Redesign: Before (Original Baseline) vs After (2.0 Design-System Preview)", fill=(241, 245, 249), font=font(18, bold=True))
     cd.text((24, 48), "BEFORE — Original Dark (preview-dark.png)", fill=(148, 163, 184), font=font(12, bold=True))
-    cd.text((658, 48), "AFTER — CustomOS 2.0 Dark (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
+    cd.text((658, 48), "AFTER — GlayphOS 2.0 Dark (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
     comp.paste(before_dark, (24, 70))
     comp.paste(after_dark.resize((620, 349), Image.Resampling.LANCZOS), (658, 70))
 
     cd.text((24, 434), "BEFORE — Original Light (preview-light.png)", fill=(148, 163, 184), font=font(12, bold=True))
-    cd.text((658, 434), "AFTER — CustomOS 2.0 Light (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
+    cd.text((658, 434), "AFTER — GlayphOS 2.0 Light (design-system preview)", fill=(96, 165, 250), font=font(12, bold=True))
     comp.paste(before_light, (24, 456))
     comp.paste(after_light.resize((620, 349), Image.Resampling.LANCZOS), (658, 456))
     comp.save(DOCS / "before-after-comparison.png")

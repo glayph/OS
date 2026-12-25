@@ -1,0 +1,13 @@
+#!/bin/sh
+# Set up the live user; casper logs it in automatically.
+PREREQ="15autologin 25adduser"
+prereqs() { echo "$PREREQ"; }
+case $1 in prereqs) prereqs; exit 0 ;; esac
+. /etc/casper.conf
+echo "$USERNAME:root" | chroot /root chpasswd
+# The installer needs root; on the live system it starts without a password.
+printf '%s ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares\n' "$USERNAME" >/root/etc/sudoers.d/glayphos-install
+chmod 0440 /root/etc/sudoers.d/glayphos-install
+# The live session never locks: a lock in the middle of an installation only gets in the way.
+rm -f /root/etc/xdg/autostart/light-locker.desktop /root/etc/xdg/autostart/xscreensaver.desktop
+exit 0

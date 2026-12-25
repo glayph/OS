@@ -1,4 +1,4 @@
-# CustomOS "Aurora Glass" Redesign: A to Z প্ল্যান
+# GlayphOS "Aurora Glass" Redesign: A to Z প্ল্যান
 
 Repo: `glayph/OS`, branch `main`
 
@@ -10,7 +10,7 @@ Repo: `glayph/OS`, branch `main`
 | বুট ও লগইন | যাচাই হয়নি, টেস্ট মাঝপথে থেমেছিল |
 | Arch installer ISO | বিল্ড করা হয়নি |
 | Animation | config-এ picom 12+ দরকার, বিল্ডে আছে picom 10.2 |
-| বর্তমান ডিজাইন | monochrome, "CustomOS 3.0" design system |
+| বর্তমান ডিজাইন | monochrome, "GlayphOS 3.0" design system |
 | Size target | `SIZE-BUDGET.md`-এ ৫০০ MB-এর নিচে, Ubuntu ISO তা ছাড়িয়ে গেছে |
 
 ## ১. লক্ষ্য ও নিয়ম
@@ -91,7 +91,7 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 ### ধাপ ২: Token ও theme engine
 
 - `desktop/themes/design-system.json` নতুন করে লেখা।
-- `generate.py`, `customos-theme` ও dock-এর CSS যেন একই token থেকে রং নেয়।
+- `generate.py`, `glayphos-theme` ও dock-এর CSS যেন একই token থেকে রং নেয়।
 - Light, dark, auto এবং accent বদলানো আগের মতো কাজ করবে।
 
 **শেষ হবে যখন:** এক জায়গায় রং বদলালে সব জায়গায় বদলাবে।
@@ -100,7 +100,7 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 
 - picom 12 সিরিজের একটি নির্দিষ্ট release source থেকে বিল্ড করে ISO-তে রাখা।
 - `picom.conf`-এ blur, shadow, radius ও animation।
-- `customos-profile`:
+- `glayphos-profile`:
 
 | Profile | Compositor | Effect |
 |---|---|---|
@@ -121,7 +121,7 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 
 ### ধাপ ৫: Window decoration
 
-- `CustomOS-Light` ও `CustomOS-Dark`-এর XPM নতুন করে generate।
+- `GlayphOS-Light` ও `GlayphOS-Dark`-এর XPM নতুন করে generate।
 - গোল কোণ, নরম titlebar, রঙিন close/minimize/maximize।
 - `xfwm4.xml`-এ font, shadow, opacity।
 - Active ও inactive window-এর পার্থক্য স্পষ্ট করা।
@@ -179,7 +179,7 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
           Thursday, 24 December
 
                     (C)
-                 CustomOS User
+                 GlayphOS User
             [ Password          > ]
 
                                    [power]

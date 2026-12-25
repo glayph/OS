@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Terminal
-Icon=utilities-terminal
-Exec=customos-app terminal %f
-Categories=System;TerminalEmulator;
-MimeType=
-StartupWMClass=customos-terminal

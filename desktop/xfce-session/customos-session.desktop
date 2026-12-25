@@ -1,6 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=CustomOS session setup
-Exec=customos-session
-OnlyShowIn=XFCE;
-NoDisplay=true

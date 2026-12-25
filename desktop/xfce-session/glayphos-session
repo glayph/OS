@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# One-shot session setup; exits when done.
+set -u
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/glayphos
+mkdir -p "$conf"
+sleep 2
+if [[ ! -e $conf/initialised ]]; then
+    keys=/commands/custom
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/Super_L" -r 2>/dev/null
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary>Escape" -n -t string -s 'glayphos-dock --menu'
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary><Shift>Escape" -n -t string -s 'glayphos-tasks'
+    touch "$conf/initialised"
+fi
+# Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
+command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
+glayphos-theme apply
+glayphos-profile start
+# Auto theme: a systemd user timer, so nothing of ours stays resident.
+systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS
+systemctl --user is-active -q glayphos-auto.timer ||
+    systemd-run --user -q --unit=glayphos-auto --on-calendar='*:0/15' /usr/local/bin/glayphos-theme apply
+# Offer updates and drivers shortly after login, then every few hours.
+command -v glayphos-update-notify >/dev/null && ! systemctl --user is-active -q glayphos-updates.timer &&
+    systemd-run --user -q --unit=glayphos-updates --on-active=90 --on-unit-active=6h /usr/local/bin/glayphos-update-notify

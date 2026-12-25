@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Icon=system-file-manager
+Exec=glayphos-app files %f
+Categories=System;FileManager;
+MimeType=inode/directory
+StartupWMClass=glayphos-files

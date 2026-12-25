@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Safe airootfs trimming script invoked during ISO build before mksquashfs.
-# Preserves boot, kernel, initramfs, pacman DB, networking, and CustomOS assets.
+# Preserves boot, kernel, initramfs, pacman DB, networking, and GlayphOS assets.
 set -euo pipefail
 
 ROOTFS=${1:?usage: iso-trim.sh <airootfs-path>}

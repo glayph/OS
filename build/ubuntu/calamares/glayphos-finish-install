@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run by the installer: give the new system its kernel and remove the live-only parts.
+# Usage: glayphos-finish-install <target root>
+set -eu
+target=$1
+version=$(ls "$target/usr/lib/modules" | sort -V | tail -1)
+# The squashfs leaves /boot without a kernel; take the one that booted the live system.
+cp /cdrom/casper/vmlinuz "$target/boot/vmlinuz-$version"
+chroot "$target" dpkg --purge casper
+rm -f "$target/etc/casper.conf" "$target/etc/sudoers.d/glayphos-install" \
+    "$target/usr/share/initramfs-tools/scripts/casper-bottom/56glayphos" \
+    "$target/usr/share/applications/glayphos-install.desktop" "$target/usr/local/bin/glayphos-install"
+chroot "$target" update-initramfs -c -k "$version"

@@ -1,6 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=CustomOS live wallpaper
-Exec=customos-wallpaper restore
-OnlyShowIn=XFCE;
-NoDisplay=true

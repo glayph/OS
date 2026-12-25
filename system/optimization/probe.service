@@ -1,10 +1,10 @@
 [Unit]
-Description=CustomOS test measurement
+Description=GlayphOS test measurement
 After=multi-user.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/customos-probe
+ExecStart=/usr/local/bin/glayphos-probe
 
 [Install]
 WantedBy=multi-user.target

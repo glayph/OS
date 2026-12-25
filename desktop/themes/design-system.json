@@ -1,5 +1,5 @@
 {
-  "name": "CustomOS Aurora Glass",
+  "name": "GlayphOS Aurora Glass",
   "version": "4.0.0",
   "direction": "Light, reflective frosted glass",
   "typography": {
@@ -76,7 +76,7 @@
   "themes": {
     "light": {
       "gtk_theme": "adw-gtk3",
-      "xfwm_theme": "CustomOS-Light",
+      "xfwm_theme": "GlayphOS-Light",
       "bg_base": "#eef0fa",
       "bg_surface": "#fbfbff",
       "bg_sidebar": "#eef0fb",
@@ -116,7 +116,7 @@
     },
     "dark": {
       "gtk_theme": "adw-gtk3-dark",
-      "xfwm_theme": "CustomOS-Dark",
+      "xfwm_theme": "GlayphOS-Dark",
       "bg_base": "#0e1020",
       "bg_surface": "#1b1e36",
       "bg_sidebar": "#161830",

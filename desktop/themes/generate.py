@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate CustomOS 3.0 ultra-minimal monochrome assets:
+"""Generate GlayphOS 3.0 ultra-minimal monochrome assets:
 - Anti-aliased rounded xfwm4 window decorations (28px, monochrome controls)
 - Pure monochrome tonal SVG wallpapers (zero color tint, subtle depth)
-- Minimal monochrome SVG icon theme (CustomOS-Icons, inherits Adwaita)
+- Minimal monochrome SVG icon theme (GlayphOS-Icons, inherits Adwaita)
 """
 from __future__ import annotations
 
@@ -167,7 +167,7 @@ def make_button_img(
 
 def generate_xfwm4() -> None:
     controls = DS["window_controls"]
-    for mode_key, theme_name in (("light", "CustomOS-Light"), ("dark", "CustomOS-Dark")):
+    for mode_key, theme_name in (("light", "GlayphOS-Light"), ("dark", "GlayphOS-Dark")):
         t = DS["themes"][mode_key]
         out = HERE / theme_name / "xfwm4"
         out.mkdir(parents=True, exist_ok=True)
@@ -353,11 +353,11 @@ def _symbolic_svg(inner: str) -> str:
 
 
 def generate_icons() -> None:
-    base = ROOT_DESKTOP / "icons" / "CustomOS-Icons"
+    base = ROOT_DESKTOP / "icons" / "GlayphOS-Icons"
     (base / "index.theme").parent.mkdir(parents=True, exist_ok=True)
     (base / "index.theme").write_text("""[Icon Theme]
-Name=CustomOS-Icons
-Comment=Ultra-minimal monochrome SVG icon theme for CustomOS 3.0
+Name=GlayphOS-Icons
+Comment=Ultra-minimal monochrome SVG icon theme for GlayphOS 3.0
 Inherits=Adwaita,hicolor
 Directories=scalable/apps,scalable/places,scalable/actions,scalable/status
 
@@ -479,7 +479,7 @@ Context=Status
     for nm in ("org.xfce.settings.manager.svg", "preferences-system.svg"):
         _write_svg(apps / nm, settings_svg)
 
-    _write_svg(apps / "customos-theme.svg", _mono_squircle(
+    _write_svg(apps / "glayphos-theme.svg", _mono_squircle(
         "#27272a", "#09090b",
         '<circle cx="32" cy="32" r="13" fill="none" stroke="#f4f4f5" stroke-width="2.4"/>'
         '<path d="M32 19a13 13 0 0 1 0 26Z" fill="#f4f4f5"/>'
@@ -541,4 +541,4 @@ if __name__ == "__main__":
     generate_xfwm4()
     generate_wallpapers()
     generate_icons()
-    print("Generated CustomOS 3.0 minimal monochrome assets.")
+    print("Generated GlayphOS 3.0 minimal monochrome assets.")

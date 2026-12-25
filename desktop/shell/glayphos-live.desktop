@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=GlayphOS live wallpaper
+Exec=glayphos-wallpaper restore
+OnlyShowIn=XFCE;
+NoDisplay=true

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render ultra-minimal pure monochrome CustomOS 3.0 preview mockups
+"""Render ultra-minimal pure monochrome GlayphOS 3.0 preview mockups
 and side-by-side comparison against the original baseline screenshots.
 """
 from __future__ import annotations
@@ -131,7 +131,7 @@ def render_desktop(mode: str) -> Image.Image:
     d.rounded_rectangle([wx + 76, tb_y + 8, wx + ww - 54, tb_y + 32], radius=12,
                         fill=(*rgb(t["bg_elevated"]), 255), outline=bd, width=1)
     d.text((wx + 22, tb_y + 11), "<   >", fill=fg_sec, font=font(12, bold=True))
-    d.text((wx + 92, tb_y + 12), "Home  /  CustomOS", fill=fg_sec, font=font(11))
+    d.text((wx + 92, tb_y + 12), "Home  /  GlayphOS", fill=fg_sec, font=font(11))
 
     sb_w = 156
     d.rectangle([wx + 1, tb_y + 41, wx + sb_w, wy + wh - 24], fill=(*rgb(t["bg_sidebar"]), 255))
@@ -176,12 +176,12 @@ def render_desktop(mode: str) -> Image.Image:
     pf = font(11, bold=True)
     tf = font(11)
     for i, (prompt, cmd) in enumerate([
-        ("user@customos ~ $ ", "customos-theme status"),
+        ("user@glayphos ~ $ ", "glayphos-theme status"),
         ("", f"mode: {mode}   motion: smooth (picom 12+)"),
         ("", "radius: 12px   dock: 20px   fade: 6ms"),
-        ("user@customos ~ $ ", "customos-theme motion smooth"),
+        ("user@glayphos ~ $ ", "glayphos-theme motion smooth"),
         ("", "animations: open · close · geometry · fly-in"),
-        ("user@customos ~ $ ", "_"),
+        ("user@glayphos ~ $ ", "_"),
     ]):
         ly = ty + 52 + i * 28
         d.text((tx + 20, ly), prompt, fill=fg, font=pf)
@@ -192,7 +192,7 @@ def render_desktop(mode: str) -> Image.Image:
     nx, ny, nw, nh = W - 282, 44, 260, 62
     d.rounded_rectangle([nx, ny, nx + nw, ny + nh], radius=14, fill=(*rgb(t["bg_elevated"]), 238), outline=bd, width=1)
     d.ellipse([nx + 14, ny + 18, nx + 40, ny + 44], fill=(*rgb(accent), 230))
-    d.text((nx + 54, ny + 14), f"CustomOS {mode.title()}", fill=fg, font=font(11, bold=True))
+    d.text((nx + 54, ny + 14), f"GlayphOS {mode.title()}", fill=fg, font=font(11, bold=True))
     d.text((nx + 54, ny + 33), "Dynamic motion active.", fill=fg_sec, font=font(10))
 
     # 5. Ultra-minimal floating glass dock
@@ -224,7 +224,7 @@ def render_desktop(mode: str) -> Image.Image:
             d.rounded_rectangle([ix + icon_s // 2 - 5, dy + dock_h - 5, ix + icon_s // 2 + 5, dy + dock_h - 3],
                                 radius=1, fill=(*rgb(accent), 240))
 
-    d.text((16, H - 22), f"CustomOS 3.0 Monochrome Minimal Preview ({mode.title()})", fill=fg_mut, font=font(10))
+    d.text((16, H - 22), f"GlayphOS 3.0 Monochrome Minimal Preview ({mode.title()})", fill=fg_mut, font=font(10))
     return Image.alpha_composite(img, ov).convert("RGB")
 
 
@@ -239,7 +239,7 @@ def main() -> None:
     bl = Image.open(DOCS / "preview-light.png").convert("RGB").resize((620, 349), Image.Resampling.LANCZOS)
     comp = Image.new("RGB", (1300, 810), rgb("#09090b"))
     cd = ImageDraw.Draw(comp)
-    cd.text((24, 14), "CustomOS 3.0: Original Baseline vs Ultra-Minimal Monochrome + Dynamic Motion", fill=(244, 244, 245), font=font(17, bold=True))
+    cd.text((24, 14), "GlayphOS 3.0: Original Baseline vs Ultra-Minimal Monochrome + Dynamic Motion", fill=(244, 244, 245), font=font(17, bold=True))
     cd.text((24, 48), "BEFORE — Original Dark", fill=(113, 113, 122), font=font(12, bold=True))
     cd.text((658, 48), "AFTER — Minimal Monochrome Dark (design-system preview)", fill=(244, 244, 245), font=font(12, bold=True))
     comp.paste(bd, (24, 70))

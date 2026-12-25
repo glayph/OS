@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Settings
-Comment=CustomOS settings
-Exec=customos-settings
-Icon=preferences-system
-Categories=GTK;System;

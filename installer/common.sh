@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Shared helpers. Sourced by install.sh.
-LOG=${LOG:-/var/log/customos-install.log}
+LOG=${LOG:-/var/log/glayphos-install.log}
 DRY_RUN=${DRY_RUN:-0}
 TARGET=${TARGET:-/mnt}
 

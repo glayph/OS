@@ -1,0 +1,33 @@
+[Icon Theme]
+Name=GlayphOS-Icons
+Comment=Ultra-minimal monochrome SVG icon theme for GlayphOS 3.0
+Inherits=Adwaita,hicolor
+Directories=scalable/apps,scalable/places,scalable/actions,scalable/status
+
+[scalable/apps]
+Size=64
+MinSize=16
+MaxSize=256
+Type=Scalable
+Context=Applications
+
+[scalable/places]
+Size=64
+MinSize=16
+MaxSize=256
+Type=Scalable
+Context=Places
+
+[scalable/actions]
+Size=16
+MinSize=16
+MaxSize=64
+Type=Scalable
+Context=Actions
+
+[scalable/status]
+Size=16
+MinSize=16
+MaxSize=64
+Type=Scalable
+Context=Status

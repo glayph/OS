@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=Control center
-Exec=customos-dock --control
-Icon=customos-control-symbolic
+Exec=glayphos-dock --control
+Icon=glayphos-control-symbolic

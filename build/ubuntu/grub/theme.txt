@@ -1,14 +1,14 @@
 title-text: ""
 desktop-image: "background.png"
-terminal-font: "CustomOS 16 Regular 16"
+terminal-font: "GlayphOS 16 Regular 16"
 
 + label {
     left = 0
     top = 12%
     width = 100%
     align = "center"
-    text = "CustomOS"
-    font = "CustomOS 36 Regular 36"
+    text = "GlayphOS"
+    font = "GlayphOS 36 Regular 36"
     color = "#ffffff"
 }
 + boot_menu {
@@ -16,7 +16,7 @@ terminal-font: "CustomOS 16 Regular 16"
     top = 26%
     width = 60%
     height = 56%
-    item_font = "CustomOS 20 Regular 20"
+    item_font = "GlayphOS 20 Regular 20"
     item_color = "#c9cbe6"
     selected_item_color = "#ffffff"
     selected_item_pixmap_style = "select_*.png"
@@ -32,7 +32,7 @@ terminal-font: "CustomOS 16 Regular 16"
     width = 100%
     align = "center"
     text = "Starting in %d seconds"
-    font = "CustomOS 16 Regular 16"
+    font = "GlayphOS 16 Regular 16"
     color = "#aeb1d6"
 }
 + label {
@@ -41,6 +41,6 @@ terminal-font: "CustomOS 16 Regular 16"
     width = 100%
     align = "center"
     text = "Up/Down to choose, Enter to start, E to edit"
-    font = "CustomOS 16 Regular 16"
+    font = "GlayphOS 16 Regular 16"
     color = "#8f93bd"
 }

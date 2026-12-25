@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Customize
+Comment=Theme, colours, dock and wallpaper
+Exec=glayphos-dock --customize
+Icon=glayphos-theme
+Categories=Settings;DesktopSettings;
