@@ -41,6 +41,7 @@ for mode in bios uefi; do
 done
 
 check "boot microcode/initramfs contract" python3 tests/test-boot.py
+check "greeter uses only GTK 3 accessibility calls" bash -c '! grep -q "\.set_accessible_name(" desktop/greeter/meowos-greeter'
 check "hybrid material/theme and Qt contract" python3 tests/test-surface-styles.py
 check "WCAG contrast and shared theme tokens" python3 tests/test-meowos-colors.py
 check "Light/Dark material theme generation" python3 tests/test-theme-generation.py

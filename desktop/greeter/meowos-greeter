@@ -196,7 +196,7 @@ class Greeter:
             item.set_sensitive(available)
             item.set_can_focus(True)
             item.set_size_request(42, 42)
-            item.set_accessible_name(tip)
+            item.get_accessible().set_name(tip)
             image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
             item.add(image)
             item.connect('clicked', lambda _b, a=action, check=allowed, t=tip:
