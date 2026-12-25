@@ -446,7 +446,12 @@ theme_dir=$themes/$theme_name/gtk-3.0
 mkdir -p "$theme_dir"
 write_gtk_css "$theme_dir/body.css"
 {
-    [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]] && echo "@import url(\"$sys_themes/$base/gtk-3.0/gtk.css\");"
+    if [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]]; then
+        echo "@import url(\"$sys_themes/$base/gtk-3.0/gtk.css\");"
+    else # never leave windows unstyled: fall back to GTK's built-in theme
+        variant=; [[ $now == dark ]] && variant=-dark
+        echo "@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained$variant.css\");"
+    fi
     cat "$theme_dir/body.css"
 } >"$theme_dir/gtk.css"
 cp "$theme_dir/gtk.css" "$theme_dir/gtk-dark.css"
