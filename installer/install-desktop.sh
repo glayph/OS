@@ -3,14 +3,16 @@
 
 BASE_PKGS=(base linux mkinitcpio sudo networkmanager wpa_supplicant wireless-regdb zram-generator)
 DESKTOP_PKGS=(
-    xorg-server xorg-xinit xf86-input-libinput
-    xfce4-session xfwm4 xfce4-panel xfdesktop xfce4-settings xfconf
-    thunar gvfs xfce4-terminal mousepad ristretto xarchiver zip unzip 7zip
-    xfce4-notifyd xfce4-power-manager xfce4-screensaver
-    xfce4-pulseaudio-plugin python-gobject libwnck3 xorg-xprop mpv tumbler inter-font
-    network-manager-applet polkit-gnome
-    pipewire pipewire-pulse wireplumber
-    adw-gtk-theme adwaita-icon-theme vte3 gtksourceview4 python-gobject ttf-dejavu inter-font ttf-jetbrains-mono noto-fonts breeze-cursors plymouth librsvg picom xorg-xrandr xorg-xrdb
+    xorg-server xorg-xinit xf86-input-libinput xorg-xrandr xorg-xrdb xorg-xprop xorg-xset xorg-xsetroot xorg-xdpyinfo
+    lightdm light-locker
+    xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui thunar gvfs xfce4-terminal xarchiver zip unzip 7zip
+    xfce4-notifyd xfce4-power-manager
+    polkit-gnome pipewire pipewire-pulse wireplumber libpulse
+    adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-mono breeze-cursors
+    picom libnotify librsvg gtk3 python-gobject python-cairo libwnck3 mpv tumbler gsettings-desktop-schemas
+    vte3 gtksourceview4
+    bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3 xcape python-psutil udisks2
+    dosfstools ntfs-3g exfatprogs pacman-contrib chromium plymouth
 )
 
 # Choose only the firmware and microcode this machine needs, from PCI/USB vendor IDs.
