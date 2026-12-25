@@ -11,7 +11,7 @@ rm -rf "$ROOTFS/var/cache/pacman/pkg/"* "$ROOTFS/var/log/"*.log "$ROOTFS/tmp/"* 
 
 # Remove static archives and headers unneeded on a live installer medium
 find "$ROOTFS/usr/lib" -maxdepth 3 -name '*.a' -delete 2>/dev/null || true
-rm -rf "$ROOTFS/usr/include" 2>/dev/null || true
+rm -rf "${ROOTFS:?}/usr/include" 2>/dev/null || true
 
 # Remove docs/man/info that may bypass NoExtract
 rm -rf "$ROOTFS/usr/share/man" "$ROOTFS/usr/share/doc" "$ROOTFS/usr/share/info" "$ROOTFS/usr/share/gtk-doc" 2>/dev/null || true

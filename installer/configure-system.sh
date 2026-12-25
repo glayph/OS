@@ -12,13 +12,13 @@ install_files() {
     run mkdir -p "$t/etc/skel/.config" "$t/usr/share/themes" "$t/usr/share/icons" \
         "$t/usr/share/backgrounds/customos" "$t/usr/share/customos"
 
-    run cp -r "$d/xfce/." "$t/etc/skel/.config/xfce4/"
-    run cp -r "$d/panels/launcher-12" "$t/etc/skel/.config/xfce4/panel/"
-    run cp -r "$d/themes/CustomOS-Light" "$d/themes/CustomOS-Dark" "$t/usr/share/themes/"
-    run cp -r "$d/icons/CustomOS-Icons" "$t/usr/share/icons/"
+    run cp -R "$d/xfce/." "$t/etc/skel/.config/xfce4/"
+    run cp -R "$d/panels/launcher-12" "$t/etc/skel/.config/xfce4/panel/"
+    run cp -R "$d/themes/CustomOS-Light" "$d/themes/CustomOS-Dark" "$t/usr/share/themes/"
+    run cp -R "$d/icons/CustomOS-Icons" "$t/usr/share/icons/"
     run cp "$d/themes/design-system.json" "$t/usr/share/customos/"
     run cp "$d/wallpapers/light.svg" "$d/wallpapers/dark.svg" "$t/usr/share/backgrounds/customos/"
-    run cp -r "$d/wallpapers/." "$t/usr/share/backgrounds/customos/"
+    run cp -R "$d/wallpapers/." "$t/usr/share/backgrounds/customos/"
 
     run install -Dm644 "$d/fonts/Outfit.ttf" "$t/usr/share/fonts/outfit/Outfit.ttf"
     run install -Dm644 "$d/fonts/OFL.txt" "$t/usr/share/fonts/outfit/OFL.txt"

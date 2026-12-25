@@ -100,9 +100,9 @@ install -Dm644 "$SRC/system/networking/wifi-powersave.conf" "$R/etc/NetworkManag
 # Ubuntu leaves wired devices unmanaged unless this file is overridden.
 : >"$R/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
 mkdir -p "$R/etc/skel/.config/xfce4" "$R/usr/share/backgrounds/customos" "$R/usr/share/customos"
-cp -r "$D/xfce/." "$R/etc/skel/.config/xfce4/"
-cp -r "$D/themes/CustomOS-Light" "$D/themes/CustomOS-Dark" "$R/usr/share/themes/"
-cp -r "$D/icons/CustomOS-Icons" "$R/usr/share/icons/"
+cp -R "$D/xfce/." "$R/etc/skel/.config/xfce4/"
+cp -R "$D/themes/CustomOS-Light" "$D/themes/CustomOS-Dark" "$R/usr/share/themes/"
+cp -R "$D/icons/CustomOS-Icons" "$R/usr/share/icons/"
 cp "$D/themes/design-system.json" "$R/usr/share/customos/"
 cp "$D/wallpapers/light.svg" "$D/wallpapers/dark.svg" "$R/usr/share/backgrounds/customos/"
 install -Dm755 "$D/themes/customos-theme" "$R/usr/local/bin/customos-theme"
@@ -118,7 +118,7 @@ for f in customos-dock customos-wallpaper; do install -Dm755 "$D/shell/$f" "$R/u
 for f in customos-dock customos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
 install -Dm644 "$D/shell/customos-wallpaper.desktop" "$R/usr/share/applications/customos-wallpaper.desktop"
 install -Dm644 "$D/shell/customos-customize.desktop" "$R/usr/share/applications/customos-customize.desktop"
-cp -r "$D/wallpapers/." "$R/usr/share/backgrounds/customos/"
+cp -R "$D/wallpapers/." "$R/usr/share/backgrounds/customos/"
 rm "$R/usr/share/backgrounds/customos/generate.py"
 install -Dm644 "$HERE/lightdm-gtk-greeter.conf" "$R/etc/lightdm/lightdm-gtk-greeter.conf"
 install -Dm755 "$D/shell/customos-settings" "$R/usr/local/bin/customos-settings"
@@ -164,7 +164,7 @@ in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/cu
 
 echo "== installer"
 install -d "$R/etc/calamares"
-cp -r "$HERE/calamares/settings.conf" "$HERE/calamares/modules" "$HERE/calamares/branding" "$R/etc/calamares/"
+cp -R "$HERE/calamares/settings.conf" "$HERE/calamares/modules" "$HERE/calamares/branding" "$R/etc/calamares/"
 install -Dm755 "$HERE/calamares/customos-finish-install" "$R/usr/local/sbin/customos-finish-install"
 install -Dm755 "$HERE/calamares/customos-install" "$R/usr/local/bin/customos-install"
 install -Dm644 "$HERE/calamares/customos-install.desktop" "$R/usr/share/applications/customos-install.desktop"
@@ -188,7 +188,7 @@ fw=$R/usr/lib/firmware
 # Drop server NIC, datacentre and Arm SoC firmware; keep PC Wi-Fi, Bluetooth, wired, GPU and audio.
 (cd "$fw" && rm -rf netronome liquidio qed mellanox mrvl/prestera dpaa2 cxgb3 cxgb4 bnx2x qcom ti-connectivity \
     amlogic meson imx nxp arm cirrus/*.wmfw.bak ueagle-atm vsc myricom slicoss tigon)
-rm -rf "$R"/usr/share/{doc,man,info}/* "$R"/usr/include/*
+rm -rf "$R"/usr/share/{doc,man,info}/* "${R:?}"/usr/include/*
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 in_root apt-get clean
 rm -rf "$R"/var/lib/apt/lists/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/sbin/policy-rc.d "$R/etc/apt/apt.conf.d/99build"
