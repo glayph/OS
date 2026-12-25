@@ -229,6 +229,8 @@ def css(current):
     .cos-start .muted {{ color: {palette['fg_muted']}; }}
     .cos .link-button {{ min-height: 24px; padding: 0 8px; border-radius: 8px; color: {palette['fg_muted']}; }}
     .cos .app {{ padding: 4px 2px; border-radius: 10px; }}
+    .cos .app label {{ font-size: 8pt; }}
+    .cos-start label, .cos-start entry {{ font-size: 8.5pt; }}
     .cos .entry-row {{ padding: 7px 8px; border-radius: 10px; }}
     .cos .tag {{ font-size: 7.5pt; font-weight: 600; padding: 1px 7px; border-radius: 8px;
                 color: {fg}; background: alpha({tint}, 0.16); border: 1px solid alpha({tint}, 0.35); }}
@@ -1224,7 +1226,7 @@ class Dock:
 class StartMenu:
     """A small card above the dock: pinned apps, or the list of all apps and results."""
     WIDTH = 380
-    COLUMNS = 4
+    COLUMNS = 6
     SHADOW = 24
 
     def __init__(self, dock):
@@ -1307,8 +1309,8 @@ class StartMenu:
     def tile(self, info):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         box.add(self.icon(info, 28))
-        box.add(Gtk.Label(label=title(info), wrap=True, lines=2, justify=Gtk.Justification.CENTER,
-                          ellipsize=Pango.EllipsizeMode.END, max_width_chars=12))
+        box.add(Gtk.Label(label=title(info), ellipsize=Pango.EllipsizeMode.END,
+                          width_chars=9, max_width_chars=9))
         button = Gtk.Button(tooltip_text=info.get_description() or title(info))
         button.get_style_context().add_class('app')
         button.add(box)
