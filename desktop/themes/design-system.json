@@ -1,6 +1,6 @@
 {
   "name": "Meow OS Compact Hybrid",
-  "version": "5.2.0",
+  "version": "5.2.1",
   "direction": "macOS-inspired glass desktop and motion, paired with a Windows-style Start Menu and compact application surfaces",
   "typography": {
     "ui_font_primary": "Inter",
@@ -106,7 +106,7 @@
       "border_subtle": "rgba(0, 0, 0, 0.08)",
       "text_primary": "#15172b",
       "text_secondary": "#51557a",
-      "text_muted": "#7d82a6",
+      "text_muted": "#666b8e",
       "inactive_dot": "#cfd2e8",
       "shadow": "rgba(0, 0, 0, 0.14)",
       "terminal_bg": "#fafafa",
@@ -146,7 +146,7 @@
       "border_subtle": "rgba(255, 255, 255, 0.09)",
       "text_primary": "#f2f3ff",
       "text_secondary": "#b4b7d6",
-      "text_muted": "#7f83a8",
+      "text_muted": "#8b90b4",
       "inactive_dot": "#454a70",
       "shadow": "rgba(0, 0, 0, 0.56)",
       "terminal_bg": "#0b0b0d",

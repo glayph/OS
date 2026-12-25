@@ -8,6 +8,9 @@ xdg_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 gtk3_dir=$xdg_cfg/gtk-3.0
 gtk4_dir=$xdg_cfg/gtk-4.0
 term_dir=$xdg_cfg/xfce4/terminal
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+colors_helper=${MEOWOS_COLORS_HELPER:-/usr/local/lib/meowos/meowos_colors.py}
+[[ -r $colors_helper ]] || colors_helper=$script_dir/../lib/meowos_colors.py
 
 mkdir -p "$conf" "$data" "$gtk3_dir" "$gtk4_dir" "$term_dir"
 
@@ -101,6 +104,7 @@ if [[ $now == dark ]]; then
     bg_elevated='#232744'
     bg_panel='rgba(30, 33, 58, 0.66)'
     bg_hover='rgba(255, 255, 255, 0.10)'
+    bg_active='rgba(255, 255, 255, 0.14)'
     border='#343860'
     border_subtle='rgba(255, 255, 255, 0.13)'
     fg='#f2f3ff'
@@ -123,7 +127,8 @@ else
     bg_sidebar='#eef0fb'
     bg_elevated='#ffffff'
     bg_panel='rgba(250, 251, 255, 0.62)'
-    bg_hover='rgba(91, 72, 224, 0.09)'
+    bg_hover='rgba(0, 0, 0, 0.06)'
+    bg_active='rgba(0, 0, 0, 0.11)'
     border='#dfe2f2'
     border_subtle='rgba(91, 96, 150, 0.16)'
     fg='#15172b'
@@ -137,26 +142,34 @@ else
     root_bd='#a1a1aa'
 fi
 
+# The JSON file is the palette owner; the helper exposes only its stable GTK aliases.
+if [[ -r $colors_helper ]]; then
+    while IFS=$'\t' read -r key value; do
+        case $key in
+            bg_base|bg_surface|bg_sidebar|bg_elevated|bg_panel|bg_hover|bg_active|border|border_subtle|fg|fg_sec|fg_muted|term_bg|term_fg|root_bg|root_fg|root_bd|accent)
+                printf -v "$key" '%s' "$value" ;;
+        esac
+    done < <(python3 "$colors_helper" palette "$now" 2>/dev/null)
+fi
+
 if [[ -f $conf/accent ]]; then
     raw_accent=$(cat "$conf/accent" 2>/dev/null || echo "")
-    if [[ $raw_accent =~ ^#[0-9a-fA-F]{6}$ ]]; then
-        accent=$raw_accent
-        rgb=$((16#${accent:1}))
-        if (((rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 > 140000)); then
-            accent_fg='#09090b'
-        else accent_fg='#ffffff'; fi
-    fi
+    if [[ $raw_accent =~ ^#[0-9a-fA-F]{6}$ ]]; then accent=$raw_accent; fi
+fi
+if [[ -r $colors_helper ]]; then
+    selected_fg=$(python3 "$colors_helper" foreground "$accent" 2>/dev/null || true)
+    [[ $selected_fg == '#09090b' || $selected_fg == '#ffffff' ]] && accent_fg=$selected_fg
 fi
 
 old=$(cat "$conf/applied" 2>/dev/null || echo "")
 old_accent=$(cat "$conf/applied_accent" 2>/dev/null || echo "")
 old_style=$(cat "$conf/applied-style" 2>/dev/null || echo "")
 
-theme_name=MeowOS-GTK-$now-$surface_style
+theme_name=MeowOS-GTK-$now-$surface_style-v2
 [[ -f $conf/accent ]] && theme_name+=-${accent:1}
 theme_dir=$themes/$theme_name/gtk-3.0
 gtk_cache_ok=false
-if [[ -f $theme_dir/.meowos-cache-v1 && -f $theme_dir/gtk.css && -f $theme_dir/body.css &&
+if [[ -f $theme_dir/.meowos-cache-v2 && -f $theme_dir/gtk.css && -f $theme_dir/body.css &&
     -f $gtk3_dir/settings.ini && -f $gtk4_dir/settings.ini && -f $gtk4_dir/gtk.css &&
     -f $term_dir/terminalrc ]]; then
     gtk_cache_ok=true
@@ -188,9 +201,11 @@ headerbar, .titlebar, .cos-surface, .cos-dock, .cos-start, .cos-panel {
   border: 1px solid $border_subtle;
   box-shadow: 0 3px 9px alpha(black, 0.08), inset 0 1px 0 alpha(white, 0.38);
 }
-button, .button { background-image: linear-gradient(150deg, alpha($bg_elevated, 0.94), alpha($bg_surface, 0.86));
-  border: 1px solid $border_subtle; box-shadow: 0 2px 5px alpha(black, 0.10), inset 0 1px 0 alpha(white, 0.58); }
-button:active, button:checked, .tile:checked { box-shadow: inset 2px 2px 5px alpha(black, 0.12), inset -1px -1px 3px alpha(white, 0.30); }
+/* Keep per-control paint cheap. Depth belongs to grouped surfaces, not every button. */
+button, .button { background-image: none; background-color: $bg_elevated;
+  border: 1px solid $border_subtle; box-shadow: none; }
+button:hover, .button:hover { background-color: $bg_hover; }
+button:active, button:checked, .button:active, .tile:checked { background-color: $bg_active; box-shadow: none; }
 entry, textview, treeview.view, list, .view { background-color: alpha($bg_surface, 0.86); border: 1px solid $border_subtle;
   box-shadow: inset 1px 1px 3px alpha(black, 0.08), inset -1px -1px 2px alpha(white, 0.32); }
 EOT
@@ -208,9 +223,11 @@ headerbar, .titlebar, .cos-surface, .cos-dock, .cos-start, .cos-panel {
   border: 1px solid alpha($border, 0.80);
   box-shadow: 4px 5px 11px alpha(black, 0.14), -3px -3px 9px alpha(white, 0.46), inset 0 1px 0 alpha(white, 0.50);
 }
-button, .button { background-image: linear-gradient(145deg, alpha($bg_elevated, 0.98), alpha($bg_surface, 0.92));
-  border: 1px solid alpha($border, 0.86); box-shadow: 2px 3px 6px alpha(black, 0.14), -2px -2px 6px alpha(white, 0.58), inset 0 1px 0 alpha(white, 0.55); }
-button:active, button:checked, .tile:checked { box-shadow: inset 2px 2px 5px alpha(black, 0.16), inset -2px -2px 5px alpha(white, 0.48); }
+/* Preserve tactile grouped panels while avoiding a shadow layer per control. */
+button, .button { background-image: none; background-color: $bg_elevated;
+  border: 1px solid alpha($border, 0.86); box-shadow: none; }
+button:hover, .button:hover { background-color: $bg_hover; }
+button:active, button:checked, .button:active, .tile:checked { background-color: $bg_active; box-shadow: none; }
 entry, textview, treeview.view, list, .view { background-color: alpha($bg_surface, 0.92); border: 1px solid alpha($border, 0.80);
   box-shadow: inset 2px 2px 5px alpha(black, 0.12), inset -2px -2px 5px alpha(white, 0.52); }
 EOT
@@ -482,6 +499,31 @@ dialog .dialog-action-area button { min-width: 88px; border-radius: 999px; }
 frame > border { border-radius: 14px; border-color: $border_subtle; }
 #XfceNotifyWindow { border-radius: 18px; background-image: linear-gradient(160deg, $bg_elevated, $bg_surface); }
 $surface_style_css
+/* Explicit interaction layers: material gradients must not hide hover/pressed feedback. */
+button:hover {
+  background-image: none;
+  background-color: $bg_hover;
+}
+button:active {
+  background-image: none;
+  background-color: $bg_active;
+  box-shadow: inset 2px 2px 5px alpha(black, 0.16);
+}
+button:checked, .tile:checked {
+  background-image: $suggested_grad;
+  background-color: $accent;
+  border-color: alpha($accent, 0.72);
+  color: $accent_fg;
+  box-shadow: inset 1px 1px 3px alpha(black, 0.14);
+}
+button:focus-visible { border-color: alpha($accent, 0.72); }
+button:disabled { opacity: 0.52; }
+button.suggested-action, button.suggested-action:hover {
+  background-image: $suggested_grad;
+  background-color: $accent;
+  color: $accent_fg;
+}
+button.suggested-action:hover { opacity: 0.90; }
 EOT
 }
 
@@ -521,7 +563,7 @@ strip_gtk3_for_gtk4() {
 # but never re-reads ~/.config/gtk-3.0/gtk.css in a running application.
 base=$gtk
 mkdir -p "$theme_dir"
-if [[ ! -f $theme_dir/.meowos-cache-v1 || ! -f $theme_dir/gtk.css || ! -f $theme_dir/body.css ]]; then
+if [[ ! -f $theme_dir/.meowos-cache-v2 || ! -f $theme_dir/gtk.css || ! -f $theme_dir/body.css ]]; then
     write_gtk_css "$theme_dir/body.css"
     {
         if [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]]; then
@@ -538,7 +580,7 @@ if [[ ! -f $theme_dir/.meowos-cache-v1 || ! -f $theme_dir/gtk.css || ! -f $theme
     else
         rm -f "$theme_dir/gtk-dark.css.tmp"
     fi
-    write_if_changed "$theme_dir/.meowos-cache-v1" <<<'1'
+    write_if_changed "$theme_dir/.meowos-cache-v2" <<<'2'
 fi
 strip_gtk3_for_gtk4 "$theme_dir/body.css" "$gtk4_dir/gtk.css.tmp"
 if ! cmp -s "$gtk4_dir/gtk.css.tmp" "$gtk4_dir/gtk.css"; then
@@ -606,7 +648,7 @@ set_prop xsettings /Gtk/EnableAnimations bool true
 set_prop xsettings /Gtk/DialogsUseHeader bool false
 set_prop xsettings /Gtk/DecorationLayout string "close,minimize,maximize:menu"
 set_prop xfwm4 /general/theme string "$wm"
-set_prop xfwm4 /general/button_layout string "CHM|"
+set_prop xfwm4 /general/button_layout string "CHM|O"
 
 # The Meow OS TopBar and Dock own panel styling; XFCE panel is not started.
 

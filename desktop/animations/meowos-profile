@@ -4,12 +4,24 @@ set -u
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
 mkdir -p "$conf"
 
+gl_renderer() {
+    command -v glxinfo >/dev/null 2>&1 || return 0
+    timeout 3s glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: *//p' | head -n 1
+}
+
+software_renderer() {
+    local renderer_lc=${1,,}
+    [[ -z $renderer_lc || $renderer_lc == *llvmpipe* || $renderer_lc == *softpipe* ||
+       $renderer_lc == *swrast* || $renderer_lc == *software* ]]
+}
+
 detect() {
-    local ram virt=0
+    local ram virt=0 renderer
     ram=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
     systemd-detect-virt -q && virt=1
     if ((ram < 900)); then echo eco
     elif ((ram < 3000 || virt)) || ! compgen -G '/dev/dri/renderD*' >/dev/null; then echo balanced
+    elif renderer=$(gl_renderer) && software_renderer "$renderer"; then echo balanced
     else echo smooth; fi
 }
 
@@ -47,7 +59,10 @@ case $choice in
         fi
         # Software rendering is much cheaper through XRender than through llvmpipe.
         backend=glx
-        if systemd-detect-virt -q || ! compgen -G '/dev/dri/renderD*' >/dev/null; then backend=xrender; fi
+        renderer=$(gl_renderer)
+        if systemd-detect-virt -q || ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
+            backend=xrender
+        fi
         start_picom --config "$conf/picom-noblur.conf" --backend "$backend" ;;
     smooth) start_picom --config /etc/xdg/meowos/picom.conf ;;
 esac

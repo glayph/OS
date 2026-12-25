@@ -15,11 +15,11 @@ Both selectable variants deliberately mix glassmorphism and neumorphism.
 - **Glass Hybrid (default):** approximately 68% glass language and 32% soft tactile depth. Dock, Start Menu and popovers use translucent layered surfaces and reflective rims; controls/cards keep restrained raised/inset relief. Without compositor blur, surfaces become more opaque rather than unreadable.
 - **Neumorphic Hybrid:** approximately 32% glass language and 68% tactile depth. Controls use paired light/shadow edges and pressed/inset states; cards and floating panels retain translucent highlights and a glass rim. It does not require background blur.
 
-Colour mode (Light/Dark/Auto) and surface material are independent. Change the material in Settings → Personalize → Surface style, or run `meowos-theme style glass` / `meowos-theme style neu`. The generated GTK theme name includes both colour mode and surface material, so the cache cannot reuse the wrong variant.
+Colour mode (Light/Dark/Auto) and surface material are independent. Change the material in Settings → Personalize → Surface style, or run `meowos-theme style glass` / `meowos-theme style neu`. The generated GTK theme name includes colour mode, surface material and a cache schema suffix. Increment that suffix when the CSS generator changes so existing installations regenerate their theme after an upgrade.
 
 ## Shared tokens
 
-The source of truth is `desktop/themes/design-system.json`.
+The source of truth is `desktop/themes/design-system.json`. The shell, Settings, generated GTK theme and greeter read its semantic palette through `desktop/lib/meowos_colors.py`; accent foreground selection uses WCAG relative luminance rather than an RGB average. Muted foreground tokens are checked against the base, surface, sidebar and elevated backgrounds.
 
 | Token | Compact value |
 |---|---:|
@@ -60,7 +60,7 @@ The source of truth is `desktop/themes/design-system.json`.
 
 ## Toolkit and new-app compatibility
 
-XFWM4 owns server-side window decorations, with one shared Light and one shared Dark 28px decoration for both material variants. GTK client-side headerbars use the common 28px GTK rule. Qt 5/6 sessions receive the `qt5ct:qt6ct` platform-theme chain and Fusion widget/QML fallback through Xsession and profile environment hooks.
+XFWM4 owns server-side window decorations, with one shared Light and one shared Dark 28px decoration for both material variants. GTK client-side headerbars use the common 28px GTK rule. Qt 6 sessions use the single `qt6ct` platform-theme plugin and Fusion widget/QML fallback through Xsession and profile environment hooks. Qt 5 uses Fusion by default; when the Qt 5 `qt5ct` plugin is installed, select it explicitly with `QT_QPA_PLATFORMTHEME=qt5ct` in that application's launch environment. A platform-theme variable accepts one plugin name, not a colon-separated list.
 
 Client-side custom titlebars, Electron/Chromium web content with custom chrome, Flatpak apps without host theme export, games/Vulkan surfaces and apps that hard-code their own stylesheets cannot be forcibly restyled by GTK/XFWM. Such applications still use XFWM decorations when they request server-side decoration.
 

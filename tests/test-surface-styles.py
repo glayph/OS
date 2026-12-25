@@ -5,7 +5,7 @@ import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ds = json.loads((ROOT / 'desktop/themes/design-system.json').read_text(encoding='utf-8'))
-assert ds['version'] == '5.2.0'
+assert ds['version'] == '5.2.1'
 assert ds['surface_style_default'] == 'glass-hybrid'
 styles = ds['surface_styles']
 assert {'glass-hybrid', 'neu-hybrid'} <= set(styles)
@@ -18,10 +18,16 @@ for key, expected in (('glass-hybrid', 0.68), ('neu-hybrid', 0.32)):
 
 theme = (ROOT / 'desktop/themes/meowos-theme').read_text(encoding='utf-8')
 assert 'style glass|neu' in theme
-assert 'MeowOS-GTK-$now-$surface_style' in theme
+assert 'MeowOS-GTK-$now-$surface_style-v2' in theme
+assert '.meowos-cache-v2' in theme and '.meowos-cache-v1' not in theme
 assert 'Glass Hybrid' in theme and 'Neumorphic Hybrid' in theme
 assert 'wm=MeowOS-Light' in theme and 'wm=MeowOS-Dark' in theme
 assert 'applied-style' in theme
+assert 'button_layout string "CHM|O"' in theme
+assert 'button:checked, .tile:checked' in theme
+assert 'background-image: none;' in theme
+assert theme.rfind('$surface_style_css') < theme.rfind('button:hover {')
+assert 'python3 "$colors_helper" palette "$now"' in theme
 
 dock = (ROOT / 'desktop/shell/meowos-dock').read_text(encoding='utf-8')
 assert "def surface_style():" in dock
@@ -34,11 +40,28 @@ for path in ('build/arch/packages.txt', 'build/ubuntu/packages.txt', 'installer/
     content = (ROOT / path).read_text(encoding='utf-8')
     assert 'qt5ct' in content and 'qt6ct' in content
 
-qt = (ROOT / 'desktop/themes/meowos-qt-theme.sh').read_text(encoding='utf-8')
-assert 'QT_STYLE_OVERRIDE=Fusion' in qt and 'QT_QPA_PLATFORMTHEME=qt5ct:qt6ct' in qt
+for qt_path in ('desktop/themes/meowos-qt-theme.sh', 'desktop/themes/meowos-qt-xsession'):
+    qt = (ROOT / qt_path).read_text(encoding='utf-8')
+    assert 'QT_STYLE_OVERRIDE=Fusion' in qt and 'QT_QPA_PLATFORMTHEME=qt6ct' in qt
+    assert 'qt5ct:qt6ct' not in qt
 common = (ROOT / 'build/common/desktop.sh').read_text(encoding='utf-8')
 assert '90-meowos-qt-theme.sh' in common and '95meowos-qt-theme' in common
 assert 'QT_QUICK_CONTROLS_STYLE=Fusion' in common
+assert 'QT_QPA_PLATFORMTHEME=qt6ct' in common
+assert 'meowos_colors.py' in common
 session = (ROOT / 'desktop/xfce-session/meowos-session').read_text(encoding='utf-8')
 assert '90-meowos-qt-theme.sh' in session
+xfwm = (ROOT / 'desktop/xfce/xfconf/xfce-perchannel-xml/xfwm4.xml').read_text(encoding='utf-8')
+assert 'name="button_layout" type="string" value="CHM|O"' in xfwm
+assert 'theme-name=adw-gtk3\n' in (ROOT / 'build/ubuntu/lightdm-gtk-greeter.conf').read_text(encoding='utf-8')
+for mode, muted in (('Light', '#666b8e'), ('Dark', '#8b90b4')):
+    themerc = (ROOT / f'desktop/themes/MeowOS-{mode}/xfwm4/themerc').read_text(encoding='utf-8')
+    assert f'inactive_text_color={muted}' in themerc
+greeter = (ROOT / 'desktop/greeter/meowos-greeter').read_text(encoding='utf-8')
+assert 'palette_for(self.theme_mode)' in greeter
+assert 'gtk-application-prefer-dark-theme' in greeter
+assert 'css = css.replace(' not in greeter
+assert 'palette_for' in dock and 'best_foreground' in dock
+assert 'palette_for' in settings and 'best_foreground' in settings
+assert 'background: {color}; color: {best_foreground(color)}' in settings
 print('hybrid surface-style contract: PASS')

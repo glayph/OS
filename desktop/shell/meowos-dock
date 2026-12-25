@@ -47,6 +47,8 @@ import meowos_windows  # noqa: E402
 from meowos_layout import consume_theme_request, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
 from meowos_snap import Rect, rect_for_zone, zone_at  # noqa: E402
+from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
+from meowos_x11 import DockTargetPublisher  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
@@ -146,7 +148,7 @@ def accent(current):
             return value
     except OSError:
         pass
-    return '#8b7cff' if current != 'light' else '#5b48e0'
+    return palette_for('dark' if current != 'light' else 'light')['accent']
 
 
 def mode():
@@ -185,19 +187,20 @@ def css(current):
     dark = current != 'light'
     surface = surface_style()
     alpha = ((0.58 if dark else 0.52) if blurred() else 0.93) if surface == 'glass-hybrid' else 0.94
-    base = '30,33,58' if dark else '250,251,255'
-    top = '48,52,86' if dark else '255,255,255'
+    palette = palette_for('dark' if dark else 'light')
+    dock_rgba = palette['bg_dock_rgba']
+    base = ','.join(str(round(channel * 255)) for channel in dock_rgba[:3])
+    top = ','.join(str(channel) for channel in parse_hex(palette['bg_elevated']))
     # milky frosted glass: brighter top edge, soft diagonal reflection, hairline rim
     bg = (f'linear-gradient(160deg, rgba({top},{min(alpha + 0.14, 0.96):.2f}), '
           f'rgba({base},{alpha}) 45%, rgba({base},{alpha}) 75%, rgba({top},{min(alpha + 0.06, 0.95):.2f}))')
     solid = bg
-    fg = '#f2f3ff' if dark else '#15172b'
-    line = 'rgba(255,255,255,0.16)' if dark else 'rgba(255,255,255,0.85)'
-    hover = 'rgba(255,255,255,0.11)' if dark else 'rgba(91,72,224,0.09)'
+    fg = palette['fg']
+    line = palette['border_subtle']
+    hover = palette['bg_hover']
     shine = 'rgba(255,255,255,0.22)' if dark else 'rgba(255,255,255,1)'
     tint = accent(current)
-    red, green, blue = (int(tint[i:i + 2], 16) for i in (1, 3, 5))
-    on_tint = '#09090b' if red * 299 + green * 587 + blue * 114 > 140000 else '#ffffff'
+    on_tint = best_foreground(tint)
     css_text = f"""
     .cos, .cos-custom {{ font-family: Inter, sans-serif; font-size: 10pt; }}
     .cos {{ background: transparent; }}
@@ -223,8 +226,8 @@ def css(current):
                  box-shadow: 0 3px 10px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.10),
                              inset 0 1px 0 {shine}; }}
     .cos-start .heading {{ font-weight: 600; font-size: 9.5pt; }}
-    .cos-start .muted {{ color: alpha({fg}, 0.55); }}
-    .cos .link-button {{ min-height: 24px; padding: 0 8px; border-radius: 8px; color: alpha({fg}, 0.65); }}
+    .cos-start .muted {{ color: {palette['fg_muted']}; }}
+    .cos .link-button {{ min-height: 24px; padding: 0 8px; border-radius: 8px; color: {palette['fg_muted']}; }}
     .cos .app {{ padding: 10px 4px; border-radius: 10px; }}
     .cos .entry-row {{ padding: 7px 8px; border-radius: 10px; }}
     .cos .tag {{ font-size: 7.5pt; font-weight: 600; padding: 1px 7px; border-radius: 8px;
@@ -609,6 +612,7 @@ class Dock:
         self.matches = {}          # window class -> application id
         self.shown = None          # what the dock buttons were built from
         self.buttons = {}
+        self.target_publisher = DockTargetPublisher()
         self.strut_values = None
         self.customizer = None
         self.menu = None
@@ -664,16 +668,18 @@ class Dock:
         self.win.add(self.bar)
 
         self._win_handlers = {}
+        self._group_windows = {}
         self._config_timer = 0
         self._dock_target_timer = 0
         self._dock_targets = {}
+        self._last_placement = None
         self.screen = Wnck.Screen.get_default()
         self.snap_assist = SnapAssist()
         self.screen.force_update()
         self.screen.connect('window-opened', self.on_window_opened)
         self.screen.connect('window-closed', self.on_window_closed)
-        for sig in ('active-window-changed', 'active-workspace-changed'):
-            self.screen.connect(sig, lambda *_: self.queue())
+        self.screen.connect('active-window-changed', self.on_active_window_changed)
+        self.screen.connect('active-workspace-changed', lambda *_: self.queue())
         for w in self.screen.get_windows():
             self.watch(w)
         gdk = Gdk.Screen.get_default()
@@ -978,9 +984,11 @@ class Dock:
         others = [a for a in groups if a not in self.pins]
         active = self.screen.get_active_window()
         layout = tuple((a, tuple(w.get_xid() for w in groups.get(a, []))) for a in self.pins + others)
-        if layout != self.shown:
+        layout_changed = layout != self.shown
+        if layout_changed:
             self.shown = layout
             self.rebuild(groups, others)
+        self._group_windows = groups
         # A focus change only moves the highlight: the buttons, tooltips and previews stay.
         for app_id, button in self.buttons.items():
             windows = groups.get(app_id, [])
@@ -991,17 +999,32 @@ class Dock:
         maximized = any(w.is_maximized() and not w.is_minimized() and (space is None or w.is_on_workspace(space))
                         and on_primary(w)
                         for ws in groups.values() for w in ws)
-        if maximized != self.maximized:
+        maximized_changed = maximized != self.maximized
+        if maximized_changed:
             self.close_popups()
         self.full = self.maximized = maximized
         self.tail.set_visible(maximized)
         if self.topbar:
             self.topbar.win.set_visible(not maximized)    # an unmapped window reserves no space
-        self.place()
-        if self._dock_target_timer:
-            GLib.source_remove(self._dock_target_timer)
-        self._dock_target_timer = GLib.timeout_add(100, self.update_minimize_targets)
+        placement_changed = self.place()
+        # Focus changes do not move Dock buttons. Recomputing every window's
+        # animation target on every focus event caused O(windows) idle work.
+        if layout_changed or maximized_changed or placement_changed:
+            if self._dock_target_timer:
+                GLib.source_remove(self._dock_target_timer)
+            self._dock_target_timer = GLib.timeout_add(100, self.update_minimize_targets)
         return False
+
+    def on_active_window_changed(self, *_):
+        """Update active markers without rescanning every managed window."""
+        active = self.screen.get_active_window()
+        for app_id, button in self.buttons.items():
+            windows = self._group_windows.get(app_id, ())
+            style = button.get_style_context()
+            if active in windows:
+                style.add_class('active')
+            else:
+                style.remove_class('active')
 
     def update_minimize_targets(self):
         self._dock_target_timer = 0
@@ -1012,6 +1035,7 @@ class Dock:
             return False
         scale = max(1, self.win.get_scale_factor())
         current = {}
+        changed = {}
         for window in self.screen.get_windows():
             if window.get_window_type() != Wnck.WindowType.NORMAL:
                 continue
@@ -1028,9 +1052,13 @@ class Dock:
             target = (x, y)
             current[xid] = target
             if self._dock_targets.get(xid) != target:
+                changed[xid] = target
+        self._dock_targets = current
+        if changed and not self.target_publisher.publish(changed):
+            # Keep the Dock functional if python-xlib is unexpectedly absent.
+            for xid, (x, y) in changed.items():
                 spawn(['xprop', '-id', f'0x{xid:x}', '-f', '_MEOWOS_DOCK_TARGET', '32c',
                        '-set', '_MEOWOS_DOCK_TARGET', f'{x}, {y}'])
-        self._dock_targets = current
         return False
 
     def place(self):
@@ -1050,9 +1078,14 @@ class Dock:
             width = min(self.bar.get_preferred_width()[1] + 2 * MARGIN, area.width)
             height = BAR + MARGIN
             x, y = area.x + (area.width - width) // 2, area.y + area.height - BAR - MARGIN
-        self.win.resize(width, height)
-        self.win.move(x, y)
+        placement = (width, height, x, y, self.win.get_scale_factor())
+        changed = placement != self._last_placement
+        self._last_placement = placement
+        if changed:
+            self.win.resize(width, height)
+            self.win.move(x, y)
         self.strut(area)
+        return changed
 
     def set_margin(self, size):
         for side in ('top', 'bottom', 'start', 'end'):
@@ -1074,15 +1107,21 @@ class Dock:
 
     def rebuild(self, groups, others):
         self.preview.hide()
-        for child in self.head.get_children() + self.items.get_children():
-            child.destroy()
+        # Keep the stable shell controls and unchanged app buttons alive. A
+        # full widget-tree rebuild on every open/close used to churn hundreds
+        # of GTK objects when many applications were starting together.
+        if not hasattr(self, 'start'):
+            self.start = self.button(Gio.ThemedIcon.new('meowos-start'), 'Start', self.toggle_menu)
+            self.head.add(self.start)
+            self.head.show_all()
+
+        previous = self.buttons
+        for child in self.items.get_children():
+            self.items.remove(child)
+            if child not in previous.values():
+                child.destroy()
         self.buttons = {}
-        self.start = self.button(Gio.ThemedIcon.new('meowos-start'), 'Start', self.toggle_menu)
-        self.head.add(self.start)
-        self.head.show_all()
         for app_id in self.pins + others:
-            if others and app_id == others[0]:
-                self.items.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10, margin_bottom=10, margin_start=4, margin_end=4))
             windows = groups.get(app_id, [])
             info = self.apps.get(app_id)
             icon = info.get_icon() if info else None
@@ -1094,17 +1133,33 @@ class Dock:
             ids = tuple(w.get_xid() for w in windows)
             if not info and windows[0].get_icon():
                 icon = windows[0].get_icon()        # its own picture, not a generic one
-            button = self.button(icon or Gio.ThemedIcon.new('application-x-executable'), name,
-                                 lambda a=app_id, i=ids: self.activate(a, self.find_windows(i)))
-            button.connect('button-press-event',
-                           lambda w, e, a=app_id, i=ids: self.context(w, e, a, self.find_windows(i)))
-            if ids:
-                button.set_has_tooltip(False)    # the preview replaces the tooltip
-                button.connect('enter-notify-event', lambda w, _e, i=ids: self.preview.enter(w, i))
-                button.connect('leave-notify-event', self.preview.leave)
-                button.connect('clicked', lambda *_: self.preview.hide())
+            icon = icon or Gio.ThemedIcon.new('application-x-executable')
+            try:
+                icon_key = icon.to_string()
+            except (AttributeError, TypeError):
+                icon_key = (type(icon).__name__, id(icon))
+            signature = (ids, name, icon_key)
+            button = previous.pop(app_id, None)
+            if button is None or getattr(button, '_meowos_signature', None) != signature:
+                if button is not None:
+                    button.destroy()
+                button = self.button(icon, name,
+                                     lambda a=app_id, i=ids: self.activate(a, self.find_windows(i)))
+                button.connect('button-press-event',
+                               lambda w, e, a=app_id, i=ids: self.context(w, e, a, self.find_windows(i)))
+                if ids:
+                    button.set_has_tooltip(False)    # the preview replaces the tooltip
+                    button.connect('enter-notify-event', lambda w, _e, i=ids: self.preview.enter(w, i))
+                    button.connect('leave-notify-event', self.preview.leave)
+                    button.connect('clicked', lambda *_: self.preview.hide())
+                button._meowos_signature = signature
             self.buttons[app_id] = button
+            if others and app_id == others[0]:
+                self.items.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10,
+                                             margin_bottom=10, margin_start=4, margin_end=4))
             self.items.add(button)
+        for button in previous.values():
+            button.destroy()
         self.items.show_all()
 
     # --- actions -------------------------------------------------------------
@@ -1629,7 +1684,10 @@ class ControlCenter:
             stamp = GdkX11.x11_get_server_time(self.win.get_window())      # opened by a shortcut
         self.win.present_with_time(stamp)
         self.reveal.set_reveal_child(True)
-        threading.Thread(target=self.probe, daemon=True).start()
+        # Reopening Control Center must not start another set of nmcli/bluez/wpctl
+        # processes while the previous probe is still running. Worker coalesces
+        # pending probes and keeps the shell's worker count bounded.
+        WORKER.submit('control-probe', self.probe)
 
     def probe(self):
         state = {
@@ -2047,6 +2105,9 @@ class Desktop:
 
     def place(self):
         areas = all_monitor_areas()
+        valid_cache_sizes = {(int(area.width), int(area.height)) for area in areas}
+        self.caches = {key: value for key, value in self.caches.items()
+                       if key[0] == self._wallpaper_path and (key[1], key[2]) in valid_cache_sizes}
         while len(self.wins) < len(areas):
             self.wins.append(self._make_window())
         while len(self.wins) > len(areas):

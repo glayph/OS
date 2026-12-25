@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Meow OS login and lock screen (a LightDM greeter): one quiet centred column."""
 import os
+import pwd
 import subprocess
 import sys
 import time
@@ -10,29 +11,32 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('LightDM', '1')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, LightDM  # noqa: E402
+
+sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
+from meowos_colors import best_foreground, palette_for  # noqa: E402
 from meowos_layout import write_theme_request  # noqa: E402
 
 WALL = '/usr/share/backgrounds/meowos/greeter.jpg'
 CSS = b"""
-window { background: #dfe3f8; color: #15172b; font-family: Inter, sans-serif; }
-.time { font-family: 'Lobster Two', Outfit, cursive; font-size: 88pt; font-weight: 400; color: #1d1f42;
-        text-shadow: 0 1px 0 rgba(255,255,255,0.8); }
-.date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: alpha(#1d1f42, 0.72); }
-.card { padding: 28px 40px 18px; border-radius: 28px; border: 1px solid rgba(255,255,255,0.90);
-        background-image: linear-gradient(160deg, rgba(255,255,255,0.78), rgba(255,255,255,0.42) 45%,
-                          rgba(255,255,255,0.40) 75%, rgba(255,255,255,0.62));
-        box-shadow: 0 18px 46px rgba(56,52,120,0.22), inset 0 1px 0 #ffffff; }
-.avatar { min-width: 68px; min-height: 68px; border-radius: 34px; color: #ffffff; font-size: 20pt; font-weight: 600;
-          background-image: linear-gradient(135deg, #6c5ce7, #0d9488); }
+window { background: @meowos_bg_base; color: @meowos_fg; font-family: Inter, sans-serif; }
+.time { font-family: 'Lobster Two', Outfit, cursive; font-size: 88pt; font-weight: 400; color: @meowos_fg;
+        text-shadow: 0 1px 0 alpha(@meowos_bg_elevated,0.8); }
+.date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: @meowos_fg_sec; }
+.card { padding: 28px 40px 18px; border-radius: 28px; border: 1px solid @meowos_border_subtle;
+        background-image: linear-gradient(160deg, alpha(@meowos_bg_elevated,0.88), alpha(@meowos_bg_surface,0.72) 45%,
+                          alpha(@meowos_bg_surface,0.66) 75%, alpha(@meowos_bg_elevated,0.82));
+        box-shadow: 0 18px 46px alpha(black,0.22), inset 0 1px 0 alpha(@meowos_bg_elevated,0.9); }
+.avatar { min-width: 68px; min-height: 68px; border-radius: 34px; color: @meowos_accent_fg; font-size: 20pt; font-weight: 600;
+          background-image: linear-gradient(135deg, @meowos_accent, @meowos_bg_elevated); }
 .name { font-family: Outfit, Inter, sans-serif; font-size: 14pt; font-weight: 500; }
-.hint { font-size: 9pt; color: alpha(#15172b, 0.6); }
-entry { min-height: 40px; border-radius: 20px; padding: 0 14px; background: rgba(255,255,255,0.74);
-        color: #15172b; border: 1px solid #ffffff; box-shadow: inset 0 1px 3px rgba(56,52,120,0.12); }
-entry:focus { border-color: #8b7cff; }
-button { background: rgba(255,255,255,0.55); background-image: none; color: #2a2d55; border: 1px solid #ffffff;
+.hint { font-size: 9pt; color: @meowos_fg_sec; }
+entry { min-height: 40px; border-radius: 20px; padding: 0 14px; background: @meowos_bg_elevated;
+        color: @meowos_fg; border: 1px solid @meowos_border; box-shadow: inset 0 1px 3px alpha(black,0.12); }
+entry:focus { border-color: @meowos_accent; }
+button { background: @meowos_bg_panel; background-image: none; color: @meowos_fg; border: 1px solid @meowos_border;
          border-radius: 19px; box-shadow: none; text-shadow: none; min-height: 36px; min-width: 36px; padding: 0; }
-button:hover { background: #ffffff; }
-.error { font-size: 9pt; color: #b3204a; }
+button:hover { background: @meowos_bg_hover; }
+.error { font-size: 9pt; color: @meowos_error; }
 .power-actions button { min-width: 42px; min-height: 42px; border-radius: 12px; padding: 0; }
 .power-actions button:disabled { opacity: 0.42; }
 """
@@ -70,6 +74,9 @@ class Greeter:
         self._theme_refresh_id = 0
 
         self.theme_provider = Gtk.CssProvider()
+        gtk_settings = Gtk.Settings.get_default()
+        if gtk_settings is not None:
+            gtk_settings.set_property('gtk-application-prefer-dark-theme', self.theme_mode == 'dark')
         self.theme_provider.load_from_data(self.theme_css())
         screen = Gdk.Screen.get_default()
         Gtk.StyleContext.add_provider_for_screen(screen, self.theme_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -243,14 +250,29 @@ class Greeter:
             return 'light'
 
     def theme_css(self):
-        css = CSS.decode('utf-8')
-        if self.theme_mode == 'dark':
-            for old, new in (
-                    ('#dfe3f8', '#17191f'), ('#15172b', '#f4f4f5'),
-                    ('#1d1f42', '#fafafa'), ('#2a2d55', '#e4e4e7'),
-                    ('#ffffff', '#252831'), ('#b3204a', '#ff7185')):
-                css = css.replace(old, new)
-        return css.encode('utf-8')
+        palette = palette_for(self.theme_mode)
+        accent = palette['accent']
+        try:
+            home = pwd.getpwnam(self.user).pw_dir
+            with open(os.path.join(home, '.config', 'meowos', 'accent'), encoding='utf-8') as handle:
+                candidate = handle.read().strip()
+            if len(candidate) == 7 and candidate[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in candidate[1:]):
+                accent = candidate
+        except (KeyError, OSError):
+            pass
+        accent_fg = best_foreground(accent)
+        error = '#ff7185' if self.theme_mode == 'dark' else '#b3204a'
+        definitions = {
+            'bg_base': palette['bg_base'], 'bg_surface': palette['bg_surface'],
+            'bg_elevated': palette['bg_elevated'], 'bg_panel': palette['bg_panel'],
+            'bg_hover': palette['bg_hover'], 'border': palette['border'],
+            'border_subtle': palette['border_subtle'], 'fg': palette['fg'],
+            'fg_sec': palette['fg_sec'], 'accent': accent,
+            'accent_fg': accent_fg, 'error': error,
+        }
+        header = ''.join(f'@define-color meowos_{name} {value};\n'
+                         for name, value in definitions.items())
+        return (header + CSS.decode('utf-8')).encode('utf-8')
 
     def on_theme_file_changed(self, _monitor, file, *_args):
         if file is None or file.get_basename() != os.path.basename(self.theme_path):
@@ -278,6 +300,9 @@ class Greeter:
         self.theme_button.set_tooltip_text(self.theme_button_tip())
 
     def repaint_theme(self):
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            settings.set_property('gtk-application-prefer-dark-theme', self.theme_mode == 'dark')
         self.theme_provider.load_from_data(self.theme_css())
         self.update_theme_button()
 

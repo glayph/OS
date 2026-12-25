@@ -3,6 +3,7 @@
 import collections
 import os
 import sys
+import threading
 
 import gi
 import psutil
@@ -10,13 +11,14 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
-from meowos_layout import fit_window_size  # noqa: E402
+from meowos_layout import fit_window_size, is_compact_layout, sidebar_width  # noqa: E402
 
 CSS = b"""
 .side { padding: 10px 8px; background: alpha(@theme_fg_color, 0.04); }
 .side row { border-radius: 8px; padding: 10px 14px; }
 .side list { background: transparent; }
 .main { padding: 16px 18px; }
+.main.compact { padding: 8px; }
 .h { font-size: 16pt; font-weight: 600; }
 .sub { opacity: 0.7; }
 .card { border: 1px solid alpha(@theme_fg_color, 0.12); border-radius: 10px; padding: 12px; background: @theme_base_color; }
@@ -42,23 +44,29 @@ class Processes(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.window = window
         self.cache = {}
+        self._scan_lock = threading.Lock()
+        self._destroyed = False
         self._query = ''
         self._force_sources = set()
-        top = Gtk.Box(spacing=8)
+        self.top = Gtk.Box(spacing=8)
         title = Gtk.Label(label='Processes', xalign=0)
         title.get_style_context().add_class('h')
-        top.pack_start(title, True, True, 0)
+        self.title = title
+        self.top.pack_start(title, True, True, 0)
+        self.actions = Gtk.Box(spacing=6)
         self.search = Gtk.SearchEntry(placeholder_text='Search')
         self.search.connect('search-changed', self._on_search_changed)
-        top.add(self.search)
+        self.search.set_hexpand(True)
+        self.actions.add(self.search)
         self.everyone = Gtk.CheckButton(label='All users')
         self.everyone.connect('toggled', lambda *_: self.refresh())
-        top.add(self.everyone)
+        self.actions.add(self.everyone)
         self.end = Gtk.Button(label='End task', sensitive=False)
         self.end.get_style_context().add_class('destructive-action')
         self.end.connect('clicked', lambda *_: self.stop())
-        top.add(self.end)
-        self.add(top)
+        self.actions.add(self.end)
+        self.top.add(self.actions)
+        self.add(self.top)
 
         self.store = Gtk.ListStore(int, str, float, float, str, str)
         self.filter = self.store.filter_new()
@@ -95,6 +103,7 @@ class Processes(Gtk.Box):
         return False
 
     def cleanup(self):
+        self._destroyed = True
         for source_id in list(self._force_sources):
             GLib.source_remove(source_id)
         self._force_sources.clear()
@@ -146,44 +155,75 @@ class Processes(Gtk.Box):
         return False
 
     def refresh(self):
-        rows = {}
-        for process in psutil.process_iter():
-            old = self.cache.get(process.pid)
-            if old is not None and old == process:      # keep the object: cpu_percent needs history
-                process = old
+        # Never overlap full process-table scans. The scan can involve hundreds
+        # of /proc reads, so it must not run on GTK's event thread.
+        if self._destroyed or not self._scan_lock.acquire(blocking=False):
+            return
+        include_all = self.everyone.get_active()
+        previous = dict(self.cache)
+
+        def scan():
+            rows = {}
+            cache = {}
             try:
-                with process.oneshot():
-                    if not self.everyone.get_active() and process.uids().real != ME:
+                for process in psutil.process_iter():
+                    old = previous.get(process.pid)
+                    if old is not None and old == process:  # keep cpu_percent history
+                        process = old
+                    try:
+                        with process.oneshot():
+                            if not include_all and process.uids().real != ME:
+                                continue
+                            memory = process.memory_info().rss
+                            if not memory:                # kernel threads
+                                continue
+                            cpu = process.cpu_percent() / CORES
+                            name = process.name()
+                            # Avoid cmdline reads for native processes; Python apps
+                            # still display their script name instead of python3.
+                            if name.startswith('python'):
+                                command = process.cmdline()
+                                script_idx = next((idx for idx in range(1, len(command))
+                                                   if not command[idx].startswith('-')), None)
+                                if script_idx is not None and command[script_idx].startswith('/'):
+                                    name = ' '.join([os.path.basename(command[script_idx])] +
+                                                    command[script_idx + 1:script_idx + 2])
+                            rows[process.pid] = [process.pid, name, cpu, float(memory),
+                                                 f'{cpu:.1f}%', size(memory)]
+                            cache[process.pid] = process
+                    except psutil.Error:
                         continue
-                    memory = process.memory_info().rss
-                    if not memory:                        # kernel threads
-                        continue
-                    cpu = process.cpu_percent() / CORES
-                    name = process.name()
-                    # Scripts show the script, not the interpreter.
-                    if name.startswith('python'):
-                        command = process.cmdline()
-                        script_idx = next((idx for idx in range(1, len(command)) if not command[idx].startswith('-')), None)
-                        if script_idx is not None and command[script_idx].startswith('/'):
-                            name = ' '.join([os.path.basename(command[script_idx])] + command[script_idx + 1:script_idx + 2])
-                    rows[process.pid] = [process.pid, name, cpu, float(memory), f'{cpu:.1f}%', size(memory)]
-                    self.cache[process.pid] = process
-            except psutil.Error:
-                continue
-        it = self.store.get_iter_first()
-        while it:
-            pid = self.store[it][self.PID]
-            if pid in rows:
-                new_row = rows.pop(pid)
-                if list(self.store[it]) != new_row:
-                    self.store[it] = new_row
-                it = self.store.iter_next(it)
-            else:
-                self.cache.pop(pid, None)
-                if not self.store.remove(it):
-                    it = None
-        for row in rows.values():
-            self.store.append(row)
+                GLib.idle_add(self._apply_scan, rows, cache, include_all)
+            except Exception:
+                self._scan_lock.release()
+                raise
+
+        threading.Thread(target=scan, name='meowos-process-scan', daemon=True).start()
+
+    def _apply_scan(self, rows, cache, include_all):
+        try:
+            if self._destroyed:
+                return False
+            self.cache = cache
+            it = self.store.get_iter_first()
+            while it:
+                pid = self.store[it][self.PID]
+                if pid in rows:
+                    new_row = rows.pop(pid)
+                    if list(self.store[it]) != new_row:
+                        self.store[it] = new_row
+                    it = self.store.iter_next(it)
+                else:
+                    if not self.store.remove(it):
+                        it = None
+            for row in rows.values():
+                self.store.append(row)
+        finally:
+            self._scan_lock.release()
+        # A user may change the All users filter while a scan is running.
+        if not self._destroyed and self.everyone.get_active() != include_all:
+            self.refresh()
+        return False
 
 
 class Graph(Gtk.Box):
@@ -229,6 +269,8 @@ class Graph(Gtk.Box):
 
     def draw(self, widget, cr):
         w, h = widget.get_allocated_width(), widget.get_allocated_height()
+        if w < 2 or h < 2 or len(self.values) < 2:
+            return False
         step = w / (len(self.values) - 1)
         cr.set_line_width(1)
         fg = widget.get_style_context().get_color(Gtk.StateFlags.NORMAL)
@@ -262,14 +304,30 @@ class Performance(Gtk.Box):
         self.ram = Graph('Memory', (0.13, 0.62, 0.85))
         self.disk = Graph('Disk', (0.18, 0.70, 0.45))
         self.net = Graph('Network', (0.92, 0.52, 0.18))
+        self.columns = 2
         for index, graph in enumerate((self.cpu, self.ram, self.disk, self.net)):
-            grid.attach(graph, index % 2, index // 2, 1, 1)
-        self.pack_start(grid, True, True, 0)
+            grid.attach(graph, index % self.columns, index // self.columns, 1, 1)
+        self.grid = grid
+        self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scroller.add(grid)
+        self.pack_start(self.scroller, True, True, 0)
+        # Initialise I/O baselines once. These were accidentally nested in
+        # set_compact(), leaving the normal two-column layout without samples.
         psutil.cpu_percent()
         self.io = self.counters()
         self.disk_samples = collections.deque([0.0] * 60, maxlen=60)
         self.net_samples = collections.deque([0.0] * 60, maxlen=60)
-        self.refresh(render=True)
+
+    def set_compact(self, compact):
+        columns = 1 if compact else 2
+        if columns == self.columns:
+            return
+        self.columns = columns
+        for child in self.grid.get_children():
+            self.grid.remove(child)
+        for index, graph in enumerate((self.cpu, self.ram, self.disk, self.net)):
+            self.grid.attach(graph, index % columns, index // columns, 1, 1)
+        self.grid.show_all()
 
     @staticmethod
     def counters():
@@ -313,25 +371,38 @@ class TaskManager(Gtk.ApplicationWindow):
         super().__init__(application=app, title='Task Manager')
         initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 820, 540)
         self.set_default_size(initial_width, initial_height)
+        self.compact = None
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name('meowos-tasks')
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.processes = Processes(self)
         self.performance = Performance()
+        self.performance.set_compact(is_compact_layout(initial_width))
         self._init_done = False
         self._init_source = None
         self._tick_source = None
         side = Gtk.ListBox()
-        for name, label, page in (('processes', 'Processes', self.processes), ('performance', 'Performance', self.performance)):
+        self.navigation = []
+        for name, label, icon, page in (('processes', 'Processes', 'utilities-system-monitor-symbolic', self.processes),
+                                        ('performance', 'Performance', 'utilities-system-monitor-symbolic', self.performance)):
             page.get_style_context().add_class('main')
             self.stack.add_named(page, name)
             row = Gtk.ListBoxRow()
             row.page = name
-            row.add(Gtk.Label(label=label, xalign=0))
+            content = Gtk.Box(spacing=8)
+            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU)
+            content.add(image)
+            text = Gtk.Label(label=label, xalign=0)
+            content.add(text)
+            row.add(content)
+            row._meowos_label = text
+            row.set_tooltip_text(label)
+            self.navigation.append(row)
             side.add(row)
         side.connect('row-selected', self._on_row_selected)
         box = Gtk.Box()
-        frame = Gtk.Box(width_request=min(160, max(104, int(initial_width * 0.19))))
+        frame = Gtk.Box(width_request=sidebar_width(initial_width, preferred=160, minimum=104))
+        self.sidebar = frame
         frame.get_style_context().add_class('side')
         frame.pack_start(side, True, True, 0)
         box.add(frame)
@@ -340,9 +411,31 @@ class TaskManager(Gtk.ApplicationWindow):
         side.select_row(side.get_row_at_index(0))
         self.show_all()
         self.connect('destroy', self._on_destroy)
+        self.connect('size-allocate', self._on_size_allocate)
+        self._apply_layout(initial_width)
         self.ticks = 0
         self._init_source = GLib.idle_add(self._initial_refresh)
         self._tick_source = GLib.timeout_add_seconds(1, self.tick)
+
+    def _on_size_allocate(self, _widget, allocation):
+        self._apply_layout(allocation.width)
+
+    def _apply_layout(self, width):
+        compact = is_compact_layout(width)
+        if compact == self.compact:
+            return
+        self.compact = compact
+        self.sidebar.set_size_request(sidebar_width(width, preferred=160, minimum=104), -1)
+        self.processes.top.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
+        self.processes.everyone.set_label('All' if compact else 'All users')
+        self.processes.end.set_label('End' if compact else 'End task')
+        self.processes.search.set_width_chars(9 if compact else 18)
+        for row in self.navigation:
+            row._meowos_label.set_visible(not compact)
+        for page in (self.processes, self.performance):
+            style = page.get_style_context()
+            style.add_class('compact') if compact else style.remove_class('compact')
+        self.performance.set_compact(compact)
 
     def _on_row_selected(self, _listbox, row):
         if not row:
@@ -370,9 +463,10 @@ class TaskManager(Gtk.ApplicationWindow):
 
     def tick(self):
         visible = self.stack.get_visible_child()
-        self.performance.refresh(render=(visible is self.performance))
         self.ticks += 1
-        if self.ticks % 2 == 0 and visible is self.processes:
+        if visible is self.performance:
+            self.performance.refresh(render=True)
+        elif visible is self.processes and self.ticks % 3 == 0:
             self.processes.refresh()
         return True
 

@@ -1,5 +1,20 @@
 """Small GTK window-layout helpers shared by Meow OS desktop applications."""
 
+COMPACT_BREAKPOINT = 620
+
+
+def is_compact_layout(width, breakpoint=COMPACT_BREAKPOINT):
+    """Whether the window is too narrow for a labelled navigation sidebar."""
+    return int(width) < int(breakpoint)
+
+
+def sidebar_width(width, preferred=208, minimum=128):
+    """Return an icon-rail width on compact screens and a bounded sidebar otherwise."""
+    width = max(1, int(width))
+    if is_compact_layout(width):
+        return min(80, max(64, int(width * 0.24)))
+    return min(int(preferred), max(int(minimum), int(width * 0.25)))
+
 
 def fit_window_size(screen, requested_width, requested_height, horizontal_padding=32, vertical_padding=40):
     """Keep a requested startup size inside the active monitor's usable work area.

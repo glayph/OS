@@ -2,7 +2,7 @@
 <channel name="xfwm4" version="1.0">
   <property name="general" type="empty">
     <property name="theme" type="string" value="MeowOS-Light"/>
-    <property name="button_layout" type="string" value="CHM|"/>
+    <property name="button_layout" type="string" value="CHM|O"/>
     <property name="title_alignment" type="string" value="center"/>
     <property name="title_font" type="string" value="Inter SemiBold 10"/>
     <property name="use_compositing" type="bool" value="true"/>

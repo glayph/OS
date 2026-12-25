@@ -22,7 +22,7 @@ except (ValueError, ImportError):      # optional: xfwm4 keeps its own Alt+Tab t
     Keybinder = None
 
 THUMB_W, THUMB_H = 220, 138
-MAX_THUMBNAILS = 48
+MAX_THUMBNAILS = 32
 SKIP = ('WNCK_WINDOW_DOCK', 'WNCK_WINDOW_DESKTOP')
 
 
@@ -64,20 +64,23 @@ class Thumbnails:
         self.cache = OrderedDict()
         self.order = []            # most recently used window ids
         self.active_timer = 0
+        self.active_xid = None
         screen.connect('active-window-changed', self.on_active)
         screen.connect('window-closed', self.on_closed)
-        # One small grab every few seconds, only of the window in use.
-        GLib.timeout_add_seconds(3, self.tick)
 
     def on_active(self, screen, previous):
-        if previous is not None:
-            self.grab(previous)
         active = screen.get_active_window()
+        # Capture only the settled active window. Capturing the previous and new
+        # window on every focus change made rapid Alt+Tab generate two full-size
+        # X11 readbacks per key press on the GTK main thread.
+        if self.active_timer:
+            GLib.source_remove(self.active_timer)
+            self.active_timer = 0
+        self.active_xid = None
         if active is not None and usable(active):
             xid = active.get_xid()
             self.order = [xid] + [x for x in self.order if x != xid]
-            if self.active_timer:
-                GLib.source_remove(self.active_timer)
+            self.active_xid = xid
             self.active_timer = GLib.timeout_add(450, self._grab_active_later, xid)   # after the open animation
 
     def _grab_active_later(self, xid):
@@ -89,12 +92,10 @@ class Thumbnails:
         xid = window.get_xid()
         self.cache.pop(xid, None)
         self.order = [x for x in self.order if x != xid]
-
-    def tick(self):
-        active = self.screen.get_active_window()
-        if active is not None:
-            self.grab(active)
-        return True
+        if xid == self.active_xid and self.active_timer:
+            GLib.source_remove(self.active_timer)
+            self.active_timer = 0
+            self.active_xid = None
 
     def grab_xid(self, xid):
         for window in self.screen.get_windows():
@@ -132,10 +133,7 @@ class Thumbnails:
     def get(self, window):
         xid = window.get_xid()
         cached = self.cache.get(xid)
-        if cached is None:
-            self.grab(window)
-            cached = self.cache.get(xid)
-        elif xid in self.cache:
+        if cached is not None:
             self.cache.move_to_end(xid)
         return cached
 
@@ -185,19 +183,6 @@ def overlay_window(title):
     return win
 
 
-def screenshot(area):
-    """The screen as it looks now (fallback for non-composited desktops)."""
-    root = Gdk.get_default_root_window()
-    if root is None:
-        return None
-    Gdk.error_trap_push()
-    try:
-        return Gdk.pixbuf_get_from_window(root, area.x, area.y, area.width, area.height)
-    finally:
-        Gdk.flush()
-        Gdk.error_trap_pop_ignored()
-
-
 def paint_dimmed(cr, pixbuf, amount):
     if pixbuf is not None:
         cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -236,9 +221,11 @@ class Preview:
         self.bar_height = bar_height
         self.win = None
         self.ids = ()
+        self.items = []
         self.hover = -1
         self.card_w = THUMB_W
-        self.delay = self.leaving = self.refresher = 0
+        self.delay = self.leaving = 0
+        self.thumbs.screen.connect('window-closed', self.on_window_closed)
 
     def cancel(self, name):
         source = getattr(self, name)
@@ -260,27 +247,28 @@ class Preview:
         return False
 
     def windows(self):
-        return [w for w in self.thumbs.screen.get_windows() if w.get_xid() in self.ids]
+        return self.items
 
-    def _refresh(self):
-        if self.win is None:
-            self.refresher = 0
-            return False
-        for window in self.windows()[:5]:
-            self.thumbs.grab(window)
-        self.win.queue_draw()
-        return True
+    def on_window_closed(self, _screen, window):
+        xid = window.get_xid()
+        self.items = [item for item in self.items if item.get_xid() != xid]
+        if not self.items:
+            self.hide()
+        elif self.win is not None:
+            self.win.queue_draw()
 
     def show(self, button, ids):
         self.delay = 0
         self.hide()
         self.ids = ids
-        found = self.windows()[:5]
+        wanted = set(ids)
+        self.items = [w for w in self.thumbs.screen.get_windows() if w.get_xid() in wanted][:5]
+        found = self.items
         origin = button.get_window()
         if not found or origin is None:
             return False
-        for window in found:
-            self.thumbs.grab(window)
+        # Use the most recent activation snapshots. Hover must not synchronously
+        # read back and resize five full application windows just to show a card.
         a = button.get_allocation()
         _ok, ox, oy = origin.get_origin()
         display = Gdk.Display.get_default()
@@ -313,7 +301,6 @@ class Preview:
         win.move(x, y)
         win.show_all()
         self.win = win
-        self.refresher = GLib.timeout_add(500, self._refresh)
         return False
 
     def draw(self, widget, cr):
@@ -327,7 +314,10 @@ class Preview:
                 rounded(cr, x - 5, self.PAD - 5, self.card_w + 10, card_h + 36, 12)
                 cr.set_source_rgba(0.5, 0.45, 1.0, 0.16)
                 cr.fill()
-            pixbuf = self.thumbs.get(window)
+            # Do not turn an expose/redraw into a synchronous X11 readback. A
+            # missing or stale snapshot is represented by the app icon until
+            # the activation debounce has produced a new cached image.
+            pixbuf = self.thumbs.cache.get(window.get_xid())
             note = 'Minimized' if window.is_minimized() else ''
             if scale < 1.0:
                 cr.save()
@@ -352,7 +342,7 @@ class Preview:
 
     def index_at(self, x):
         index = int((x - self.PAD) // (self.card_w + self.GAP))
-        return index if 0 <= index < min(len(self.windows()), 5) else -1
+        return index if 0 <= index < len(self.items) else -1
 
     def motion(self, widget, event):
         index = self.index_at(event.x)
@@ -361,7 +351,7 @@ class Preview:
             widget.queue_draw()
 
     def press(self, _widget, event):
-        windows = self.windows()[:5]
+        windows = self.items
         index = int((event.x - self.PAD) // (self.card_w + self.GAP))
         if not (0 <= index < len(windows)):
             return True
@@ -377,9 +367,9 @@ class Preview:
 
     def hide(self):
         self.leaving = 0
-        self.cancel('refresher')
         self.hover = -1
         self.ids = ()
+        self.items = []
         if self.win:
             win, self.win = self.win, None
             win.destroy()
@@ -442,7 +432,9 @@ class Switcher:
         height = 2 * self.PAD + rows * (THUMB_H + 30 + self.GAP) - self.GAP
         self.glide = list(self.cell(0 if active in self.items else self.index))
         self.shown = GLib.get_monotonic_time()
-        self.backdrop = None if Gdk.Screen.get_default().is_composited() else screenshot(area)
+        # Do not synchronously read the entire desktop on the GTK event thread.
+        # In an uncomposited session the dim layer is intentionally opaque.
+        self.backdrop = None
         self.panel = ((area.width - width) // 2, (area.height - height) // 2, width, height)
         win = overlay_window('meowos-switcher')
         win.set_default_size(area.width, area.height)
@@ -571,6 +563,12 @@ class TaskView:
         self.backdrop = None
         self.last_hover = (None, None)
         self.redraw_timer = 0
+        self.snapshot_mru = []
+        self.workspaces = []
+        self.workspace_windows = {}
+        self.thumbs.screen.connect('window-opened', self.on_window_change)
+        self.thumbs.screen.connect('window-closed', self.on_window_change)
+        self.thumbs.screen.connect('active-workspace-changed', self.on_workspace_change)
         if Keybinder is not None:
             Keybinder.init()
             release(('<Super>Tab',))
@@ -591,14 +589,12 @@ class TaskView:
         if monitor is None:
             return
         self.area = monitor.get_geometry()
-        active = self.thumbs.screen.get_active_window()
-        if active is not None:
-            self.thumbs.grab(active)
+        self.refresh_snapshot()
         self.selected = 0
         self.dragging = None
         self.pressed = None
         self.last_hover = (None, None)
-        self.backdrop = None if Gdk.Screen.get_default().is_composited() else screenshot(self.area)
+        self.backdrop = None
         win = overlay_window('meowos-taskview')
         win.set_default_size(self.area.width, self.area.height)
         win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
@@ -620,11 +616,31 @@ class TaskView:
         active = screen.get_active_workspace()
         if active is not None:
             return active
-        workspaces = screen.get_workspaces()
-        return workspaces[0] if workspaces else None
+        return self.workspaces[0] if self.workspaces else None
 
     def windows(self, workspace):
-        return [w for w in self.thumbs.mru() if w.is_pinned() or w.get_workspace() == workspace]
+        return self.workspace_windows.get(workspace, [])
+
+    def refresh_snapshot(self):
+        self.workspaces = self.thumbs.screen.get_workspaces()
+        self.snapshot_mru = self.thumbs.mru()
+        self.workspace_windows = {workspace: [] for workspace in self.workspaces}
+        for window in self.snapshot_mru:
+            workspace = window.get_workspace()
+            if window.is_pinned():
+                for items in self.workspace_windows.values():
+                    items.append(window)
+            elif workspace in self.workspace_windows:
+                self.workspace_windows[workspace].append(window)
+
+    def on_window_change(self, *_args):
+        if self.win is not None:
+            self.refresh_snapshot()
+            self.win.queue_draw()
+
+    def on_workspace_change(self, *_args):
+        if self.win is not None:
+            self.win.queue_draw()
 
     def draw(self, widget, cr):
         dark = True                # the backdrop is dimmed in both themes
@@ -633,9 +649,9 @@ class TaskView:
         paint_dimmed(cr, self.backdrop, 0.68)
         self.hits = []
 
-        workspaces = self.thumbs.screen.get_workspaces()
+        workspaces = self.workspaces
         current = self.current()
-        found = self.windows(current) if current is not None else []
+        found = self.workspace_windows.get(current, []) if current is not None else []
         columns = max(1, min(len(found), (width - 80) // (self.CARD_W + self.GAP)))
         rows = math.ceil(len(found) / columns) if found else 0
         avail_h = max(80, height - self.DESK_H - 110)
@@ -699,7 +715,7 @@ class TaskView:
                 cr.stroke()
             else:
                 cr.new_path()
-            for n, window in enumerate(self.windows(workspace)[:8]):
+            for n, window in enumerate(self.workspace_windows.get(workspace, [])[:8]):
                 pixbuf = window.get_mini_icon()
                 if pixbuf is not None:
                     ix = x + 12 + (n % 4) * icon_step_x
@@ -792,6 +808,7 @@ class TaskView:
         if dragged is not None:
             if kind == 'desk':
                 dragged.move_to_workspace(value)
+                self.refresh_snapshot()
                 self.redraw_soon()
         elif kind == 'window':
             self.go(value, event.time)
@@ -803,6 +820,7 @@ class TaskView:
             self.close()
         elif kind == 'add':
             screen.change_workspace_count(len(screen.get_workspaces()) + 1)
+            self.refresh_snapshot()
             self.redraw_soon()
         elif kind == 'remove':
             # The window manager moves the windows of a removed desktop to the last one left.
@@ -812,6 +830,7 @@ class TaskView:
                     if usable(window) and window.get_workspace() == workspaces[index + 1]:
                         window.move_to_workspace(workspaces[index])
             screen.change_workspace_count(len(workspaces) - 1)
+            self.refresh_snapshot()
             self.redraw_soon()
         else:
             self.close()
@@ -846,6 +865,9 @@ class TaskView:
             self.redraw_timer = 0
         self.backdrop = None
         self.hits = []
+        self.snapshot_mru = []
+        self.workspaces = []
+        self.workspace_windows = {}
         self.dragging = None
         self.pressed = None
         self.last_hover = (None, None)

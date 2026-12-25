@@ -75,7 +75,7 @@ install -Dm755 "$D/themes/meowos-theme" "$R/usr/local/bin/meowos-theme"
 install -Dm755 "$D/themes/meowos-qt-theme.sh" "$R/etc/profile.d/90-meowos-qt-theme.sh"
 install -Dm755 "$D/themes/meowos-qt-xsession" "$R/etc/X11/Xsession.d/95meowos-qt-theme"
 install -d "$R/etc/environment.d"
-printf 'QT_QPA_PLATFORMTHEME=qt5ct:qt6ct\nQT_STYLE_OVERRIDE=Fusion\nQT_QUICK_CONTROLS_STYLE=Fusion\n' \
+printf 'QT_QPA_PLATFORMTHEME=qt6ct\nQT_STYLE_OVERRIDE=Fusion\nQT_QUICK_CONTROLS_STYLE=Fusion\n' \
     >"$R/etc/environment.d/90-meowos-qt.conf"
 install -Dm755 "$D/animations/meowos-profile" "$R/usr/local/bin/meowos-profile"
 install -Dm755 "$D/xfce-session/meowos-session" "$R/usr/local/bin/meowos-session"
@@ -86,6 +86,8 @@ install -Dm644 "$D/lib/meowos_layout.py" "$R/usr/local/lib/meowos/meowos_layout.
 install -Dm644 "$D/lib/meowos_worker.py" "$R/usr/local/lib/meowos/meowos_worker.py"
 install -Dm644 "$D/lib/meowos_network.py" "$R/usr/local/lib/meowos/meowos_network.py"
 install -Dm644 "$D/lib/meowos_snap.py" "$R/usr/local/lib/meowos/meowos_snap.py"
+install -Dm644 "$D/lib/meowos_x11.py" "$R/usr/local/lib/meowos/meowos_x11.py"
+install -Dm644 "$D/lib/meowos_colors.py" "$R/usr/local/lib/meowos/meowos_colors.py"
 for f in meowos-tasks meowos-disks; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done

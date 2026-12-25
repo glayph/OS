@@ -14,7 +14,11 @@ for f in "${scripts[@]}" system/boot/startx.sh iso/airootfs/root/.bash_profile; 
 if command -v shellcheck >/dev/null; then
     check "shellcheck (${#scripts[@]} scripts)" shellcheck -x -S warning "${scripts[@]}"
 else echo "SKIP  shellcheck not installed"; fi
-for f in desktop/xfce/xfconf/xfce-perchannel-xml/*.xml desktop/wallpapers/*.svg; do check "xml $f" xmllint --noout "$f"; done
+if command -v xmllint >/dev/null; then
+    for f in desktop/xfce/xfconf/xfce-perchannel-xml/*.xml desktop/wallpapers/*.svg; do check "xml $f" xmllint --noout "$f"; done
+else
+    check "XML/SVG well-formedness (Python fallback)" python3 tests/test-xml.py
+fi
 check "xpm decorations present" test -s desktop/themes/MeowOS-Dark/xfwm4/close-active.xpm
 
 # shellcheck source=installer/common.sh
@@ -38,8 +42,15 @@ done
 
 check "boot microcode/initramfs contract" python3 tests/test-boot.py
 check "hybrid material/theme and Qt contract" python3 tests/test-surface-styles.py
+check "WCAG contrast and shared theme tokens" python3 tests/test-meowos-colors.py
+check "Light/Dark material theme generation" python3 tests/test-theme-generation.py
 check "window motion / Dock-target contract" python3 tests/test-window-motion.py
 check "Snap Assist edge geometry" python3 tests/test-snap-assist.py
+check "responsive window layout" python3 tests/test-layout.py
+check "high-cardinality UI performance and responsive contracts" python3 tests/test-ui-performance.py
+if command -v xvfb-run >/dev/null && python3 -c 'import Xlib' >/dev/null 2>&1; then
+    check "batched X11 Dock target publishing (64 windows)" timeout 20s xvfb-run -a python3 tests/test-x11-publisher.py
+else echo "SKIP  X11 property benchmark (xvfb-run or python-xlib missing)"; fi
 
 if command -v pacman >/dev/null; then
     # shellcheck source=installer/install-desktop.sh

@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -21,8 +22,13 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 from meowos_network import check_connectivity  # noqa: E402
+from meowos_colors import best_foreground, palette_for  # noqa: E402
+from meowos_layout import fit_window_size, is_compact_layout, sidebar_width  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
+# A fixed pool prevents rapid multi-control use from creating one native thread
+# per command. Widgets already coalesce slider changes and disable in-flight actions.
+SETTINGS_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix='meowos-settings')
 ACCENTS = [('none', '#8a8a93'), ('#3b82f6', '#3b82f6'), ('#8b5cf6', '#8b5cf6'), ('#ec4899', '#ec4899'),
            ('#ef4444', '#ef4444'), ('#f59e0b', '#f59e0b'), ('#22c55e', '#22c55e'), ('#14b8a6', '#14b8a6')]
 ACCENT_NAMES = {'none': 'Default', '#3b82f6': 'Blue', '#8b5cf6': 'Violet', '#ec4899': 'Pink',
@@ -84,22 +90,18 @@ def later(work, done, owner=None):
 
         GLib.idle_add(finish)
 
-    threading.Thread(target=target, daemon=True).start()
+    SETTINGS_EXECUTOR.submit(target)
 
 
 def spawn(*command):
     if shutil.which(command[0]):
         try:
-            proc = subprocess.Popen(
-                command,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-                close_fds=True,
-            )
-            threading.Thread(target=proc.wait, daemon=True).start()
-        except OSError:
+            flags = (GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD |
+                     GLib.SpawnFlags.STDOUT_TO_DEV_NULL | GLib.SpawnFlags.STDERR_TO_DEV_NULL)
+            pid = GLib.spawn_async(command, flags=flags)[0]
+            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid,
+                                 lambda child_pid, _status: GLib.spawn_close_pid(child_pid))
+        except (OSError, GLib.Error):
             pass
 
 
@@ -137,10 +139,17 @@ def styled(widget, *names):
 
 def css(dark):
     surface = read('surface-style', 'glass-hybrid')
-    bg, side, card, fg = (('#1b1d2b', '#232537', '#272a3e', '#eef0ff') if dark
-                          else ('#f3f4f9', '#e9eaf3', '#ffffff', '#171a2e'))
-    accent = read('accent') or ('#8b7cff' if dark else '#5b48e0')
-    tiles = ''.join(f'.cs .tile-{n} {{ background: {c}; }}\n' for n, c in (
+    palette = palette_for('dark' if dark else 'light')
+    bg, side, card, fg = (palette['bg_base'], palette['bg_sidebar'],
+                          palette['bg_elevated'], palette['fg'])
+    accent = read('accent')
+    if not re.fullmatch(r'#[0-9a-fA-F]{6}', accent):
+        accent = palette['accent']
+    accent_fg = best_foreground(accent)
+    tiles = ''.join(
+        f'.cs .tile-{name} {{ background: {color}; color: {best_foreground(color)}; }}\n'
+        f'.cs .tile-{name} image {{ color: {best_foreground(color)}; }}\n'
+        for name, color in (
         ('system', '#6b7280'), ('display', '#0ea5e9'), ('sound', '#ec4899'), ('network', '#3b82f6'),
         ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b'), ('update', '#22c55e')))
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
@@ -152,19 +161,19 @@ def css(dark):
     .cs .side row {{ border-radius: 9px; padding: 6px 8px; margin: 1px 0; background: transparent; outline: none; }}
     .cs .side row:hover {{ background: alpha({fg}, 0.06); }}
     .cs .side row:selected {{ background: {accent}; }}
-    .cs .side row:selected label {{ color: #ffffff; }}
+    .cs .side row:selected label {{ color: {accent_fg}; }}
     .cs .tile {{ border-radius: 7px; min-width: 24px; min-height: 24px; }}
     .cs .tile image {{ color: #ffffff; }}
     {tiles}
-    .cs .avatar {{ min-width: 38px; min-height: 38px; border-radius: 19px; background: {accent}; color: #ffffff;
+    .cs .avatar {{ min-width: 38px; min-height: 38px; border-radius: 19px; background: {accent}; color: {accent_fg};
                   font-weight: 700; font-size: 13pt; }}
-    .cs .avatar label, .cs label.avatar {{ color: #ffffff; }}
+    .cs .avatar label, .cs label.avatar {{ color: {accent_fg}; }}
     .cs .title {{ font-size: 18pt; font-weight: 700; }}
-    .cs .section {{ font-size: 8.5pt; font-weight: 600; color: alpha({fg}, 0.55); }}
+    .cs .section {{ font-size: 8.5pt; font-weight: 600; color: {palette['fg_muted']}; }}
     .cs .group {{ background: {card}; border-radius: 12px; border: 1px solid alpha({fg}, 0.07); }}
     .cs .item {{ padding: 9px 14px; min-height: 30px; }}
     .cs .item.divided {{ border-top: 1px solid alpha({fg}, 0.07); }}
-    .cs .note, .cs .value {{ color: alpha({fg}, 0.55); }}
+    .cs .note, .cs .value {{ color: {palette['fg_muted']}; }}
     .cs .note {{ font-size: 8.5pt; }}
     .cs button {{ background: alpha({fg}, 0.07); color: {fg}; border: none; box-shadow: none; text-shadow: none;
                  border-radius: 8px; padding: 2px 12px; min-height: 26px; }}
@@ -182,7 +191,7 @@ def css(dark):
     .cs .segments button:first-child {{ border-radius: 8px 0 0 8px; }}
     .cs .segments button:last-child {{ border-radius: 0 8px 8px 0; }}
     .cs .segments button:checked {{ background: {accent}; }}
-    .cs .segments button:checked label {{ color: #ffffff; }}
+    .cs .segments button:checked label {{ color: {accent_fg}; }}
     .cs button.dot {{ min-width: 24px; min-height: 24px; padding: 0; border-radius: 12px; border: 2px solid transparent; }}
     .cs button.dot.chosen {{ border-color: {fg}; }}
     {dots}
@@ -300,7 +309,8 @@ def display():
 
 def sound():
     scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-    scale.set_size_request(240, -1)
+    # Let compact layouts shrink naturally; a fixed 240px scale forced the
+    # Sound page beyond the viewport on 640px and smaller screens.
     scale.set_draw_value(False)
     scale.set_sensitive(False)
     scale._destroyed = False
@@ -683,15 +693,22 @@ class Window(Gtk.ApplicationWindow):
         width, height = fit_window_size(Gdk.Screen.get_default(), 820, 540)
         self.set_default_size(width, height)
         self.set_position(Gtk.WindowPosition.CENTER)
+        self.compact = None
+        self.navigation = []
+        self.pages = {}
+        self.scrollers = {}
         styled(self, 'cs')
         body = Gtk.Box()
         side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), 'side')
-        side.set_size_request(min(208, max(128, int(width * 0.25))), -1)
+        self.sidebar = side
+        side.set_size_request(sidebar_width(width), -1)
         user = GLib.get_real_name() if GLib.get_real_name() != 'Unknown' else GLib.get_user_name()
         profile = Gtk.Box(spacing=10, margin_start=6, margin_bottom=4)
         profile.add(styled(Gtk.Label(label=user[:1].upper()), 'avatar'))
-        profile.add(Gtk.Label(label=user, ellipsize=Pango.EllipsizeMode.END, max_width_chars=14))
+        profile_name = Gtk.Label(label=user, ellipsize=Pango.EllipsizeMode.END, max_width_chars=14)
+        profile.add(profile_name)
         side.add(profile)
+        self.profile = profile
         self.search = Gtk.SearchEntry(placeholder_text='Search')
         self.search.connect('search-changed', lambda *_: self.side.invalidate_filter())
         side.add(self.search)
@@ -712,11 +729,19 @@ class Window(Gtk.ApplicationWindow):
             image.set_halign(Gtk.Align.CENTER)
             tile.set_center_widget(image)
             content.add(tile)
-            content.add(Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END))
+            text = Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END)
+            content.add(text)
             item.add(content)
             self.side.add(item)
-            scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            item._meowos_text = text
+            item.set_tooltip_text(label)
+            self.navigation.append(item)
+            scroller = Gtk.ScrolledWindow(
+                hscrollbar_policy=Gtk.PolicyType.AUTOMATIC if is_compact_layout(width) else Gtk.PolicyType.NEVER,
+                vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+            )
             self.stack.add_named(scroller, key)
+            self.scrollers[key] = scroller
         self.side.connect('row-selected', lambda _l, item: item and self.show_page(item.key))
         side_scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         side_scroller.add(self.side)
@@ -724,7 +749,32 @@ class Window(Gtk.ApplicationWindow):
         body.add(side)
         body.pack_start(self.stack, True, True, 0)
         self.add(body)
+        self.connect('size-allocate', self._on_size_allocate)
         self.show_all()
+        self._apply_layout(width)
+
+    def _on_size_allocate(self, _widget, allocation):
+        self._apply_layout(allocation.width)
+
+    def _apply_layout(self, width):
+        compact = is_compact_layout(width)
+        if compact == self.compact:
+            return
+        self.compact = compact
+        self.get_style_context().remove_class('compact')
+        if compact:
+            self.get_style_context().add_class('compact')
+        self.sidebar.set_size_request(sidebar_width(width), -1)
+        self.profile.set_visible(not compact)
+        self.search.set_visible(not compact)
+        for item in self.navigation:
+            item._meowos_text.set_visible(not compact)
+        for key, page in self.pages.items():
+            page.set_property('margin', 8 if compact else 24)
+            page.set_property('spacing', 10 if compact else 16)
+        for scroller in self.scrollers.values():
+            scroller.set_policy(Gtk.PolicyType.AUTOMATIC if compact else Gtk.PolicyType.NEVER,
+                                Gtk.PolicyType.AUTOMATIC)
 
     def select(self, key):
         keys = [p[0] for p in PAGES]
@@ -734,12 +784,15 @@ class Window(Gtk.ApplicationWindow):
         scroller = self.stack.get_child_by_name(key)
         if key not in self.built:
             _key, label, _icon, build = next(p for p in PAGES if p[0] == key)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=24)
-            page.add(styled(Gtk.Label(label=label, xalign=0), 'title'))
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
+                           spacing=10 if self.compact else 16, margin=8 if self.compact else 24)
+            page.add(styled(Gtk.Label(label=label, xalign=0,
+                                      ellipsize=Pango.EllipsizeMode.END), 'title'))
             for item in build():
                 page.add(item)
             scroller.add(page)
             scroller.show_all()
+            self.pages[key] = page
             self.built.add(key)
         self.stack.set_visible_child_name(key)
 

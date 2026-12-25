@@ -24,7 +24,9 @@ assert "window-dock-target-x" in patch and "window-dock-target-y" in patch
 assert "meowos_dock_target_valid" in patch
 
 assert "def update_minimize_targets(self):" in dock
-assert "xprop" in dock and "_MEOWOS_DOCK_TARGET" in dock
+assert "target_publisher.publish(changed)" in dock
+assert "xprop" in dock and "_MEOWOS_DOCK_TARGET" in dock  # fallback only
+assert "meowos_x11.py" in common
 assert "self.snap_assist.observe(window)" in dock
 assert "set_pass_through(True)" in dock
 assert "wmctrl" in dock

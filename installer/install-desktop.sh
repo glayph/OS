@@ -3,7 +3,7 @@
 
 BASE_PKGS=(base linux mkinitcpio sudo networkmanager wpa_supplicant wireless-regdb zram-generator)
 DESKTOP_PKGS=(
-    xorg-server xorg-xinit xf86-input-libinput xorg-xrandr xorg-xrdb xorg-xprop xorg-xset xorg-xsetroot xorg-xdpyinfo
+    xorg-server xorg-xinit xf86-input-libinput xorg-xrandr xorg-xrdb xorg-xprop xorg-xset xorg-xsetroot xorg-xdpyinfo mesa-utils
     lightdm light-locker
     xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui thunar gvfs xfce4-terminal xarchiver zip unzip 7zip
     xfce4-notifyd xfce4-power-manager
@@ -11,7 +11,7 @@ DESKTOP_PKGS=(
     adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-mono breeze-cursors qt5ct qt6ct
     picom libnotify librsvg gtk3 python-gobject python-cairo libwnck3 mpv tumbler gsettings-desktop-schemas
     vte3 gtksourceview4
-    bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3 xcape python-psutil udisks2 wmctrl
+    bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3 xcape python-psutil python-xlib udisks2 wmctrl
     dosfstools ntfs-3g exfatprogs pacman-contrib chromium plymouth
 )
 
