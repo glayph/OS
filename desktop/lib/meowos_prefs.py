@@ -17,7 +17,7 @@ OPTIONS = {
     'night': (False, None),
     'dock_align': ('center', ('center', 'left')),
     'bar_height': ('compact', ('compact', 'normal', 'large')),
-    'clock_position': ('right', ('left', 'center', 'right')),
+    'clock_position': ('left', ('left', 'center', 'right')),
     'show_date': (True, None),
     'show_seconds': (False, None),
     'week_start': ('sunday', ('sunday', 'monday')),

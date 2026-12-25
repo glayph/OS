@@ -693,10 +693,13 @@ class Dock:
         self.clock = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False)
         self.clock.get_style_context().add_class('clock')
         self.clock.connect('clicked', lambda *_: self.toggle_calendar())
-        for widget in (self.status, self.clock):
-            widget.show_all()
-            self.tail.add(widget)
+        self.lead = Gtk.Box(margin_start=4, no_show_all=True)
+        self.status.show_all()
+        self.clock.show_all()
+        self.tail.add(self.status)
+        self.bar.pack_start(self.lead, False, False, 0)
         self.bar.pack_end(self.tail, False, False, 0)
+        self.arrange_clock()
         self.maximized = False
         self.topbar = None
         self.desktop = None
@@ -789,6 +792,15 @@ class Dock:
             WORKER.submit('screen', apply_screen)
             self.night_applied = current['night']
 
+    def arrange_clock(self):
+        """The maximized bar mirrors the top bar: the clock keeps its side."""
+        box = self.lead if settings()['clock_position'] == 'left' else self.tail
+        parent = self.clock.get_parent()
+        if parent is not box:
+            if parent is not None:
+                parent.remove(self.clock)
+            box.add(self.clock)
+
     def close_popups(self):
         if self.control:
             self.control.close()
@@ -845,7 +857,9 @@ class Dock:
         win.connect('key-press-event', key)
         win.show_all()
         # The flyout opens next to the clock that was clicked.
-        side = current['clock_position'] if top else 'right'
+        side = current['clock_position']
+        if not top and side != 'left':
+            side = 'right'
         x = {'left': area.x, 'center': area.x + (area.width - width) // 2,
              'right': area.x + area.width - width}[side]
         y = area.y + TOPBAR if top else area.y + area.height - BAR - height
@@ -897,6 +911,7 @@ class Dock:
                 if self.desktop:
                     self.desktop.refresh()
                 if self.topbar:
+                    self.arrange_clock()
                     self.topbar.arrange()
                     self.topbar.place()
                     self.topbar.tick(True)
@@ -1066,6 +1081,7 @@ class Dock:
         if maximized_changed:
             self.close_popups()
         self.full = self.maximized = maximized
+        self.lead.set_visible(maximized)
         self.tail.set_visible(maximized)
         if self.topbar:
             self.topbar.win.set_visible(not maximized)    # an unmapped window reserves no space
@@ -2267,14 +2283,12 @@ class TopBar:
         """Checks each second, so the minute never lags; redraws only when the text changes."""
         if force or self.text is None:
             current = settings()
-            self.format = prefs.clock_format(current)
             self.full_format = prefs.bar_format(current)
-        clock = self.format
         text = time.strftime(self.full_format)
         if force or text != self.text:
             self.text = text
             self.clock.set_label(text)
-            self.dock.clock.set_label(time.strftime(clock))
+            self.dock.clock.set_label(text)
         self.ticks += 1
         if self.ticks % 2 == 1:      # volume keys change it behind our back
             WORKER.submit('volume-state', read_volume)
