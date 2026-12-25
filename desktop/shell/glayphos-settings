@@ -323,7 +323,7 @@ class UpdatePage(Gtk.Box):
         self.progress = Gtk.ProgressBar(no_show_all=True, margin_start=14, margin_end=14)
         self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         for widget in (group(row('Complete setup', self.setup, 'All drivers and updates in one step'),
-                             row('Software updates', self.check, 'From the signed Ubuntu repositories')),
+                             row('Software updates', self.check, 'From the signed system repositories')),
                        self.status, self.progress, self.lists):
             self.add(widget)
         self.refresh('Press “Check for updates” to get the newest list.')

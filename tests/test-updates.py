@@ -18,4 +18,6 @@ if os.geteuid() == 0:
     helper = os.path.join(root, 'glayphos-update-helper')
     for bad in (['install', 'sudo-'], ['install', '-oX=1'], ['install', './x.deb'], ['remove', 'sudo']):
         assert subprocess.run([helper, *bad], capture_output=True).returncode == 1, bad
+arch = u.arch_names(u.wanted([('0x8086', '0x030000', True)], 'GenuineIntel', True), {'0x8086'})
+assert {'vulkan-intel', 'intel-media-driver', 'intel-ucode', 'pipewire-audio'} <= set(arch) and None not in arch
 print('PASS update rules')

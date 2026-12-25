@@ -39,7 +39,7 @@ done
 if command -v pacman >/dev/null; then
     # shellcheck source=installer/install-desktop.sh
     source installer/install-desktop.sh
-    mapfile -t pk < <(grep -v '^#' iso/packages.x86_64; printf '%s\n' "${BASE_PKGS[@]}" "${DESKTOP_PKGS[@]}" grub intel-ucode amd-ucode linux-firmware-{amdgpu,radeon,nvidia})
+    mapfile -t pk < <(grep -hv '^#' iso/packages.x86_64 build/arch/packages.txt | tr -s ' ' '\n' | grep .; printf '%s\n' "${BASE_PKGS[@]}" "${DESKTOP_PKGS[@]}" grub intel-ucode amd-ucode linux-firmware-{amdgpu,radeon,nvidia})
     check "all package names resolve in Arch repositories" pacman -Sp --print-format '%n' "${pk[@]}"
 else echo "SKIP  package names (no pacman on this host)"; fi
 exit $fail

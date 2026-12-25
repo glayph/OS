@@ -2,9 +2,12 @@
 import glob
 import os
 import re
+import shutil
 import subprocess
 
 HELPER = '/usr/local/libexec/glayphos-update-helper'
+# The image is either Ubuntu (apt) or Arch (pacman).
+ARCH = shutil.which('pacman') is not None and shutil.which('apt-get') is None
 
 
 def output(*command):
@@ -23,6 +26,8 @@ def helper_command(*arguments):
 
 def upgrades():
     """[(package, new version)] that 'upgrade' would install."""
+    if ARCH:
+        return re.findall(r'^(\S+) \S+ -> (\S+)', output('pacman', '-Qu'), re.M)
     text = output('apt-get', '-s', '--no-install-recommends', 'upgrade', '--with-new-pkgs')
     return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
 
@@ -75,20 +80,47 @@ def wanted(found, cpu, bluetooth):
     return need
 
 
+# The same needs under Arch package names (None: already part of something installed).
+ARCH_NAMES = {'intel-media-va-driver': 'intel-media-driver', 'mesa-va-drivers': 'mesa',
+              'mesa-vulkan-drivers': None, 'firmware-sof-signed': 'sof-firmware', 'intel-microcode': 'intel-ucode',
+              'amd64-microcode': 'amd-ucode', 'libspa-0.2-bluetooth': 'pipewire-audio',
+              'linux-firmware-nvidia-graphics': 'linux-firmware-nvidia',
+              'linux-firmware-marvell-prestera': 'linux-firmware-marvell',
+              'linux-firmware-mellanox-spectrum': 'linux-firmware-mellanox',
+              'linux-firmware-netronome': 'linux-firmware-nfp'}
+
+
+def arch_names(need, vendors):
+    named = {ARCH_NAMES.get(p, p): why for p, why in need.items()}
+    if None in named:                       # Vulkan is split by vendor on Arch
+        del named[None]
+        for vendor, package in (('0x8086', 'vulkan-intel'), ('0x1002', 'vulkan-radeon')):
+            if vendor in vendors:
+                named[package] = '3D (Vulkan) for your graphics'
+    return named
+
+
 def installed(package):
+    if ARCH:
+        return bool(output('pacman', '-Qq', package))
     return 'install ok installed' in output('dpkg-query', '-W', '-f=${Status}', package)
 
 
 def available(package):
+    if ARCH:
+        return bool(output('pacman', '-Si', package))
     found = re.search(r'Candidate: (\S+)', output('apt-cache', 'policy', package))
     return bool(found) and found.group(1) != '(none)'
 
 
 def drivers():
     """[(package, reason)] recommended and not installed yet."""
-    need = wanted(devices(), read('/proc/cpuinfo'), bool(glob.glob('/sys/class/bluetooth/hci*')))
+    found = devices()
+    need = wanted(found, read('/proc/cpuinfo'), bool(glob.glob('/sys/class/bluetooth/hci*')))
+    if ARCH:
+        need = arch_names(need, {vendor for vendor, kind, _ in found if kind.startswith('0x03')})
     # Ubuntu's own tool picks the NVIDIA and other vendor drivers.
-    for package in re.findall(r'driver\s*:\s*(\S+) .*recommended', output('ubuntu-drivers', 'devices')):
+    for package in re.findall(r'driver\s*:\s*(\S+) .*recommended', '' if ARCH else output('ubuntu-drivers', 'devices')):
         need.setdefault(package, 'Recommended driver for your hardware')
     return [(p, why) for p, why in sorted(need.items()) if not installed(p) and available(p)]
 

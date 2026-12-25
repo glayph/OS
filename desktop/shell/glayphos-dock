@@ -358,7 +358,7 @@ class Dock:
     def load_pins(self):
         pins = self.saved_pins()
         # The live system keeps the installer at the front of the dock.
-        if os.path.exists('/cdrom/casper') and INSTALLER in self.apps and INSTALLER not in pins:
+        if (os.path.exists('/cdrom/casper') or os.path.exists('/run/archiso')) and INSTALLER in self.apps and INSTALLER not in pins:
             pins.insert(0, INSTALLER)
         return pins
 

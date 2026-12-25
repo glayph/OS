@@ -37,7 +37,20 @@ def offline(output):
                                            'Could not connect', 'Network is unreachable'))
 
 
+ARCH = shutil.which('pacman', path=ENV['PATH']) is not None and shutil.which('apt-get', path=ENV['PATH']) is None
+
+
+def pacman(*arguments):
+    code, output = stream(['pacman', '--noconfirm', '--noprogressbar', *arguments])
+    if code:
+        if any(text in output for text in ('failed to synchronize', 'failed retrieving file', 'Could not resolve')):
+            fail(3, 'Could not reach the Arch servers. Check your internet connection.')
+        fail(1, 'The package step failed. You can try again.')
+
+
 def check():
+    if ARCH:
+        return pacman('-Sy')
     code, output = stream(APT[:3] + ['update'])
     if offline(output):
         fail(3, 'Could not reach the Ubuntu servers. Check your internet connection.')
@@ -46,6 +59,11 @@ def check():
 
 
 def change(arguments):
+    if ARCH:
+        if shutil.disk_usage('/var').free < 2 * 10**9:
+            fail(4, 'Not enough free space: about 2 GB is needed.')
+        # Arch does not support partial upgrades: every installation also brings the system up to date.
+        return pacman('-Syu', '--needed', *arguments[1:] if arguments[0] == 'install' else [])
     # Finish anything an interrupted update left half done.
     if stream(['dpkg', '--configure', '-a'])[0]:
         fail(1, 'An earlier installation could not be repaired.')
@@ -88,7 +106,7 @@ def main(arguments):
     elif arguments == ['upgrade']:
         change(['upgrade', '--with-new-pkgs'])
     elif len(arguments) > 1 and arguments[0] == 'install':
-        known = set(subprocess.run(['apt-cache', 'pkgnames'], env=ENV, capture_output=True,
+        known = set(subprocess.run(['pacman', '-Slq'] if ARCH else ['apt-cache', 'pkgnames'], env=ENV, capture_output=True,
                                    text=True).stdout.split())
         # Exact names from the signed archive only: no options, files or "name-" removals.
         bad = [p for p in arguments[1:] if p not in known or not re.fullmatch(r'[a-z0-9][a-z0-9+.-]+', p)]

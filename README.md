@@ -26,7 +26,7 @@ Every push to `main` builds two images and publishes them under **Releases**:
 
 | Image | What it is |
 |---|---|
-| `glayphos-arch-buildN-x86_64.iso` | Arch network installer (text mode; downloads the desktop at install time) |
+| `glayphos-arch-buildN-x86_64.iso` | Arch live desktop, same as the Ubuntu one (`build/arch/build-arch.sh`) |
 | `glayphos-ubuntu-buildN-amd64.iso` | Ubuntu 24.04 live desktop (`build/ubuntu/build-ubuntu.sh`) |
 
 Ubuntu live login: user `glayph`, password `root`.

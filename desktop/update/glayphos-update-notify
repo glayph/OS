@@ -8,7 +8,7 @@ import time
 sys.path[:0] = ['/usr/local/lib/glayphos', os.path.dirname(os.path.realpath(__file__))]
 import glayphos_updates as updates  # noqa: E402
 
-if os.path.exists('/cdrom/casper'):        # nothing to keep up to date on the live system
+if os.path.exists('/cdrom/casper') or os.path.exists('/run/archiso'):        # nothing to keep up to date on the live system
     sys.exit()
 state = os.path.expanduser('~/.config/glayphos/update-check')
 first = not os.path.exists(state)

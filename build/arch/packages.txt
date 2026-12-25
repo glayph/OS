@@ -1,0 +1,19 @@
+# The Arch image: the same desktop as build/ubuntu/packages.txt under Arch package names.
+base linux mkinitcpio mkinitcpio-archiso sudo zram-generator intel-ucode amd-ucode
+# Firmware: only what is needed to get a picture and get online. The rest is offered by Update & Security.
+linux-firmware-intel linux-firmware-amdgpu linux-firmware-radeon linux-firmware-atheros linux-firmware-realtek
+linux-firmware-mediatek linux-firmware-broadcom linux-firmware-other
+networkmanager wpa_supplicant wireless-regdb
+xorg-server xorg-xinit xf86-input-libinput xorg-xrandr xorg-xrdb xorg-xprop xorg-xset xorg-xsetroot xorg-xdpyinfo
+lightdm lightdm-gtk-greeter light-locker
+xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui thunar gvfs
+xfce4-terminal mousepad ristretto xarchiver zip unzip 7zip xfce4-notifyd xfce4-power-manager
+network-manager-applet polkit polkit-gnome pipewire pipewire-pulse wireplumber libpulse
+adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-mono breeze-cursors
+picom libnotify librsvg xfce4-appfinder epiphany
+python-gobject python-cairo gtk3 libwnck3 mpv tumbler gsettings-desktop-schemas plymouth vte3 gtksourceview4
+bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3
+xcape python-psutil udisks2 dosfstools ntfs-3g exfatprogs pacman-contrib
+# Installer (Calamares is built by build-arch.sh) and what it needs to set up a bootable system
+qt6-base qt6-svg qt6-declarative kpmcore yaml-cpp boost-libs libpwquality kcoreaddons kconfig ki18n kwidgetsaddons
+squashfs-tools rsync grub efibootmgr os-prober e2fsprogs parted
