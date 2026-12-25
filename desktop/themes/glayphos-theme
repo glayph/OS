@@ -351,6 +351,9 @@ button.flat, headerbar button, toolbar button, menubar button, .xfce4-panel butt
 treeview.view header button, scrollbar button, spinbutton button { box-shadow: none; }
 menu, popover, .popup { box-shadow: 0 8px 24px alpha(black, 0.20), 0 1px 3px alpha(black, 0.12); }
 tooltip, tooltip.background { border-radius: 8px; border: 1px solid $border_subtle; }
+/* adw-gtk3 tooltips assume a dark background: its text shadow doubled the letters on light glass. */
+tooltip, tooltip * { text-shadow: none; -gtk-icon-shadow: none; }
+tooltip label { color: $fg; }
 switch slider { box-shadow: 0 1px 3px alpha(black, 0.30); }
 /* Aurora Glass: rounded, reflective surfaces */
 menu, .menu, popover, popover.background, tooltip.background {
@@ -399,7 +402,7 @@ gtk-enable-input-feedback-sounds=false
 gtk-xft-antialias=1
 gtk-xft-hinting=1
 gtk-xft-hintstyle=hintslight
-gtk-xft-rgba=rgb
+gtk-xft-rgba=none
 EOT
 done
 

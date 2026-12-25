@@ -13,6 +13,25 @@ import sys
 import threading
 import time
 
+ACTIONS = ('menu', 'control', 'customize', 'desktop-menu')
+
+
+def forward(arguments):
+    """Hand a shortcut to the running dock over D-Bus. Loading GTK just to do that cost ~150 ms."""
+    if len(arguments) != 1 or arguments[0][:2] != '--' or arguments[0][2:] not in ACTIONS:
+        return False
+    try:
+        return subprocess.run(['gdbus', 'call', '--session', '--timeout', '3', '--dest', 'org.glayphos.Dock',
+                               '--object-path', '/org/glayphos/Dock', '--method', 'org.gtk.Actions.Activate',
+                               arguments[0][2:], '[]', '{}'],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+if __name__ == '__main__' and forward(sys.argv[1:]):
+    sys.exit(0)
+
 import cairo
 import gi
 gi.require_version('Gtk', '3.0')
@@ -292,6 +311,11 @@ class Dock:
         self.app = app
         self.apps = all_apps()
         self.catalog_cache = None
+        self.matches = {}          # window class -> application id
+        self.shown = None          # what the dock buttons were built from
+        self.buttons = {}
+        self.strut_values = None
+        self.customizer = None
         self.menu = None
         self.full = False
         self.control = None
@@ -388,7 +412,10 @@ class Dock:
     def apply_settings(self):
         global ICON, BAR
         current = settings()
-        ICON, BAR = SIZES.get(current['size'], SIZES['compact'])
+        size = SIZES.get(current['size'], SIZES['compact'])
+        if size != (ICON, BAR):
+            ICON, BAR = size
+            self.shown = None
         if current['night'] != self.night_applied:
             night_light(current['night'])
             self.night_applied = current['night']
@@ -440,6 +467,13 @@ class Dock:
         win.show_all()
         win.present_with_time(Gtk.get_current_event_time())
 
+    def customize(self):
+        if self.customizer:
+            self.customizer.win.present()
+            return
+        self.customizer = Customize(self)
+        self.customizer.win.connect('destroy', lambda *_: setattr(self, 'customizer', None))
+
     def toggle_control(self):
         if self.control:
             self.control.close()
@@ -466,6 +500,8 @@ class Dock:
     def on_apps(self, *_):
         self.apps = all_apps()
         self.catalog_cache = None
+        self.matches.clear()
+        self.shown = None
         self.track_new()
         self.queue()
 
@@ -508,6 +544,14 @@ class Dock:
     # --- matching windows to applications ---------------------------------
     def app_for(self, window):
         names = [n.lower() for n in (window.get_class_group_name(), window.get_class_instance_name()) if n]
+        if 'glayphos-dock' in names and 'glayphos-customize.desktop' in self.apps:
+            return 'glayphos-customize.desktop'      # the only normal window the dock owns
+        key = tuple(names)
+        if key not in self.matches:
+            self.matches[key] = self.match(names)
+        return self.matches[key] or 'window:' + (names[0] if names else str(window.get_xid()))
+
+    def match(self, names):
         ordered = self.pins + [a for a in self.apps if a not in self.pins]
         for test in (lambda stem, wm, exe: wm in names,
                      lambda stem, wm, exe: stem in names or stem.split('.')[-1] in names,
@@ -518,7 +562,7 @@ class Dock:
                 if test(app_id[:-8].lower(), (wm or '').lower(),
                         os.path.basename(info.get_executable() or '').lower()):
                     return app_id
-        return 'window:' + (names[0] if names else str(window.get_xid()))
+        return None
 
     def windows_by_app(self):
         groups = {}
@@ -529,19 +573,20 @@ class Dock:
         return groups
 
     # --- drawing -----------------------------------------------------------
-    def button(self, icon, tooltip, action, state=''):
+    def button(self, icon, tooltip, action):
         button = Gtk.Button(relief=Gtk.ReliefStyle.NONE, tooltip_text=tooltip, can_focus=False)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
-        image = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DND)
-        image.set_pixel_size(ICON)
+        if isinstance(icon, GdkPixbuf.Pixbuf) and not isinstance(icon, Gio.ThemedIcon):
+            image = Gtk.Image.new_from_pixbuf(icon.scale_simple(ICON, ICON, GdkPixbuf.InterpType.BILINEAR))
+        else:
+            image = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DND)
+            image.set_pixel_size(ICON)
         image.set_margin_top(4)     # balances the running dot so the icon reads as centred
         dot = Gtk.Box(halign=Gtk.Align.CENTER)
         dot.get_style_context().add_class('dot')
         box.add(image)
         box.add(dot)
         button.add(box)
-        for name in state.split():
-            button.get_style_context().add_class(name)
         button.connect('clicked', lambda *_: action())
         return button
 
@@ -550,39 +595,19 @@ class Dock:
 
     def refresh(self):
         self.pending = 0
-        self.preview.hide()
         groups = self.windows_by_app()
-        for child in self.head.get_children() + self.items.get_children():
-            child.destroy()
-        self.start = self.button(Gio.ThemedIcon.new('glayphos-start'), 'Start', self.toggle_menu)
-        self.head.add(self.start)
-        self.head.show_all()
-        active = self.screen.get_active_window()
         others = [a for a in groups if a not in self.pins]
-        for app_id in self.pins + others:
-            if others and app_id == others[0]:
-                self.items.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10, margin_bottom=10, margin_start=4, margin_end=4))
+        active = self.screen.get_active_window()
+        layout = tuple((a, tuple(w.get_xid() for w in groups.get(a, []))) for a in self.pins + others)
+        if layout != self.shown:
+            self.shown = layout
+            self.rebuild(groups, others)
+        # A focus change only moves the highlight: the buttons, tooltips and previews stay.
+        for app_id, button in self.buttons.items():
             windows = groups.get(app_id, [])
-            info = self.apps.get(app_id)
-            icon = info.get_icon() if info else None
-            name = title(info) if info else windows[0].get_name()
-            state = ('running ' if windows else '') + ('active' if active in windows else '')
-            if len(windows) > 1:
-                name = f'{name} ({len(windows)} windows)'
-            # Keep only window ids in callbacks: holding Wnck objects past the life of
-            # their window crashes the dock when the button is destroyed.
-            ids = tuple(w.get_xid() for w in windows)
-            button = self.button(icon or Gio.ThemedIcon.new('application-x-executable'), name,
-                                 lambda a=app_id, i=ids: self.activate(a, self.find_windows(i)), state)
-            button.connect('button-press-event',
-                           lambda w, e, a=app_id, i=ids: self.context(w, e, a, self.find_windows(i)))
-            if ids:
-                button.set_has_tooltip(False)    # the preview replaces the tooltip
-                button.connect('enter-notify-event', lambda w, _e, i=ids: self.preview.enter(w, i))
-                button.connect('leave-notify-event', self.preview.leave)
-                button.connect('clicked', lambda *_: self.preview.hide())
-            self.items.add(button)
-        self.items.show_all()
+            style = button.get_style_context()
+            for name, on in (('running', bool(windows)), ('active', active in windows)):
+                style.add_class(name) if on else style.remove_class(name)
         space = self.screen.get_active_workspace()
         maximized = any(w.is_maximized() and not w.is_minimized() and (space is None or w.is_on_workspace(space))
                         for ws in groups.values() for w in ws)
@@ -628,8 +653,46 @@ class Dock:
         screen_h = Gdk.Screen.get_default().get_height()
         bottom = (screen_h - (area.y + area.height) + BAR) * scale
         values = [0, 0, 0, bottom, 0, 0, 0, 0, 0, 0, area.x * scale, (area.x + area.width) * scale - 1]
-        subprocess.Popen(['xprop', '-id', str(window.get_xid()), '-f', '_NET_WM_STRUT_PARTIAL', '32c',
+        if values == self.strut_values:
+            return
+        self.strut_values = values
+        spawn(['xprop', '-id', str(window.get_xid()), '-f', '_NET_WM_STRUT_PARTIAL', '32c',
                           '-set', '_NET_WM_STRUT_PARTIAL', ', '.join(map(str, values))])
+
+    def rebuild(self, groups, others):
+        self.preview.hide()
+        for child in self.head.get_children() + self.items.get_children():
+            child.destroy()
+        self.buttons = {}
+        self.start = self.button(Gio.ThemedIcon.new('glayphos-start'), 'Start', self.toggle_menu)
+        self.head.add(self.start)
+        self.head.show_all()
+        for app_id in self.pins + others:
+            if others and app_id == others[0]:
+                self.items.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10, margin_bottom=10, margin_start=4, margin_end=4))
+            windows = groups.get(app_id, [])
+            info = self.apps.get(app_id)
+            icon = info.get_icon() if info else None
+            name = title(info) if info else windows[0].get_name()
+            if len(windows) > 1:
+                name = f'{name} ({len(windows)} windows)'
+            # Keep only window ids in callbacks: holding Wnck objects past the life of
+            # their window crashes the dock when the button is destroyed.
+            ids = tuple(w.get_xid() for w in windows)
+            if not info and windows[0].get_icon():
+                icon = windows[0].get_icon()        # its own picture, not a generic one
+            button = self.button(icon or Gio.ThemedIcon.new('application-x-executable'), name,
+                                 lambda a=app_id, i=ids: self.activate(a, self.find_windows(i)))
+            button.connect('button-press-event',
+                           lambda w, e, a=app_id, i=ids: self.context(w, e, a, self.find_windows(i)))
+            if ids:
+                button.set_has_tooltip(False)    # the preview replaces the tooltip
+                button.connect('enter-notify-event', lambda w, _e, i=ids: self.preview.enter(w, i))
+                button.connect('leave-notify-event', self.preview.leave)
+                button.connect('clicked', lambda *_: self.preview.hide())
+            self.buttons[app_id] = button
+            self.items.add(button)
+        self.items.show_all()
 
     # --- actions -------------------------------------------------------------
     def launch(self, app_id):
@@ -659,6 +722,8 @@ class Dock:
         if event.button != 3:
             return False
         menu = Gtk.Menu()
+        menu.attach_to_widget(self.bar, None)
+        menu.connect('deactivate', lambda m: GLib.idle_add(m.destroy))
 
         def add(label, action):
             item = Gtk.MenuItem(label=label)
@@ -861,7 +926,7 @@ class StartMenu:
             button = Gtk.Button(tooltip_text=tip, valign=Gtk.Align.CENTER)
             button.get_style_context().add_class('round')
             button.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
-            button.connect('clicked', lambda _b, c=command: (self.close(), subprocess.Popen(c)))
+            button.connect('clicked', lambda _b, c=command: (self.close(), spawn(c)))
             footer.pack_start(button, False, False, 0)
         return footer
 
@@ -1063,7 +1128,7 @@ class ControlCenter:
         upper.add(links)
         squares = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, homogeneous=True)
         squares.add(self.square('Dark mode', 'weather-clear-night-symbolic', mode() != 'light',
-                                lambda on: subprocess.Popen(['glayphos-theme', 'dark' if on else 'light'])))
+                                lambda on: spawn(['glayphos-theme', 'dark' if on else 'light'])))
         squares.add(self.square('Night light', 'weather-clear-symbolic', settings()['night'],
                                 lambda on: save_setting('night', on)))
         upper.add(squares)
@@ -1079,7 +1144,7 @@ class ControlCenter:
         footer = Gtk.Box(spacing=6)
         custom = Gtk.Button(label='Customize')
         custom.get_style_context().add_class('pill')
-        custom.connect('clicked', lambda *_: (self.close(), Customize(dock)))
+        custom.connect('clicked', lambda *_: (self.close(), dock.customize()))
         footer.pack_start(custom, False, False, 0)
         if battery():
             label = Gtk.Label(label=battery().split('\u00b7')[0].strip())
@@ -1091,7 +1156,7 @@ class ControlCenter:
             button = Gtk.Button(tooltip_text=tip)
             button.get_style_context().add_class('circle')
             button.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
-            button.connect('clicked', lambda _b, c=command: (self.close(), subprocess.Popen(c)))
+            button.connect('clicked', lambda _b, c=command: (self.close(), spawn(c)))
             footer.pack_end(button, False, False, 0)
         root.add(footer)
 
@@ -1216,6 +1281,7 @@ class Customize:
 
     def __init__(self, dock):
         self.win = Gtk.Window(application=dock.app, title='Customize', resizable=False)
+        self.win.set_icon_name('glayphos-theme')
         self.win.set_position(Gtk.WindowPosition.CENTER)
         self.win.get_style_context().add_class('cos-custom')
         grid = Gtk.Grid(row_spacing=10, column_spacing=24, margin=16)
@@ -1223,7 +1289,7 @@ class Customize:
         rows = []
 
         theme = self.combo([('dark', 'Dark'), ('light', 'Light'), ('auto', 'Auto by time')],
-                           self.saved_mode(), lambda v: subprocess.Popen(['glayphos-theme', v]))
+                           self.saved_mode(), lambda v: spawn(['glayphos-theme', v]))
         rows.append(('Appearance', theme))
         swatches = Gtk.Box(spacing=6)
         for colour in ACCENTS:
@@ -1232,7 +1298,7 @@ class Customize:
             provider = Gtk.CssProvider()
             provider.load_from_data(f'button {{ background: {colour or "#8a8a93"}; }}'.encode())
             button.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
-            button.connect('clicked', lambda _b, c=colour: subprocess.Popen(['glayphos-theme', 'accent', c or 'none']))
+            button.connect('clicked', lambda _b, c=colour: spawn(['glayphos-theme', 'accent', c or 'none']))
             swatches.add(button)
         rows.append(('Accent colour', swatches))
         rows.append(('Dock size', self.combo([(k, k.title()) for k in SIZES], current['size'],
@@ -1244,7 +1310,7 @@ class Customize:
         walls = Gtk.Button(label='Choose…', halign=Gtk.Align.START)
         walls.set_size_request(132, -1)
         walls.get_style_context().add_class('wide')
-        walls.connect('clicked', lambda *_: subprocess.Popen(['glayphos-wallpaper']))
+        walls.connect('clicked', lambda *_: spawn(['glayphos-wallpaper']))
         rows.append(('Wallpaper', walls))
 
         for index, (label, widget) in enumerate(rows):
@@ -1457,7 +1523,7 @@ class Desktop:
             return item
 
         def start(*command):
-            return lambda: subprocess.Popen(command)
+            return lambda: spawn(list(command))
 
         home = os.path.expanduser('~')
         quick = Gtk.Box(spacing=4)
@@ -1521,7 +1587,7 @@ class Desktop:
         while os.path.exists(path):
             path, number = f'{base} {number}', number + 1
         os.mkdir(path)
-        subprocess.Popen(['thunar', os.path.expanduser('~')])
+        spawn(['thunar', os.path.expanduser('~')])
 
     def refresh(self):
         self.cache = None
@@ -1552,18 +1618,29 @@ class App(Gtk.Application):
             self.dock.queue()
             # Window visuals are fixed at creation, so a compositor switch needs a fresh process.
             Gdk.Screen.get_default().connect('composited-changed', self.restart_soon)
-        arguments = command_line.get_arguments()[1:]
-        if '--desktop-menu' in arguments:
+        for argument in command_line.get_arguments()[1:]:
+            if argument[2:] in ACTIONS:
+                self.act(argument[2:])
+        return 0
+
+    def act(self, name):
+        if name == 'menu':
+            self.dock.toggle_menu()
+        elif name == 'control':
+            self.dock.toggle_control()
+        elif name == 'customize':
+            self.dock.customize()
+        else:
             pointer = Gdk.Display.get_default().get_default_seat().get_pointer().get_position()
             self.dock.desktop.close()
             self.dock.desktop.popup(pointer[1], pointer[2])
-        if '--menu' in arguments:
-            self.dock.toggle_menu()
-        if '--control' in arguments:
-            self.dock.toggle_control()
-        if '--customize' in arguments:
-            Customize(self.dock)
-        return 0
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        for name in ACTIONS:
+            action = Gio.SimpleAction.new(name, None)
+            action.connect('activate', lambda _a, _p, n=name: self.dock and self.act(n))
+            self.add_action(action)
 
 
 if __name__ == '__main__':
