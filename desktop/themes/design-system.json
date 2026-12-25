@@ -1,6 +1,6 @@
 {
   "name": "Meow OS Compact Hybrid",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "direction": "macOS-inspired glass desktop and motion, paired with a Windows-style Start Menu and compact application surfaces",
   "typography": {
     "ui_font_primary": "Inter",

@@ -136,6 +136,7 @@ def styled(widget, *names):
 
 
 def css(dark):
+    surface = read('surface-style', 'glass-hybrid')
     bg, side, card, fg = (('#1b1d2b', '#232537', '#272a3e', '#eef0ff') if dark
                           else ('#f3f4f9', '#e9eaf3', '#ffffff', '#171a2e'))
     accent = read('accent') or ('#8b7cff' if dark else '#5b48e0')
@@ -143,7 +144,7 @@ def css(dark):
         ('system', '#6b7280'), ('display', '#0ea5e9'), ('sound', '#ec4899'), ('network', '#3b82f6'),
         ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b'), ('update', '#22c55e')))
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
-    return f"""
+    css_text = f"""
     .cs {{ background: {bg}; color: {fg}; font-family: Inter, sans-serif; font-size: 10pt; }}
     .cs label {{ color: {fg}; }}
     .cs .side {{ background: {side}; padding: 12px 10px; }}
@@ -189,7 +190,23 @@ def css(dark):
     .cs scale highlight {{ min-height: 6px; border-radius: 3px; border: none; background: {accent}; }}
     .cs scale slider {{ min-width: 18px; min-height: 18px; margin: -6px; border-radius: 9px; border: none;
                        background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }}
-    """.encode()
+    """
+    if surface == 'glass-hybrid':
+        css_text += f"""
+        .cs .group, .cs .tile, .cs .avatar {{ box-shadow: 0 3px 9px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.36); }}
+        .cs .group {{ background-image: linear-gradient(145deg, alpha({card},0.94), alpha({side},0.82)); }}
+        .cs button, .cs entry {{ border: 1px solid alpha({fg},0.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.38), 0 2px 5px rgba(0,0,0,0.08); }}
+        .cs button:active, .cs button:checked {{ box-shadow: inset 2px 2px 4px rgba(0,0,0,0.12), inset -1px -1px 3px rgba(255,255,255,0.26); }}
+        """
+    else:
+        css_text += f"""
+        .cs .group, .cs .tile, .cs .avatar {{ background-image: linear-gradient(145deg, alpha({card},0.98), alpha({side},0.94));
+            border: 1px solid alpha({fg},0.09); box-shadow: 4px 5px 10px rgba(0,0,0,0.13), -3px -3px 8px rgba(255,255,255,0.38), inset 0 1px 0 rgba(255,255,255,0.44); }}
+        .cs button, .cs entry {{ background-image: linear-gradient(145deg, alpha({card},0.98), alpha({side},0.92));
+            border: 1px solid alpha({fg},0.10); box-shadow: 2px 3px 6px rgba(0,0,0,0.13), -2px -2px 6px rgba(255,255,255,0.46), inset 0 1px 0 rgba(255,255,255,0.52); }}
+        .cs button:active, .cs button:checked, .cs switch:checked {{ box-shadow: inset 2px 2px 5px rgba(0,0,0,0.16), inset -2px -2px 5px rgba(255,255,255,0.34); }}
+        """
+    return css_text.encode()
 
 
 def row(title, control=None, note=''):
@@ -464,6 +481,9 @@ def personalize():
         swatches.add(dot)
     return [group(row('Appearance', segments([('light', 'Light'), ('dark', 'Dark'), ('auto', 'Auto')],
                                              read('mode', 'dark'), lambda v: spawn('meowos-theme', v))),
+                  row('Surface style', segments([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid')],
+                                                read('surface-style', 'glass-hybrid'),
+                                                lambda v: spawn('meowos-theme', 'style', 'glass' if v == 'glass-hybrid' else 'neu'))),
                   row('Accent colour', swatches)),
             group(row('Wallpaper', button('Choose…', 'meowos-wallpaper'))),
             group(row('Effects', segments([('eco', 'Eco'), ('balanced', 'Balanced'), ('smooth', 'Smooth'),
@@ -746,7 +766,7 @@ class App(Gtk.Application):
             self.watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
 
             def on_conf_changed(_m, f, *_):
-                if f is not None and f.get_basename() in ('applied', 'accent'):
+                if f is not None and f.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent'):
                     if self._restyle_id:
                         GLib.source_remove(self._restyle_id)
                     self._restyle_id = GLib.timeout_add(200, self.restyle)

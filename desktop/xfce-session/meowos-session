@@ -3,6 +3,10 @@
 set -u
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
 mkdir -p "$conf"
+if [[ -r /etc/profile.d/90-meowos-qt-theme.sh ]]; then
+    # shellcheck disable=SC1091
+    source /etc/profile.d/90-meowos-qt-theme.sh
+fi
 for _ in $(seq 1 20); do
     xfconf-query -c xfce4-keyboard-shortcuts -l >/dev/null 2>&1 && break
     sleep 0.1

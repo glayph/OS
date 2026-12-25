@@ -1,0 +1,71 @@
+# Meow OS Compact Hybrid UI System
+
+## Design direction
+
+- **macOS-inspired desktop shell:** slim top bar, floating Dock, soft window shadows, compact corners, short easing transitions and bounded icon hover magnification.
+- **Windows-inspired application discovery:** Start Menu with Pinned, Recent, Search, All apps and account/settings/power footer.
+- **Native software surfaces:** shared GTK titlebar height, repeatable control sizing, compact spacing and responsive layouts across custom applications.
+
+This is a hybrid design language, not a pixel-for-pixel clone of either operating system.
+
+## Hybrid material variants
+
+Both selectable variants deliberately mix glassmorphism and neumorphism.
+
+- **Glass Hybrid (default):** approximately 68% glass language and 32% soft tactile depth. Dock, Start Menu and popovers use translucent layered surfaces and reflective rims; controls/cards keep restrained raised/inset relief. Without compositor blur, surfaces become more opaque rather than unreadable.
+- **Neumorphic Hybrid:** approximately 32% glass language and 68% tactile depth. Controls use paired light/shadow edges and pressed/inset states; cards and floating panels retain translucent highlights and a glass rim. It does not require background blur.
+
+Colour mode (Light/Dark/Auto) and surface material are independent. Change the material in Settings → Personalize → Surface style, or run `meowos-theme style glass` / `meowos-theme style neu`. The generated GTK theme name includes both colour mode and surface material, so the cache cannot reuse the wrong variant.
+
+## Shared tokens
+
+The source of truth is `desktop/themes/design-system.json`.
+
+| Token | Compact value |
+|---|---:|
+| UI font | Inter, 9pt |
+| Small type scale | 10–18px |
+| Spacing | 3 / 6 / 8 / 12 / 16px |
+| Window corner | 12px |
+| Dock corner | 18px |
+| Start Menu corner | 16px |
+| Button/input corner | 8px |
+| TopBar height | 25px |
+| Floating Dock reserved height | 44px |
+| GTK client titlebar | 28px |
+| XFWM server titlebar | 28px, one universal Light and one Dark decoration |
+| Control target | 28px; lock-screen power actions retain 42px |
+| Start Menu target | 380 × 400px, clamped to work area |
+| Motion | 110 / 180 / 240ms fast/base/slow |
+
+## Layout ownership
+
+| Surface | Owner | Contract |
+|---|---|---|
+| TopBar and Dock | `desktop/shell/meowos-dock` | Compact top bar, floating bottom Dock, active/running dots and edge mode for maximized windows |
+| Start Menu | `StartMenu` in `desktop/shell/meowos-dock` | Pinned, Recent, Search, All apps and account/power footer |
+| Control Center | `ControlCenter` in `desktop/shell/meowos-dock` | Wi-Fi, Bluetooth when present, Focus/DND, theme, Night Light, brightness, volume and power |
+| Settings | `desktop/shell/meowos-settings` | Compact sidebar, consistent groups, responsive controls and separate material selector |
+| Native apps | `desktop/apps/meowos-app`, `meowos-disks`, `meowos-tasks` | Responsive initial sizing, compact toolbar/sidebar and shared titlebar geometry |
+| Login/lock screen | `desktop/greeter/meowos-greeter` | Centered card, live Light/Dark style and accessible bottom-right power actions |
+| Window motion | `desktop/animations/picom.conf`, `meowos-profile` | Bounded open/close/geometry motion and selectable Eco/Balanced/Smooth profiles |
+
+## Motion and performance rules
+
+- Dock hover magnification is small and bounded. Timers are cancelled when widgets are destroyed.
+- Start Menu and Control Center use short transitions; changing a setting does not restart the shell.
+- Thumbnail cache is bounded; theme and CSS files are written only when contents change.
+- Eco removes the external compositor; Balanced suppresses background blur; Smooth enables the optional blur/animation profile.
+- When reduced motion is selected, menu and window transitions are disabled.
+
+## Toolkit and new-app compatibility
+
+XFWM4 owns server-side window decorations, with one shared Light and one shared Dark 28px decoration for both material variants. GTK client-side headerbars use the common 28px GTK rule. Qt 5/6 sessions receive the `qt5ct:qt6ct` platform-theme chain and Fusion widget/QML fallback through Xsession and profile environment hooks.
+
+Client-side custom titlebars, Electron/Chromium web content with custom chrome, Flatpak apps without host theme export, games/Vulkan surfaces and apps that hard-code their own stylesheets cannot be forcibly restyled by GTK/XFWM. Such applications still use XFWM decorations when they request server-side decoration.
+
+Glass blur is an optional compositor enhancement, not a correctness dependency. Glass Hybrid remains readable without blur; Neumorphic Hybrid uses CSS depth and remains usable in Eco mode.
+
+## Verification boundary
+
+Source-level token and owner contracts are covered by regression tests. A real X11/GTK/Qt session is still required for screenshots, visual equivalence, interaction checks and CPU/RAM measurements before release.

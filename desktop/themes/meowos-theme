@@ -21,6 +21,8 @@ themes=${XDG_DATA_HOME:-$HOME/.local/share}/themes
 sys_themes=${MEOWOS_SYSTEM_THEMES:-/usr/share/themes}
 
 mode=$(cat "$conf/mode" 2>/dev/null || echo light)
+surface_style=$(cat "$conf/surface-style" 2>/dev/null || echo glass-hybrid)
+case $surface_style in glass-hybrid|neu-hybrid) ;; *) surface_style=glass-hybrid ;; esac
 walls=${MEOWOS_WALLPAPERS:-/usr/share/backgrounds/meowos}
 no_restart=0
 
@@ -67,12 +69,21 @@ case ${1:-apply} in
         elif [[ ${2:-} == none ]]; then rm -f "$conf/accent"
         else echo "usage: meowos-theme accent '#rrggbb'|none" >&2; exit 2; fi
         rm -f "$conf/applied" ;;
+    style)
+        case ${2:-} in
+            glass|glass-hybrid) surface_style=glass-hybrid ;;
+            neu|neu-hybrid) surface_style=neu-hybrid ;;
+            *) echo "usage: meowos-theme style glass|neu" >&2; exit 2 ;;
+        esac
+        printf '%s\n' "$surface_style" >"$conf/surface-style"
+        rm -f "$conf/applied"
+        ;;
     motion)
         prof=${2:-smooth}
         command -v meowos-profile >/dev/null 2>&1 && meowos-profile "$prof"
         exit 0 ;;
     apply) ;;
-    *) echo "usage: meowos-theme light|dark|auto|toggle|apply|motion eco|balanced|smooth [--no-restart]" >&2; exit 2 ;;
+    *) echo "usage: meowos-theme light|dark|auto|toggle|apply|style glass|neu|accent|motion eco|balanced|smooth [--no-restart]" >&2; exit 2 ;;
 esac
 
 echo "$mode" >"$conf/mode"
@@ -141,8 +152,9 @@ fi
 
 old=$(cat "$conf/applied" 2>/dev/null || echo "")
 old_accent=$(cat "$conf/applied_accent" 2>/dev/null || echo "")
+old_style=$(cat "$conf/applied-style" 2>/dev/null || echo "")
 
-theme_name=MeowOS-GTK-$now
+theme_name=MeowOS-GTK-$now-$surface_style
 [[ -f $conf/accent ]] && theme_name+=-${accent:1}
 theme_dir=$themes/$theme_name/gtk-3.0
 gtk_cache_ok=false
@@ -152,7 +164,7 @@ if [[ -f $theme_dir/.meowos-cache-v1 && -f $theme_dir/gtk.css && -f $theme_dir/b
     gtk_cache_ok=true
 fi
 if [[ ${1:-apply} == apply && ! -f $conf/dirty && $now == "$old" && $accent == "$old_accent" &&
-    $gtk_cache_ok == true ]]; then
+    $surface_style == "$old_style" && $gtk_cache_ok == true ]]; then
     exit 0
 fi
 
@@ -164,6 +176,48 @@ fi
 
 write_gtk_css() {
     local target=$1
+    local surface_style_css
+    if [[ $surface_style == glass-hybrid ]]; then
+        surface_style_css=$(cat <<EOT
+/* Glass Hybrid: frosted translucent surface with restrained raised/inset depth. */
+headerbar, .titlebar, .cos-surface, .cos-dock, .cos-start, .cos-panel {
+  background-image: linear-gradient(155deg, alpha($bg_elevated, 0.90), alpha($bg_surface, 0.78));
+  border-top: 1px solid alpha(white, 0.42);
+  box-shadow: 0 3px 10px alpha(black, 0.10), inset 0 1px 0 alpha(white, 0.30);
+}
+.page, .card, .group, .module, frame > border, .sidebar, .side {
+  background-image: linear-gradient(145deg, alpha($bg_elevated, 0.90), alpha($bg_surface, 0.80));
+  border: 1px solid $border_subtle;
+  box-shadow: 0 3px 9px alpha(black, 0.08), inset 0 1px 0 alpha(white, 0.38);
+}
+button, .button { background-image: linear-gradient(150deg, alpha($bg_elevated, 0.94), alpha($bg_surface, 0.86));
+  border: 1px solid $border_subtle; box-shadow: 0 2px 5px alpha(black, 0.10), inset 0 1px 0 alpha(white, 0.58); }
+button:active, button:checked, .tile:checked { box-shadow: inset 2px 2px 5px alpha(black, 0.12), inset -1px -1px 3px alpha(white, 0.30); }
+entry, textview, treeview.view, list, .view { background-color: alpha($bg_surface, 0.86); border: 1px solid $border_subtle;
+  box-shadow: inset 1px 1px 3px alpha(black, 0.08), inset -1px -1px 2px alpha(white, 0.32); }
+EOT
+)
+    else
+        surface_style_css=$(cat <<EOT
+/* Neumorphic Hybrid: tactile raised/inset depth with translucent edge highlights. */
+headerbar, .titlebar, .cos-surface, .cos-dock, .cos-start, .cos-panel {
+  background-image: linear-gradient(145deg, alpha($bg_elevated, 0.97), alpha($bg_surface, 0.90));
+  border-top: 1px solid alpha(white, 0.52);
+  box-shadow: 3px 4px 9px alpha(black, 0.14), -3px -3px 8px alpha(white, 0.42), inset 0 1px 0 alpha(white, 0.48);
+}
+.page, .card, .group, .module, frame > border, .sidebar, .side {
+  background-image: linear-gradient(145deg, alpha($bg_elevated, 0.96), alpha($bg_surface, 0.92));
+  border: 1px solid alpha($border, 0.80);
+  box-shadow: 4px 5px 11px alpha(black, 0.14), -3px -3px 9px alpha(white, 0.46), inset 0 1px 0 alpha(white, 0.50);
+}
+button, .button { background-image: linear-gradient(145deg, alpha($bg_elevated, 0.98), alpha($bg_surface, 0.92));
+  border: 1px solid alpha($border, 0.86); box-shadow: 2px 3px 6px alpha(black, 0.14), -2px -2px 6px alpha(white, 0.58), inset 0 1px 0 alpha(white, 0.55); }
+button:active, button:checked, .tile:checked { box-shadow: inset 2px 2px 5px alpha(black, 0.16), inset -2px -2px 5px alpha(white, 0.48); }
+entry, textview, treeview.view, list, .view { background-color: alpha($bg_surface, 0.92); border: 1px solid alpha($border, 0.80);
+  box-shadow: inset 2px 2px 5px alpha(black, 0.12), inset -2px -2px 5px alpha(white, 0.52); }
+EOT
+)
+    fi
     write_if_changed "$target" <<EOT
 /* Meow OS Aurora Glass ($now) */
 @define-color accent_color $accent;
@@ -429,6 +483,7 @@ textview text selection { background-color: alpha($accent, 0.28); }
 dialog .dialog-action-area button { min-width: 88px; border-radius: 999px; }
 frame > border { border-radius: 14px; border-color: $border_subtle; }
 #XfceNotifyWindow { border-radius: 18px; background-image: linear-gradient(160deg, $bg_elevated, $bg_surface); }
+$surface_style_css
 EOT
 }
 
@@ -570,6 +625,7 @@ if [[ -f $wall && ( -z $chosen || $chosen == */backgrounds/xfce/* || $chosen == 
 fi
 
 write_if_changed "$conf/applied_accent" <<<"$accent"
+write_if_changed "$conf/applied-style" <<<"$surface_style"
 rm -f "$conf/dirty"
 
 if [[ $now != "$old" ]] && ((!no_restart)); then

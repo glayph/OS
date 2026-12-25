@@ -156,6 +156,15 @@ def mode():
         return 'dark'
 
 
+def surface_style():
+    try:
+        with open(os.path.join(CONF, 'surface-style'), encoding='utf-8') as f:
+            value = f.read().strip()
+        return 'neu-hybrid' if value == 'neu-hybrid' else 'glass-hybrid'
+    except OSError:
+        return 'glass-hybrid'
+
+
 _BLURRED_CACHE = (0.0, False)
 
 
@@ -173,7 +182,8 @@ def blurred():
 
 def css(current):
     dark = current != 'light'
-    alpha = (0.58 if dark else 0.52) if blurred() else 0.93
+    surface = surface_style()
+    alpha = ((0.58 if dark else 0.52) if blurred() else 0.93) if surface == 'glass-hybrid' else 0.94
     base = '30,33,58' if dark else '250,251,255'
     top = '48,52,86' if dark else '255,255,255'
     # milky frosted glass: brighter top edge, soft diagonal reflection, hairline rim
@@ -187,7 +197,7 @@ def css(current):
     tint = accent(current)
     red, green, blue = (int(tint[i:i + 2], 16) for i in (1, 3, 5))
     on_tint = '#09090b' if red * 299 + green * 587 + blue * 114 > 140000 else '#ffffff'
-    return f"""
+    css_text = f"""
     .cos, .cos-custom {{ font-family: Inter, sans-serif; font-size: 10pt; }}
     .cos {{ background: transparent; }}
     .cos button {{ background: transparent; border: none; box-shadow: none; text-shadow: none; color: {fg};
@@ -269,7 +279,41 @@ def css(current):
     .cos-custom switch:checked {{ background: {tint}; }}
     .cos-custom switch:checked slider {{ background: {on_tint}; }}
     button.swatch {{ min-width: 18px; min-height: 18px; border-radius: 999px; padding: 0; border: none; }}
-    """.encode()
+    """
+    if surface == 'glass-hybrid':
+        css_text += f"""
+        /* Glass hybrid: translucent floating surfaces, restrained tactile edges. */
+        .cos-dock, .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{
+            background-image: {bg};
+            border-color: {line};
+            box-shadow: 0 5px 14px rgba(0,0,0,0.16), inset 0 1px 0 {shine};
+        }}
+        .cos .module, .cos .tile, .cos button.square, .cos button.orb {{
+            border: 1px solid {line};
+            box-shadow: 0 2px 5px rgba(0,0,0,0.10), inset 0 1px 0 {shine};
+        }}
+        .cos .module:active, .cos .tile:checked, .cos button.square:checked {{
+            box-shadow: inset 2px 2px 5px rgba(0,0,0,0.14), inset -1px -1px 3px {shine};
+        }}
+        """
+    else:
+        css_text += f"""
+        /* Neumorphic hybrid: raised/inset controls with translucent highlights. */
+        .cos-dock, .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{
+            background-image: linear-gradient(145deg, rgba({top},0.96), rgba({base},0.92));
+            border: 1px solid {line};
+            box-shadow: 4px 5px 12px rgba(0,0,0,0.20), -3px -3px 9px {shine}, inset 0 1px 0 {shine};
+        }}
+        .cos .module, .cos .tile, .cos button.square, .cos button.orb {{
+            border: 1px solid {line};
+            background-image: linear-gradient(145deg, rgba({top},0.94), rgba({base},0.88));
+            box-shadow: 2px 3px 7px rgba(0,0,0,0.18), -2px -2px 6px {shine}, inset 0 1px 0 {shine};
+        }}
+        .cos .module:active, .cos .tile:checked, .cos button.square:checked {{
+            box-shadow: inset 2px 2px 5px rgba(0,0,0,0.22), inset -2px -2px 5px {shine};
+        }}
+        """
+    return css_text.encode()
 
 
 GLASS = {'cos-dock': 22, 'cos-start': 20, 'cos-menu': 14, 'cos-context': 12, 'cos-top': 0, 'cos-card': 22, 'cos-panel': 22}
@@ -332,6 +376,7 @@ def transparent(window):
     if visual and screen.is_composited():
         window.set_visual(visual)
     window.get_style_context().add_class('cos')
+    window.get_style_context().add_class('neu-hybrid' if surface_style() == 'neu-hybrid' else 'glass-hybrid')
     if blurred() or not screen.is_composited():
         window.connect('size-allocate', clip_to_glass)
         window.connect('draw', clip_to_glass)
@@ -563,7 +608,7 @@ class Dock:
         return False
 
     def on_config(self, _monitor, file, *_):
-        if file.get_basename() in ('applied', 'accent', 'settings.json', 'wallpaper.json'):
+        if file.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json'):
             self.apply_settings()
             if self._config_timer:
                 GLib.source_remove(self._config_timer)

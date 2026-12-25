@@ -36,6 +36,9 @@ for mode in bios uefi; do
     if [[ $? == 0 && $out == *"DRY-RUN: pacstrap"* && $out == *"done."* ]]; then ok "installer dry run ($mode)"; else bad "installer dry run ($mode)"; echo "$out" | tail -5; fi
 done
 
+check "boot microcode/initramfs contract" python3 tests/test-boot.py
+check "hybrid material/theme and Qt contract" python3 tests/test-surface-styles.py
+
 if command -v pacman >/dev/null; then
     # shellcheck source=installer/install-desktop.sh
     source installer/install-desktop.sh
