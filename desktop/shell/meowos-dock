@@ -228,7 +228,7 @@ def css(current):
     .cos-start .heading {{ font-weight: 600; font-size: 9.5pt; }}
     .cos-start .muted {{ color: {palette['fg_muted']}; }}
     .cos .link-button {{ min-height: 24px; padding: 0 8px; border-radius: 8px; color: {palette['fg_muted']}; }}
-    .cos .app {{ padding: 10px 4px; border-radius: 10px; }}
+    .cos .app {{ padding: 4px 2px; border-radius: 10px; }}
     .cos .entry-row {{ padding: 7px 8px; border-radius: 10px; }}
     .cos .tag {{ font-size: 7.5pt; font-weight: 600; padding: 1px 7px; border-radius: 8px;
                 color: {fg}; background: alpha({tint}, 0.16); border: 1px solid alpha({tint}, 0.35); }}
@@ -1305,9 +1305,10 @@ class StartMenu:
         return row
 
     def tile(self, info):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.add(self.icon(info, 30))
-        box.add(Gtk.Label(label=title(info), ellipsize=Pango.EllipsizeMode.END, max_width_chars=13))
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.add(self.icon(info, 28))
+        box.add(Gtk.Label(label=title(info), wrap=True, lines=2, justify=Gtk.Justification.CENTER,
+                          ellipsize=Pango.EllipsizeMode.END, max_width_chars=12))
         button = Gtk.Button(tooltip_text=info.get_description() or title(info))
         button.get_style_context().add_class('app')
         button.add(box)
@@ -1344,7 +1345,7 @@ class StartMenu:
         order = {app_id: index for index, app_id in enumerate(self.dock.pins)}
         ranked = sorted(self.primary, key=lambda a: order.get(a.get_id(), len(order)))
         page.add(self.heading('Pinned', 'All apps  \u203a', self.show_all_apps))
-        grid = Gtk.Grid(column_homogeneous=True, row_spacing=4, column_spacing=4)
+        grid = Gtk.Grid(column_homogeneous=True, row_spacing=0, column_spacing=0)
         for index, info in enumerate(ranked[:self.COLUMNS * 2]):
             grid.attach(self.tile(info), index % self.COLUMNS, index // self.COLUMNS, 1, 1)
         page.add(grid)
