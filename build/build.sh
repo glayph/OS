@@ -48,6 +48,14 @@ W=$P/airootfs/etc/systemd/system/multi-user.target.wants
 ln -sf ../pacman-init.service "$W/pacman-init.service"
 ln -sf /usr/lib/systemd/system/NetworkManager.service "$W/NetworkManager.service"
 
+B=$ROOT/desktop/boot
+install -Dm644 -t "$P/airootfs/usr/share/plymouth/themes/customos" "$B/customos.plymouth" "$B/customos.script" "$B"/theme/*.png
+install -Dm755 "$B/customos-bootlog" "$P/airootfs/usr/local/libexec/customos-bootlog"
+install -Dm644 "$B/customos-bootlog.service" "$P/airootfs/etc/systemd/system/customos-bootlog.service"
+mkdir -p "$P/airootfs/etc/plymouth" "$P/airootfs/etc/systemd/system/sysinit.target.wants"
+printf '[Daemon]\nTheme=customos\nShowDelay=0\n' >"$P/airootfs/etc/plymouth/plymouthd.conf"
+ln -sf ../customos-bootlog.service "$P/airootfs/etc/systemd/system/sysinit.target.wants/customos-bootlog.service"
+
 S=$P/airootfs/usr/local/share/customos
 mkdir -p "$S"
 cp -a "$ROOT/installer" "$ROOT/desktop" "$ROOT/system" "$S/"

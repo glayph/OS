@@ -154,10 +154,11 @@ meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"
 
-install -Dm644 "$D/boot/customos.plymouth" "$R/usr/share/plymouth/themes/customos/customos.plymouth"
-# Our own copy of the spinner frames, without the Ubuntu watermark.
-cp "$R"/usr/share/plymouth/themes/spinner/*.png "$R/usr/share/plymouth/themes/customos/"
-rm -f "$R/usr/share/plymouth/themes/customos/watermark.png" "$R/usr/share/plymouth/themes/customos/bgrt-fallback.png"
+P=$R/usr/share/plymouth/themes/customos
+install -Dm644 -t "$P" "$D/boot/customos.plymouth" "$D/boot/customos.script" "$D"/boot/theme/*.png
+install -Dm755 "$D/boot/customos-bootlog" "$R/usr/local/libexec/customos-bootlog"
+install -Dm644 "$D/boot/customos-bootlog.service" "$R/etc/systemd/system/customos-bootlog.service"
+in_root systemctl enable customos-bootlog.service
 in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth 200
 in_root update-alternatives --set default.plymouth /usr/share/plymouth/themes/customos/customos.plymouth
 

@@ -9,7 +9,7 @@ network-manager-gnome policykit-1-gnome pipewire pipewire-pulse wireplumber
 adwaita-icon-theme fonts-dejavu fonts-inter fonts-beng-extra picom libnotify-bin librsvg2-common xfce4-appfinder epiphany-browser
 python3-gi python3-gi-cairo gir1.2-lightdm-1 gir1.2-gtk-3.0 gir1.2-wnck-3.0 x11-utils mpv tumbler gsettings-desktop-schemas
 wireplumber pipewire-bin
-breeze-cursor-theme fonts-jetbrains-mono plymouth plymouth-theme-spinner gir1.2-vte-2.91 gir1.2-gtksource-4
+breeze-cursor-theme fonts-jetbrains-mono plymouth plymouth-label gir1.2-vte-2.91 gir1.2-gtksource-4
 # Bluetooth stack (the control center calls bluetoothctl), accessibility bus, Documents/Downloads folders
 bluez blueman at-spi2-core xdg-user-dirs gir1.2-keybinder-3.0
 # Start key, lock screen clock font, Task Manager, Disk Manager

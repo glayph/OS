@@ -17,6 +17,7 @@ file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"
   ["/usr/local/bin/customos-install"]="0:0:755"
+  ["/usr/local/libexec/customos-bootlog"]="0:0:755"
   ["/usr/local/share/customos/installer/install.sh"]="0:0:755"
   ["/usr/local/share/customos/desktop/themes/customos-theme"]="0:0:755"
   ["/usr/local/share/customos/desktop/animations/customos-profile"]="0:0:755"

@@ -10,7 +10,7 @@ DESKTOP_PKGS=(
     xfce4-pulseaudio-plugin python-gobject libwnck3 xorg-xprop mpv tumbler inter-font
     network-manager-applet polkit-gnome
     pipewire pipewire-pulse wireplumber
-    adw-gtk-theme adwaita-icon-theme vte3 gtksourceview4 python-gobject ttf-dejavu inter-font ttf-jetbrains-mono noto-fonts breeze-cursors librsvg picom xorg-xrandr xorg-xrdb
+    adw-gtk-theme adwaita-icon-theme vte3 gtksourceview4 python-gobject ttf-dejavu inter-font ttf-jetbrains-mono noto-fonts breeze-cursors plymouth librsvg picom xorg-xrandr xorg-xrdb
 )
 
 # Choose only the firmware and microcode this machine needs, from PCI/USB vendor IDs.

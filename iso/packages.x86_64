@@ -1,6 +1,7 @@
 # Installer medium only: the desktop is downloaded at install time.
 base
 linux
+plymouth
 mkinitcpio
 mkinitcpio-archiso
 syslinux

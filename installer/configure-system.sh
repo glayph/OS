@@ -38,6 +38,16 @@ install_files() {
     run install -Dm644 "$d/shell/customos-wallpaper.desktop" "$t/usr/share/applications/customos-wallpaper.desktop"
     run install -Dm644 "$d/shell/customos-customize.desktop" "$t/usr/share/applications/customos-customize.desktop"
     write_file "$t/etc/skel/.xinitrc" <<<'exec startxfce4'
+    install_boot_splash
+}
+
+install_boot_splash() {
+    local d=$SRC/desktop/boot t=$TARGET
+    run install -Dm644 -t "$t/usr/share/plymouth/themes/customos" "$d/customos.plymouth" "$d/customos.script" "$d"/theme/*.png
+    run install -Dm755 "$d/customos-bootlog" "$t/usr/local/libexec/customos-bootlog"
+    run install -Dm644 "$d/customos-bootlog.service" "$t/etc/systemd/system/customos-bootlog.service"
+    run systemctl --root="$t" enable customos-bootlog.service
+    write_file "$t/etc/plymouth/plymouthd.conf" <<<$'[Daemon]\nTheme=customos\nShowDelay=0'
 }
 
 configure_system() {
@@ -64,6 +74,7 @@ configure_system() {
     # One initramfs only; the fallback image roughly doubles /boot use.
     run sed -i "s/^PRESETS=.*/PRESETS=('default')/" "$t/etc/mkinitcpio.d/linux.preset"
     run rm -f "$t/boot/initramfs-linux-fallback.img"
+    run sed -i '/^HOOKS=/{/plymouth/!s/\budev\b/udev plymouth/;/plymouth/!s/\bsystemd\b/systemd plymouth/}' "$t/etc/mkinitcpio.conf"
     run arch-chroot "$t" mkinitcpio -P || die "initramfs build failed"
     install_bootloader "$disk" "$mode" "$root"
     # Keep Wi-Fi profiles created in the live session.
@@ -79,17 +90,18 @@ install_bootloader() {
     if ((!DRY_RUN)); then uuid=$(blkid -s UUID -o value "$root"); fi
     if [[ $mode == uefi ]]; then
         run arch-chroot "$t" bootctl install || die "bootctl failed"
-        write_file "$t/boot/loader/loader.conf" <<<$'default customos.conf\ntimeout 1'
+        write_file "$t/boot/loader/loader.conf" <<<$'default customos.conf\ntimeout 0'
         write_file "$t/boot/loader/entries/customos.conf" <<EOT
 title   CustomOS
 linux   /vmlinuz-linux
 initrd  /initramfs-linux.img
-options root=UUID=$uuid rw quiet loglevel=3
+options root=UUID=$uuid rw quiet splash loglevel=3 systemd.show_status=false rd.udev.log_level=3 vt.global_cursor_default=0
 EOT
     else
         run arch-chroot "$t" pacman -S --noconfirm --needed grub || die "grub download failed"
         run arch-chroot "$t" grub-install --target=i386-pc "$disk" || die "grub-install failed"
-        run sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' "$t/etc/default/grub"
+        run sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/;s/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=hidden/;s/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="CustomOS"/;s/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 systemd.show_status=false rd.udev.log_level=3 vt.global_cursor_default=0"/' "$t/etc/default/grub"
         run arch-chroot "$t" grub-mkconfig -o /boot/grub/grub.cfg || die "grub-mkconfig failed"
+        run sed -i '/echo[[:space:]]*.Loading /d' "$t/boot/grub/grub.cfg"
     fi
 }
