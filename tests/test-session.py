@@ -2,6 +2,7 @@
 """Login hand-over: flags, wallpaper choice and the wiring between the processes."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -33,4 +34,15 @@ for name in ('meowos_session.py', 'meowos-splash', '/etc/X11/Xsession.d/96meowos
     assert name in common, name
 script = (ROOT / 'desktop/xfce-session/meowos-session').read_text(encoding='utf-8')
 assert script.index('meowos-profile start') < script.index('meowos-compositor-ready')
+# Both hooks are sourced by one LightDM session shell: only one splash may start.
+with tempfile.TemporaryDirectory() as temporary:
+    fake = Path(temporary) / 'splash'
+    fake.write_text(f'#!/bin/sh\necho started >>"{temporary}/log"\n')
+    fake.chmod(0o755)
+    hook = Path(temporary) / 'hook.sh'
+    hook.write_text((ROOT / 'desktop/xfce-session/meowos-splash.xsession').read_text(encoding='utf-8')
+                    .replace('/usr/local/bin/meowos-splash', str(fake)))
+    subprocess.run(['sh', '-c', f'. "{hook}"; . "{hook}"; wait'], check=True,
+                   env={'PATH': os.environ['PATH'], 'DISPLAY': ':0', 'XDG_RUNTIME_DIR': temporary})
+    assert (Path(temporary) / 'log').read_text().count('started') == 1
 print('login hand-over: PASS')
