@@ -20,6 +20,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
+import meowos_network as netctl  # noqa: E402
 from meowos_network import check_connectivity  # noqa: E402
 from meowos_colors import best_foreground, palette_for  # noqa: E402
 from meowos_layout import fit_window_size, is_compact_layout, sidebar_width  # noqa: E402
@@ -42,10 +43,6 @@ def _load_updates():
             sys.path.insert(0, path)
     import meowos_updates
     return meowos_updates
-
-
-def unescape_ssid(raw):
-    return re.sub(r'\\(.)', r'\1', raw)
 
 
 def read(name, default=''):
@@ -165,7 +162,7 @@ def css(dark):
         border: none; box-shadow: none; }}
     .cs .hero .avatar {{ border-radius: 44px; font-size: 30pt; }}
     .cs .title {{ font-size: 18pt; font-weight: 700; }}
-    .cs .hero {{ border-radius: 16px; padding: 20px; border: 1px solid alpha({fg}, 0.07);
+    .cs .hero {{ border-radius: 16px; padding: 20px; border: none;
                 background-image: linear-gradient(135deg, alpha({accent}, 0.30), alpha({accent}, 0.06)); }}
     .cs .hero-name {{ font-size: 18pt; font-weight: 700; }}
     .cs .stat {{ padding: 12px 14px; }}
@@ -174,10 +171,10 @@ def css(dark):
     .cs levelbar block.filled {{ min-height: 6px; border: none; border-radius: 3px; background: {accent}; }}
     .cs levelbar block.empty {{ background: transparent; border: none; }}
     .cs button.profile {{ background: transparent; border: none; box-shadow: none; padding: 4px 6px; }}
-    .cs button.shortcut {{ padding: 12px 8px; border-radius: 12px; background: {card};
-                          border: 1px solid alpha({fg}, 0.07); }}
+    .cs button.shortcut {{ padding: 12px 8px; border-radius: 12px; background: {card}; border: none; }}
     .cs .section {{ font-size: 8.5pt; font-weight: 600; color: {palette['fg_muted']}; }}
-    .cs .group {{ background: {card}; border-radius: 12px; border: 1px solid alpha({fg}, 0.07); }}
+    .cs .group {{ background: {card}; border-radius: 12px; border: none; box-shadow: none; }}
+    .cs .side, .cs list {{ border: none; box-shadow: none; }}
     .cs .item {{ padding: 9px 14px; min-height: 30px; }}
     .cs .item.divided {{ border-top: 1px solid alpha({fg}, 0.07); }}
     .cs .note, .cs .value {{ color: {palette['fg_muted']}; }}
@@ -185,7 +182,7 @@ def css(dark):
     .cs button {{ background: alpha({fg}, 0.07); color: {fg}; border: none; box-shadow: none; text-shadow: none;
                  border-radius: 8px; padding: 2px 12px; min-height: 26px; }}
     .cs button:hover {{ background: alpha({fg}, 0.13); }}
-    .cs entry {{ background: alpha({fg}, 0.06); color: {fg}; border: 1px solid alpha({fg}, 0.08); box-shadow: none;
+    .cs entry {{ background: alpha({fg}, 0.06); color: {fg}; border: 1px solid transparent; box-shadow: none;
                 border-radius: 8px; min-height: 28px; }}
     .cs entry:focus {{ border-color: {accent}; }}
     .cs switch {{ border-radius: 12px; border: none; background: alpha({fg}, 0.18); box-shadow: none; }}
@@ -207,20 +204,15 @@ def css(dark):
     .cs scale slider {{ min-width: 18px; min-height: 18px; margin: -6px; border-radius: 9px; border: none;
                        background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }}
     """
+    # Surface styles change depth only. No outlines or white highlights: they read as glitches in dark mode.
     if surface == 'glass-hybrid':
         css_text += f"""
-        .cs .group, .cs .tile, .cs .avatar {{ box-shadow: 0 3px 9px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.36); }}
-        .cs .group {{ background-image: linear-gradient(145deg, alpha({card},0.94), alpha({side},0.82)); }}
-        .cs button, .cs entry {{ border: 1px solid alpha({fg},0.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.38), 0 2px 5px rgba(0,0,0,0.08); }}
-        .cs button:active, .cs button:checked {{ box-shadow: inset 2px 2px 4px rgba(0,0,0,0.12), inset -1px -1px 3px rgba(255,255,255,0.26); }}
+        .cs .group {{ background-image: linear-gradient(145deg, alpha({card},0.96), alpha({card},0.86)); }}
         """
     else:
         css_text += f"""
-        .cs .group, .cs .tile, .cs .avatar {{ background-image: linear-gradient(145deg, alpha({card},0.98), alpha({side},0.94));
-            border: 1px solid alpha({fg},0.09); box-shadow: 4px 5px 10px rgba(0,0,0,0.13), -3px -3px 8px rgba(255,255,255,0.38), inset 0 1px 0 rgba(255,255,255,0.44); }}
-        .cs button, .cs entry {{ background-image: linear-gradient(145deg, alpha({card},0.98), alpha({side},0.92));
-            border: 1px solid alpha({fg},0.10); box-shadow: 2px 3px 6px rgba(0,0,0,0.13), -2px -2px 6px rgba(255,255,255,0.46), inset 0 1px 0 rgba(255,255,255,0.52); }}
-        .cs button:active, .cs button:checked, .cs switch:checked {{ box-shadow: inset 2px 2px 5px rgba(0,0,0,0.16), inset -2px -2px 5px rgba(255,255,255,0.34); }}
+        .cs .group, .cs button.shortcut {{ box-shadow: 0 2px 7px rgba(0,0,0,0.14); }}
+        .cs entry, .cs button:active {{ box-shadow: inset 1px 1px 3px rgba(0,0,0,0.16); }}
         """
     return css_text.encode()
 
@@ -513,7 +505,12 @@ def sound():
     # Let compact layouts shrink naturally; a fixed 240px scale forced the
     # Sound page beyond the viewport on 640px and smaller screens.
     scale.set_draw_value(False)
+    # Inside a row the slider only gets its minimum width, which was zero: an unusable dot.
+    scale.set_size_request(200, -1)
     scale.set_sensitive(False)
+    mute = Gtk.Switch(sensitive=False, valign=Gtk.Align.CENTER)
+    output = row('Output volume', scale, 'Looking for a sound device\u2026')
+    note = output.get_children()[0].get_children()[1]
     scale._destroyed = False
     state = {'timer': 0, 'busy': False, 'pending': None}
 
@@ -535,7 +532,11 @@ def sound():
             if nxt is not None and not scale._destroyed:
                 dispatch(nxt)
 
-        later(lambda v=level: run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', v), done, owner=scale)
+        def apply(value=level):
+            if float(value) > 0:        # moving the slider unmutes, or it seems to do nothing
+                run('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '0')
+            run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', value)
+        later(apply, done, owner=scale)
 
     def flush():
         state['timer'] = 0
@@ -549,127 +550,310 @@ def sound():
         return False
 
     def on_changed(_s):
+        if scale.get_value() > 0:
+            mute.set_active(False)
+        note.set_text(f'{round(scale.get_value())}%')
         if state['timer']:
             GLib.source_remove(state['timer'])
         state['timer'] = GLib.timeout_add(50, flush)
 
+    def on_mute(widget, _pspec):
+        state_ = '1' if widget.get_active() else '0'
+        later(lambda: run('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', state_), lambda _r: None, owner=scale)
+
     def fill(parts):
-        if len(parts) > 1:
-            try:
-                scale.set_value(float(parts[1]) * 100)
-            except ValueError:
-                return
-            scale.set_sensitive(True)
-            scale.connect('value-changed', on_changed)
+        try:
+            level = float(parts[1])
+        except (IndexError, ValueError):
+            note.set_text('No sound device found')
+            return
+        scale.set_value(level * 100)
+        note.set_text(f'{round(level * 100)}%')
+        mute.set_active('[MUTED]' in parts)
+        scale.set_sensitive(True)
+        mute.set_sensitive(True)
+        scale.connect('value-changed', on_changed)
+        mute.connect('notify::active', on_mute)
 
     later(lambda: run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@').split(), fill, owner=scale)
-    return [group(row('Output volume', scale), heading='Output')]
+    return [group(output, row('Mute', mute), heading='Output')]
+
+
+def signal_icon(network):
+    level = network['signal']
+    name = 'excellent' if level >= 75 else 'good' if level >= 50 else 'ok' if level >= 25 else 'weak'
+    return Gtk.Image.new_from_icon_name(f'network-wireless-signal-{name}-symbolic', Gtk.IconSize.MENU)
+
+
+class WifiPanel(Gtk.Box):
+    """Networks in range: connect, disconnect, forget and join hidden ones. Refreshes itself."""
+    LIMIT = 20
+
+    def __init__(self, changed):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        self.changed = changed          # the internet status follows every connection change
+        self._destroyed = False
+        self.connect('destroy', self.on_destroy)
+        self.state = None
+        self.shown = None
+        self.expanded = None            # network whose password field is open
+        self.busy = None                # network being connected
+        self.messages = {}
+        self.probing = self.setting = self.again = False
+
+        self.radio = Gtk.Switch(sensitive=False, valign=Gtk.Align.CENTER)
+        self.radio.connect('notify::active', self.toggle_radio)
+        self.scan = Gtk.Button(label='Scan', sensitive=False)
+        self.scan.connect('clicked', lambda *_: self.refresh(rescan=True))
+        controls = Gtk.Box(spacing=10)
+        controls.add(self.scan)
+        controls.add(self.radio)
+        head = row('Wi-Fi', controls, 'Looking for your Wi-Fi adapter\u2026')
+        self.summary = head.get_children()[0].get_children()[1]
+        self.add(group(head))
+        self.listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(self.listing)
+        self.refresh()
+        self.timer = GLib.timeout_add_seconds(10, self.tick)
+
+    def on_destroy(self, *_):
+        self._destroyed = True
+        if getattr(self, 'timer', 0):
+            GLib.source_remove(self.timer)
+            self.timer = 0
+
+    def tick(self):
+        # Never rebuild under the user's hands, and only poll while the page is on screen.
+        if self.get_mapped() and self.expanded is None and self.busy is None:
+            self.refresh()
+        return True
+
+    def refresh(self, rescan=False):
+        if self.probing:
+            self.again = self.again or rescan
+            return
+        self.probing = True
+        if rescan:
+            self.scan.set_label('Scanning\u2026')
+            self.scan.set_sensitive(False)
+        later(lambda: netctl.wifi_snapshot(rescan), self.show_state, owner=self)
+
+    def show_state(self, state):
+        self.probing = False
+        self.state = state
+        self.scan.set_label('Scan')
+        usable = state['available'] and state['hardware']
+        self.setting = True             # reflect the real radio without acting on it
+        self.radio.set_active(state['enabled'])
+        self.setting = False
+        self.radio.set_sensitive(usable)
+        self.scan.set_sensitive(usable and state['enabled'])
+        active = next((n['ssid'] for n in state['networks'] if n['active']), '')
+        if state['error'] and not state['available']:
+            note = state['error']
+        elif not state['available']:
+            note = 'No Wi-Fi adapter found. A driver may be available in Update & Security.'
+        elif not state['hardware']:
+            note = 'Turned off by a hardware switch or airplane key.'
+        elif not state['enabled']:
+            note = 'Off'
+        else:
+            note = f'Connected to {active}' if active else 'Not connected'
+        self.summary.set_text(note)
+        self.render()
+        if self.again:
+            self.again = False
+            self.refresh(rescan=True)
+
+    def toggle_radio(self, switch_, _pspec):
+        if self.setting:
+            return
+        target = 'on' if switch_.get_active() else 'off'
+        switch_.set_sensitive(False)
+        self.summary.set_text(f'Turning Wi-Fi {target}\u2026')
+        self.expanded = None
+
+        def done(_result):
+            self.refresh(rescan=target == 'on')
+            self.changed()
+            if target == 'on':          # the adapter needs a few seconds before it sees networks
+                GLib.timeout_add_seconds(4, lambda: not self._destroyed and self.refresh(rescan=True) and False)
+        later(lambda: run_result('nmcli', 'radio', 'wifi', target), done, owner=self)
+
+    def render(self, force=False):
+        state = self.state
+        signature = (state['enabled'], self.expanded, self.busy, tuple(self.messages.items()),
+                     tuple((n['ssid'], n['active'], n['signal'] // 25, n['security'], n['ssid'] in state['saved'])
+                           for n in state['networks']))
+        if signature == self.shown and not force:
+            return
+        self.shown = signature
+        for child in self.listing.get_children():
+            child.destroy()
+        if not (state['available'] and state['enabled']):
+            return
+        rows = [self.network_row(n) for n in state['networks'][:self.LIMIT]]
+        if not rows:
+            rows = [row('No networks in range', note=state['error'] or 'Press Scan to look again.')]
+        rows.append(self.hidden_row())
+        self.listing.add(group(*rows, heading='Networks'))
+        self.listing.show_all()
+
+    def network_row(self, network):
+        ssid = network['ssid']
+        profile = self.state['saved'].get(ssid, '')
+        enterprise = netctl.is_enterprise(network['security'])
+        controls = Gtk.Box(spacing=6)
+        if self.busy == ssid:
+            spinner = Gtk.Spinner()
+            spinner.start()
+            controls.add(spinner)
+        elif self.expanded == ssid:
+            pass                        # the password form below has its own buttons
+        elif network['active']:
+            controls.add(self.action('Disconnect', lambda: self.run_nmcli(ssid, 'connection', 'down', 'uuid', profile)))
+        else:
+            if profile or not network['security']:
+                controls.add(self.action('Connect', lambda: self.join(ssid, profile=profile)))
+            elif enterprise:
+                controls.add(self.action('Set up', lambda: spawn('xfce4-terminal', '-x', 'nmtui')))
+            else:
+                controls.add(self.action('Connect', lambda: self.expand(ssid)))
+        if profile and self.busy != ssid:
+            controls.add(self.action('Forget', lambda: self.run_nmcli(ssid, 'connection', 'delete', 'uuid', profile)))
+        kind = 'Enterprise' if enterprise else 'Secured' if network['security'] else 'Open'
+        note = ('Connecting\u2026' if self.busy == ssid else
+                self.messages.get(ssid) or ' \u00b7 '.join(
+                    ([('Connected')] if network['active'] else ['Saved'] if profile else []) + [kind]))
+        line = row(ssid, controls, note)
+        icon = signal_icon(network)
+        line.pack_start(icon, False, False, 0)
+        line.reorder_child(icon, 0)
+        if self.expanded != ssid:
+            return line
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        line.get_style_context().remove_class('item')
+        styled(box, 'item')
+        box.add(line)
+        box.add(self.password_form(ssid, profile))
+        return box
+
+    def password_form(self, ssid, profile):
+        form = Gtk.Box(spacing=6, margin_top=8)
+        secret = Gtk.Entry(placeholder_text='Password', visibility=False, hexpand=True)
+        secret.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, 'view-reveal-symbolic')
+        secret.connect('icon-press', lambda entry, *_: entry.set_visibility(not entry.get_visibility()))
+        submit = self.action('Join', lambda: self.join(ssid, secret.get_text(), profile))
+        submit.set_sensitive(False)
+        secret.connect('changed', lambda entry: submit.set_sensitive(len(entry.get_text()) >= 8))
+        secret.connect('activate', lambda *_: submit.get_sensitive() and submit.clicked())
+        form.pack_start(secret, True, True, 0)
+        form.add(submit)
+        form.add(self.action('Cancel', lambda: self.expand(None)))
+        GLib.idle_add(lambda: secret.get_parent() and secret.grab_focus() and False)
+        return form
+
+    def hidden_row(self):
+        if self.expanded != '':
+            return row('Hidden network', self.action('Join\u2026', lambda: self.expand('')),
+                       self.messages.get('', 'Connect to a network that does not show its name'))
+        form = Gtk.Box(spacing=6)
+        name = Gtk.Entry(placeholder_text='Network name', hexpand=True)
+        secret = Gtk.Entry(placeholder_text='Password (empty if open)', visibility=False, hexpand=True)
+
+        def submit():
+            if name.get_text():
+                self.join(name.get_text(), secret.get_text(), hidden=True)
+        secret.connect('activate', lambda *_: submit())
+        for widget in (name, secret, self.action('Join', submit), self.action('Cancel', lambda: self.expand(None))):
+            form.add(widget)
+        return styled(form, 'item')
+
+    def action(self, label, callback):
+        widget = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+        widget.set_sensitive(self.busy is None)
+        # Idle: the callback rebuilds the list and would destroy the button mid-signal.
+        widget.connect('clicked', lambda *_: GLib.idle_add(lambda: callback() and False))
+        return widget
+
+    def expand(self, ssid):
+        self.expanded = ssid
+        self.messages.pop(ssid, None)
+        self.render()
+
+    def join(self, ssid, password='', profile='', hidden=False):
+        self.busy, self.expanded = ssid, None
+        self.messages.clear()
+        self.render()
+
+        def done(result):
+            ok, message = result
+            self.busy = None
+            if not ok:
+                self.messages[ssid] = message
+                if 'password' in message and not hidden:
+                    self.expanded = ssid
+            self.render(force=True)
+            self.refresh()
+            self.changed()
+        later(lambda: netctl.connect_wifi(ssid, password, profile, hidden), done, owner=self)
+
+    def run_nmcli(self, ssid, *arguments):
+        self.busy = ssid
+        self.messages.clear()
+        self.render()
+
+        def done(result):
+            self.busy = None
+            if result[0] != 0:
+                self.messages[ssid] = netctl.explain(result[2])
+            self.refresh()
+            self.changed()
+        later(lambda: run_result('nmcli', *arguments), done, owner=self)
 
 
 def network():
-    radio = Gtk.Switch(sensitive=False)
-    radio._destroyed = False
-    radio.connect('destroy', lambda *_: setattr(radio, '_destroyed', True))
-    networks = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-    networks._destroyed = False
-    networks.connect('destroy', lambda *_: setattr(networks, '_destroyed', True))
-
-    status = Gtk.Label(label='Checking internet connection…', xalign=0)
-    detail = Gtk.Label(label='', xalign=0, wrap=True)
-    status_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-    status_box.pack_start(status, False, False, 0)
-    status_box.pack_start(detail, False, False, 0)
-    refresh = Gtk.Button(label='Check now')
+    status_row = row('Checking the internet connection\u2026', note=' ')
+    title, detail = status_row.get_children()[0].get_children()
+    detail.set_line_wrap(True)
+    check = Gtk.Button(label='Check now', valign=Gtk.Align.CENTER)
+    status_row.pack_end(check, False, False, 0)
+    status = group(status_row, heading='Internet')
+    status._destroyed = False
+    status.connect('destroy', lambda *_: setattr(status, '_destroyed', True))
+    pending = {'running': False}
 
     def refresh_connectivity(*_):
-        if networks._destroyed:
+        if status._destroyed or pending['running']:
             return
-        refresh.set_sensitive(False)
-        status.set_text('Checking route, DNS and HTTPS…')
-        detail.set_text('')
+        pending['running'] = True
+        check.set_sensitive(False)
+        title.set_text('Checking the internet connection\u2026')
+        detail.set_text(' ')
+
         def finished(report):
-            status.set_text(report.get('message', 'Internet status unavailable'))
+            pending['running'] = False
+            title.set_text(report.get('message', 'Internet status unavailable'))
             lines = []
             if report.get('dns_servers'):
                 lines.append('DNS: ' + ', '.join(report['dns_servers'][:4]))
-            if report.get('route'):
-                lines.append('Default route available')
-            if report.get('detail'):
+            if report.get('status') != 'online' and report.get('detail') and 'Errno' not in report['detail']:
                 lines.append(report['detail'])
-            detail.set_text(' · '.join(lines))
-            refresh.set_sensitive(True)
+            detail.set_text(' \u00b7 '.join(lines) or ' ')
+            check.set_sensitive(True)
+
         def safe_probe():
             try:
                 return check_connectivity()
             except Exception as error:
-                return {'status':'error','message':'Internet status unavailable','detail':str(error),'dns_servers':[]}
-        later(safe_probe, finished, owner=networks)
+                return {'status': 'error', 'message': 'Internet status unavailable', 'detail': str(error)}
+        later(safe_probe, finished, owner=status)
 
-    refresh.connect('clicked', refresh_connectivity)
-    internet_row = Gtk.Box(spacing=10)
-    internet_row.pack_start(status_box, True, True, 0)
-    internet_row.pack_end(refresh, False, False, 0)
-
-    def probe():
-        return (run('nmcli', 'radio', 'wifi') == 'enabled',
-                [n for n in dict.fromkeys(run('nmcli', '-g', 'SSID', 'device', 'wifi', 'list').splitlines()) if n])
-
-    def on_radio_toggled(w, _p):
-        target = 'on' if w.get_active() else 'off'
-        w.set_sensitive(False)
-        def done(_res):
-            w.set_sensitive(True)
-            refresh_connectivity()
-        later(lambda: run_result('nmcli', 'radio', 'wifi', target), done, owner=w)
-
-    def fill(found):
-        enabled, names = found
-        radio.set_active(enabled)
-        radio.set_sensitive(True)
-        radio.connect('notify::active', on_radio_toggled)
-        rows = []
-        for raw_name in names[:12]:
-            ssid = unescape_ssid(raw_name)
-            controls = Gtk.Box(spacing=6)
-            secret = Gtk.Entry(placeholder_text='Password', visibility=False, width_chars=14)
-            connect = Gtk.Button(label='Connect')
-            connect.set_size_request(88, -1)
-            connect._destroyed = False
-            connect.connect('destroy', lambda w: setattr(w, '_destroyed', True))
-            def join(_w, network_name=ssid, field=secret, btn=connect):
-                if not btn.get_sensitive():
-                    return
-                command = ['nmcli', 'device', 'wifi', 'connect', network_name]
-                password = field.get_text()
-                if password:
-                    command += ['password', password]
-                btn.set_sensitive(False)
-                field.set_sensitive(False)
-                btn.set_label('Connecting…')
-                env = {**os.environ, 'LANG':'C.UTF-8', 'LC_ALL':'C.UTF-8'}
-                def done(result):
-                    btn.set_sensitive(True)
-                    field.set_sensitive(True)
-                    if result and result[0] == 0:
-                        btn.set_label('Connected')
-                        field.set_text('')
-                        refresh_connectivity()
-                    else:
-                        btn.set_label('Try again')
-                later(lambda: run_result(*command, env=env, timeout=30), done, owner=btn)
-            connect.connect('clicked', join)
-            secret.connect('activate', join)
-            controls.add(secret)
-            controls.add(connect)
-            rows.append(row(ssid, controls))
-        if not rows:
-            rows = [row('No wireless networks found')]
-        networks.add(group(*rows, heading='Available networks'))
-        networks.show_all()
-        refresh_connectivity()
-
-    later(probe, fill, owner=networks)
-    return [group(row('Wi-Fi', radio)), group(internet_row, heading='Internet status'), networks]
+    check.connect('clicked', refresh_connectivity)
+    refresh_connectivity()
+    advanced = button('Open', 'xfce4-terminal', '-x', 'nmtui')
+    return [WifiPanel(refresh_connectivity), status,
+            group(row('Advanced network settings', advanced, 'Wired, VPN, static addresses and DNS'))]
 
 
 def backup_group():

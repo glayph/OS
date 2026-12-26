@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<style-scheme id="meowos-dark" name="Meow OS dark" version="1.0">
+  <style name="text" foreground="#f2f3ff" background="#1b1e36"/>
+  <style name="selection" background="#3d3a78" foreground="#f2f3ff"/>
+  <style name="current-line" background="#232744"/>
+  <style name="current-line-number" background="#232744" foreground="#f2f3ff"/>
+  <style name="line-numbers" foreground="#8b90b4" background="#1b1e36"/>
+  <style name="cursor" foreground="#f2f3ff"/>
+  <style name="def:comment" foreground="#8b90b4" italic="true"/>
+  <style name="def:keyword" foreground="#a99cff" bold="true"/>
+  <style name="def:type" foreground="#a99cff"/>
+  <style name="def:string" foreground="#7fdcb0"/>
+  <style name="def:number" foreground="#ffb27a"/>
+  <style name="def:constant" foreground="#ffb27a"/>
+</style-scheme>

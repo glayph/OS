@@ -30,6 +30,14 @@ for parent in tree.iter('property'):
     for item in list(parent):
         if item.get('name') in ('<Alt>Tab', '<Alt><Shift>Tab', '<Primary>Escape', '<Super>Tab'):
             parent.remove(item)
+# The stock shortcuts for these call programs this image does not ship, so the keys did nothing.
+replacements = {'xfce4-screenshooter': 'meowos-dock --screenshot', 'xfce4-appfinder': 'meowos-dock --menu',
+                'xfce4-popup-applicationsmenu': 'meowos-dock --menu', 'xfce4-taskmanager': 'meowos-tasks'}
+for item in tree.iter('property'):
+    words = (item.get('value') or '').split()
+    if item.get('type') == 'string' and words and words[0] in replacements:
+        item.set('value', replacements[words[0]])
+
 # Ctrl+Alt+Del and friends open the Meow OS power screen, not the stock XFCE dialog.
 for item in tree.iter('property'):
     if item.get('value') in ('xfce4-session-logout', 'xfce4-session-logout --fast'):
@@ -69,6 +77,7 @@ cp -R "$D/xfce/." "$R/etc/skel/.config/xfce4/"
 cp -R "$D/themes/MeowOS-Light" "$D/themes/MeowOS-Dark" "$R/usr/share/themes/"
 cp -R "$D/icons/MeowOS-Icons" "$R/usr/share/icons/"
 cp "$D/themes/design-system.json" "$R/usr/share/meowos/"
+cp -R "$D/icons/brightness" "$R/usr/share/meowos/"
 cp "$D/wallpapers/light.svg" "$D/wallpapers/dark.svg" "$R/usr/share/backgrounds/meowos/"
 install -Dm755 "$D/themes/meowos-theme" "$R/usr/local/bin/meowos-theme"
 # Universal XFWM decorations own server-side titlebars; Qt receives a shared widget style.
@@ -84,6 +93,7 @@ install -Dm644 "$D/xfce-session/meowos-session.desktop" "$R/etc/xdg/autostart/me
 install -Dm644 "$D/shell/meowos_windows.py" "$R/usr/local/lib/meowos/meowos_windows.py"
 install -Dm644 "$D/lib/meowos_layout.py" "$R/usr/local/lib/meowos/meowos_layout.py"
 install -Dm644 "$D/lib/meowos_worker.py" "$R/usr/local/lib/meowos/meowos_worker.py"
+install -Dm644 "$D/lib/meowos_sliders.py" "$R/usr/local/lib/meowos/meowos_sliders.py"
 install -Dm644 "$D/lib/meowos_network.py" "$R/usr/local/lib/meowos/meowos_network.py"
 install -Dm644 "$D/lib/meowos_snap.py" "$R/usr/local/lib/meowos/meowos_snap.py"
 install -Dm644 "$D/lib/meowos_x11.py" "$R/usr/local/lib/meowos/meowos_x11.py"
@@ -118,6 +128,7 @@ printf '[Seat:*]\nuser-session=xfce\ngreeter-session=meowos-greeter\n' >"$R/etc/
 gtk-update-icon-cache -f "$R/usr/share/icons/MeowOS-Icons" 2>/dev/null || true
 install -Dm644 "$D/apps/90_meowos.gschema.override" "$R/usr/share/glib-2.0/schemas/90_meowos.gschema.override"
 install -Dm755 "$D/apps/meowos-app" "$R/usr/local/bin/meowos-app"
+install -Dm644 -t "$R/usr/share/gtksourceview-4/styles" "$D"/apps/styles/*.xml
 install -Dm644 -t "$R/usr/share/applications" "$D"/apps/meowos-*.desktop
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
 echo meowos >"$R/etc/hostname"

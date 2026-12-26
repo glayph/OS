@@ -33,6 +33,11 @@ case $choice in
 esac
 [[ $choice == auto ]] && choice=$(detect)
 
+# Settings > Taskbar > Animations off: keep the compositor, but make window motion instant.
+still() {
+    grep -qs '"animations": *false' "$conf/settings.json"
+}
+
 wm() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
 pkill -x -u "$(id -u)" picom
 for _ in $(seq 1 20); do
@@ -49,20 +54,31 @@ start_picom() {
 
 case $choice in
     eco) wm true ;;
-    balanced)
-        tmp=$(mktemp "$conf/picom-noblur.conf.XXXXXX")
-        if sed -E 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/' /etc/xdg/meowos/picom.conf >"$tmp"; then
-            mv -f "$tmp" "$conf/picom-noblur.conf"
-        else
-            rm -f "$tmp"
-            exit 1
+    balanced | smooth)
+        edits=()
+        [[ $choice == balanced ]] &&
+            edits+=(-e 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/')
+        still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
+        config=/etc/xdg/meowos/picom.conf
+        if ((${#edits[@]})); then
+            config=$conf/picom-$choice.conf
+            tmp=$(mktemp "$conf/picom.XXXXXX")
+            if sed -E "${edits[@]}" /etc/xdg/meowos/picom.conf >"$tmp"; then
+                mv -f "$tmp" "$config"
+            else
+                rm -f "$tmp"
+                exit 1
+            fi
         fi
-        # Software rendering is much cheaper through XRender than through llvmpipe.
-        backend=glx
-        renderer=$(gl_renderer)
-        if systemd-detect-virt -q || ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
-            backend=xrender
+        options=(--config "$config")
+        if [[ $choice == balanced ]]; then
+            # Software rendering is much cheaper through XRender than through llvmpipe.
+            backend=glx
+            renderer=$(gl_renderer)
+            if systemd-detect-virt -q || ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
+                backend=xrender
+            fi
+            options+=(--backend "$backend")
         fi
-        start_picom --config "$conf/picom-noblur.conf" --backend "$backend" ;;
-    smooth) start_picom --config /etc/xdg/meowos/picom.conf ;;
+        start_picom "${options[@]}" ;;
 esac
