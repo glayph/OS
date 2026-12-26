@@ -159,8 +159,9 @@ def make_button_img(
             draw.line([(cx - d * 0.9, cy), (cx + d * 0.9, cy)], fill=gc, width=lw)
             draw.line([(cx, cy - d * 0.9), (cx, cy + d * 0.9)], fill=gc, width=lw)
         elif glyph == "menu":
-            for off in (-d * 0.72, 0, d * 0.72):
-                draw.line([(cx - d * 0.9, cy + off), (cx + d * 0.9, cy + off)], fill=gc, width=max(1, int(SS * 0.9)))
+            # Wider apart than the other glyphs, or the three lines blur into one blob.
+            for off in (-d * 1.3, 0, d * 1.3):
+                draw.line([(cx - d * 1.4, cy + off), (cx + d * 1.4, cy + off)], fill=gc, width=lw)
 
     return img.resize((SZ, H), Image.Resampling.LANCZOS)
 
