@@ -32,6 +32,11 @@ install_files() {
     run install -Dm644 "$d/xfce-session/meowos-session.desktop" "$t/etc/xdg/autostart/meowos-session.desktop"
     run install -Dm755 "$d/shell/meowos-dock" "$t/usr/local/bin/meowos-dock"
     run install -Dm644 "$d/shell/meowos_windows.py" "$t/usr/local/lib/meowos/meowos_windows.py"
+    run cp -R "$d/icons/brightness" "$t/usr/share/meowos/"
+    local style
+    for style in "$d"/apps/styles/*.xml; do
+        run install -Dm644 "$style" "$t/usr/share/gtksourceview-4/styles/${style##*/}"
+    done
     # Modules and tools the dock imports or launches: without them it cannot start.
     local f
     for f in "$d"/lib/*.py "$d/update/meowos_updates.py"; do
