@@ -48,7 +48,8 @@ Ubuntu image, on an Ubuntu 24.04 host as root (packages are listed at the top of
 
     sudo build/ubuntu/build-ubuntu.sh /path/to/empty/workdir
 
-- `BROWSER=epiphany` installs GNOME Web when the Chromium PPA is unreachable.
+- The image ships without a browser or video player: **Settings → Update & Security → Set up this PC** downloads them.
+- `BROWSER=chromium` puts Chromium in the image; `BROWSER=epiphany` installs GNOME Web when the Chromium PPA is unreachable.
 - `CA_BUNDLE=/path/ca.crt` is for builds behind a TLS-intercepting proxy.
 - Live login: user `meow`, password `root`.
 
