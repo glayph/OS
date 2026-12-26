@@ -1,0 +1,2 @@
+# PC only: processor fixes, BIOS and UEFI boot loaders
+intel-microcode amd64-microcode grub-pc-bin grub-efi-amd64-bin

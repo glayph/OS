@@ -107,7 +107,7 @@ rsvg-convert -w 16 -h 16 "$HERE_UBUNTU/grub/select.svg" -o "$theme/select_c.png"
 for size in 16 20 36; do
     grub-mkfont -s "$size" -n "Meow OS $size" -o "$theme/sans$size.pf2" /usr/share/fonts/TTF/DejaVuSans.ttf
 done
-iso=$WORK/out/meowos-$(date +%Y.%m.%d)-x86_64.iso
+iso=$WORK/out/meow-OS-arch-x86_64-$(<"$SRC/VERSION")+$(date -u +%Y%m%d).iso
 grub-mkrescue -o "$iso" "$WORK/iso" -volid MEOWOS
 (cd "$WORK/out" && sha256sum "$(basename "$iso")" >"$(basename "$iso").sha256")
 ls -l "$iso"

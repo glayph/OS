@@ -1,0 +1,2 @@
+# 64-bit Arm only boots with UEFI
+grub-efi-arm64-bin

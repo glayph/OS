@@ -46,20 +46,26 @@ jobs:
           if-no-files-found: error
 
   ubuntu:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, runner: ubuntu-24.04, grub: grub-pc-bin grub-efi-amd64-bin}
+          - {arch: arm64, runner: ubuntu-24.04-arm, grub: grub-efi-arm64-bin}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin fonts-dejavu-core meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev "libxcb-*-dev" uthash-dev
+          sudo apt-get install -y debootstrap squashfs-tools xorriso ${{ matrix.grub }} grub-common mtools librsvg2-bin fonts-dejavu-core meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev "libxcb-*-dev" uthash-dev
       - name: Build Ubuntu live ISO
         run: |
           sudo build/ubuntu/build-ubuntu.sh /mnt/meowos
           mkdir -p out && sudo cp /mnt/meowos/out/* out/
       - uses: actions/upload-artifact@v4
         with:
-          name: iso-ubuntu
+          name: iso-ubuntu-${{ matrix.arch }}
           path: out/*
           if-no-files-found: error
 
@@ -107,15 +113,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Name each image after its base, and rewrite the checksum files to match.
-          (
-            cd iso
-            rm -f ./*.sha256
-            for f in meowos-*-x86_64.iso; do [ ! -e "$f" ] || mv "$f" "meowos-arch-build${{ github.run_number }}-x86_64.iso"; done
-            for f in meowos-*-amd64.iso; do [ ! -e "$f" ] || mv "$f" "meowos-ubuntu-build${{ github.run_number }}-amd64.iso"; done
-            for f in *.iso; do sha256sum "$f" >"$f.sha256"; done
-          )
           gh release create "build-${{ github.run_number }}" iso/* \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Meow OS build ${{ github.run_number }}" \
-            --notes "Automated build. meowos-ubuntu-*: Ubuntu 24.04 live desktop. meowos-arch-*: Arch live desktop. Not tested on real hardware."
+            --notes "Automated build. meow-OS-ubuntu-*: Ubuntu 24.04 live desktop (x86_64 PCs, and arm64 with UEFI). meow-OS-arch-*: Arch live desktop (x86_64). Not tested on real hardware."

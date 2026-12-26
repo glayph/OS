@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # Build the Meow OS live ISO on an Ubuntu 24.04 (noble) base. Run as root on Ubuntu 24.04.
 #   sudo build/ubuntu/build-ubuntu.sh [workdir]
-# Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools librsvg2-bin fonts-dejavu-core
+# Host packages: debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin (arm64 host: grub-efi-arm64-bin) grub-common mtools librsvg2-bin fonts-dejavu-core
 # For picom: meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev
 #   libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev libxcb-*-dev uthash-dev
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$HERE/../.." && pwd)
 WORK=$(realpath -m "${1:-$SRC/work-ubuntu}")
-MIRROR=${MIRROR:-https://archive.ubuntu.com/ubuntu}
+# Native builds only: run on an x86_64 host for the PC image, on an arm64 host for the Arm one.
+ARCH=$(dpkg --print-architecture)
+case $ARCH in
+    amd64) NAME_ARCH=x86_64; DEFAULT_MIRROR=https://archive.ubuntu.com/ubuntu ;;
+    arm64) NAME_ARCH=arm64; DEFAULT_MIRROR=http://ports.ubuntu.com/ubuntu-ports ;;
+    *) echo "Unsupported architecture: $ARCH" >&2; exit 1 ;;
+esac
+MIRROR=${MIRROR:-$DEFAULT_MIRROR}
+VERSION=$(<"$SRC/VERSION")
 CA_BUNDLE=${CA_BUNDLE:-}   # only needed behind a TLS-intercepting proxy; never shipped
 R=$WORK/root
 D=$SRC/desktop
@@ -44,7 +52,7 @@ printf '#!/bin/sh\nexit 101\n' >"$R/usr/sbin/policy-rc.d"; chmod +x "$R/usr/sbin
 echo "== packages"
 in_root apt-get update -q
 # shellcheck disable=SC2046
-in_root apt-get install -y -q $(grep -v '^#' "$HERE/packages.txt")
+in_root apt-get install -y -q $(grep -hv '^#' "$HERE/packages.txt" "$HERE/packages-$ARCH.txt")
 in_root apt-get upgrade -y -q
 
 # The image ships without a browser: "Set up this PC" downloads Chromium (and the video player).
@@ -97,7 +105,7 @@ if [[ ${BROWSER:-} == epiphany ]]; then
     sed -i 's/^WebBrowser=.*/WebBrowser=epiphany/' "$R/etc/xdg/xfce4/helpers.rc"
     sed -i "s/'chromium.desktop'/'org.gnome.Epiphany.desktop'/" "$R/usr/local/bin/meowos-dock"
 fi
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS 2.0 (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS '"$VERSION"' (Ubuntu 24.04 base)"/' "$R/usr/lib/os-release"
 meowos_picom
 meowos_boot_theme
 in_root update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/meowos/meowos.plymouth 200
@@ -126,9 +134,11 @@ in_root update-initramfs -u
 
 echo "== trim"
 fw=$R/usr/lib/firmware
-# Drop server NIC, datacentre and Arm SoC firmware; keep PC Wi-Fi, Bluetooth, wired, GPU and audio.
-(cd "$fw" && rm -rf netronome liquidio qed mellanox mrvl/prestera dpaa2 cxgb3 cxgb4 bnx2x qcom ti-connectivity \
-    amlogic meson imx nxp arm cirrus/*.wmfw.bak ueagle-atm vsc myricom slicoss tigon)
+# Drop server NIC and datacentre firmware; keep PC Wi-Fi, Bluetooth, wired, GPU and audio.
+(cd "$fw" && rm -rf netronome liquidio qed mellanox mrvl/prestera dpaa2 cxgb3 cxgb4 bnx2x cirrus/*.wmfw.bak \
+    ueagle-atm vsc myricom slicoss tigon)
+# Arm SoC firmware is dead weight on a PC, but the Arm image needs it.
+[[ $ARCH != amd64 ]] || (cd "$fw" && rm -rf qcom ti-connectivity amlogic meson imx nxp arm)
 rm -rf "$R"/usr/share/{doc,man,info}/* "${R:?}"/usr/include/*
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 in_root apt-get clean
@@ -141,7 +151,7 @@ echo "== ISO"
 cp "$(ls -v "$R"/boot/vmlinuz-* | tail -1)" "$WORK/iso/casper/vmlinuz"
 cp "$(ls -v "$R"/boot/initrd.img-* | tail -1)" "$WORK/iso/casper/initrd"
 mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
-echo "Meow OS 2.0 amd64" >"$WORK/iso/.disk/info"
+echo "Meow OS $VERSION $ARCH" >"$WORK/iso/.disk/info"
 cp "$HERE/grub/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
 mkdir -p "$WORK/iso/boot/grub/themes/meowos"
 cp "$HERE/grub/theme.txt" "$WORK/iso/boot/grub/themes/meowos/"
@@ -152,7 +162,7 @@ for size in 16 20 36; do
         /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 done
 (cd "$WORK/iso" && find . -type f ! -name md5sum.txt ! -path './boot/grub/*' -exec md5sum {} + >md5sum.txt)
-iso=$WORK/out/meowos-2.0-amd64.iso
+iso=$WORK/out/meow-OS-ubuntu-$NAME_ARCH-$VERSION+$(date -u +%Y%m%d).iso
 grub-mkrescue -o "$iso" "$WORK/iso" -volid MEOWOS
 (cd "$WORK/out" && sha256sum "$(basename "$iso")" >"$(basename "$iso").sha256")
 ls -l "$iso"

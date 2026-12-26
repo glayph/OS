@@ -8,7 +8,7 @@ arch_iso = (ROOT / 'iso/airootfs/etc/mkinitcpio.conf.d/archiso.conf').read_text(
 arch_packages = (ROOT / 'build/arch/packages.txt').read_text(encoding='utf-8')
 installer_packages = (ROOT / 'installer/install-desktop.sh').read_text(encoding='utf-8')
 iso_packages = (ROOT / 'iso/packages.x86_64').read_text(encoding='utf-8')
-ubuntu_packages = (ROOT / 'build/ubuntu/packages.txt').read_text(encoding='utf-8')
+ubuntu_packages = (ROOT / 'build/ubuntu/packages-amd64.txt').read_text(encoding='utf-8')
 manual_installer = (ROOT / 'installer/configure-system.sh').read_text(encoding='utf-8')
 noextract = (ROOT / 'system/optimization/noextract.conf').read_text(encoding='utf-8')
 assert 'microcode' in re.search(r'HOOKS=\(([^)]*)\)', arch_live).group(1)

@@ -44,6 +44,9 @@ show the account photo or display name.
 
 Every push to `main` runs `.github/workflows/build.yml`, which publishes both ISOs under **Releases**.
 
+ISOs are named `meow-OS-<base>-<x86_64|arm64>-<version>+<date>.iso`; the version comes from `VERSION`.
+The arm64 image (UEFI machines, Ubuntu base only) is built natively on an arm64 host.
+
 Ubuntu image, on an Ubuntu 24.04 host as root (packages are listed at the top of the script):
 
     sudo build/ubuntu/build-ubuntu.sh /path/to/empty/workdir
