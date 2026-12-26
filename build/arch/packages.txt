@@ -10,8 +10,8 @@ xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui thunar gvfs
 xfce4-terminal xarchiver zip unzip 7zip xfce4-notifyd xfce4-power-manager
 polkit polkit-gnome pipewire pipewire-pulse wireplumber libpulse
 adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-mono breeze-cursors
-picom libnotify librsvg chromium
-python-gobject python-cairo python-xlib gtk3 libwnck3 mpv tumbler gsettings-desktop-schemas plymouth vte3 gtksourceview4
+picom libnotify librsvg
+python-gobject python-cairo python-xlib gtk3 libwnck3 tumbler gsettings-desktop-schemas plymouth vte3 gtksourceview4
 bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3 mesa-utils
 xcape python-psutil udisks2 dosfstools ntfs-3g exfatprogs pacman-contrib wmctrl
 # Installer (Calamares is built by build-arch.sh) and what it needs to set up a bootable system

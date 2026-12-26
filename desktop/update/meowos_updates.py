@@ -54,6 +54,10 @@ FIRMWARE = {'0x10de': ('linux-firmware-nvidia-graphics', 'Firmware for NVIDIA gr
             '0x19ee': ('linux-firmware-netronome', 'Firmware for Netronome adapters')}
 
 
+# Everyday programs left out of the image to keep it small: "Set up this PC" downloads them.
+BASICS = {'chromium': 'Web browser', 'mpv': 'Video and music player'}
+
+
 def wanted(found, cpu, bluetooth):
     """{package: reason} for this hardware."""
     need = {}
@@ -119,6 +123,7 @@ def drivers():
     need = wanted(found, read('/proc/cpuinfo'), bool(glob.glob('/sys/class/bluetooth/hci*')))
     if ARCH:
         need = arch_names(need, {vendor for vendor, kind, _ in found if kind.startswith('0x03')})
+    need.update(BASICS)
     # Ubuntu's own tool picks the NVIDIA and other vendor drivers.
     for package in re.findall(r'driver\s*:\s*(\S+) .*recommended', '' if ARCH else output('ubuntu-drivers', 'devices')):
         need.setdefault(package, 'Recommended driver for your hardware')

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Get Web Browser
+Comment=Download the browser and other basic apps
+Exec=meowos-settings update
+Icon=software-update-available
+Categories=System;

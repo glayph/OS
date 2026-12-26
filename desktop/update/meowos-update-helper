@@ -90,7 +90,9 @@ def change(arguments):
     if ARCH:
         check_free_space(2 * 10**9)
         # Arch does not support partial upgrades: every installation also brings the system up to date.
-        return pacman('-Syu', '--needed', *arguments[1:] if arguments[0] == 'install' else [])
+        # The image already holds Meow OS's first-run browser settings: let the package replace them.
+        return pacman('-Syu', '--needed', '--overwrite', 'etc/chromium/*,usr/lib/chromium/initial_preferences',
+                      *arguments[1:] if arguments[0] == 'install' else [])
     # Finish anything an interrupted update left half done.
     if stream(['dpkg', '--configure', '-a'])[0]:
         fail(1, 'An earlier installation could not be repaired.')
@@ -125,8 +127,12 @@ def setup():
     if ARCH:
         if missing:
             change(['install'] + missing)        # runs pacman -Syu --needed <missing>
-        else:
-            change(['upgrade', '--with-new-pkgs'])
+            return
+        change(['upgrade', '--with-new-pkgs'])
+        # A fresh image has no package lists until that first sync: look again.
+        missing = [package for package, _reason in meowos_updates.drivers()]
+        if missing:
+            change(['install'] + missing)
         return
     if missing:
         change(['install'] + missing)

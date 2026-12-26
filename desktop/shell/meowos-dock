@@ -59,6 +59,8 @@ CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
 INSTALLER = 'meowos-install.desktop'
 DEFAULT_PINS = ['chromium.desktop', 'meowos-files.desktop', 'meowos-terminal.desktop']
+BROWSER = DEFAULT_PINS[0]
+GET_BROWSER = 'meowos-get-apps.desktop'    # stands in for the browser until it is downloaded
 SIZES = {'compact': (20, 44), 'medium': (24, 50), 'large': (32, 58)}   # icon, reserved height
 ICON, BAR = SIZES['compact']   # BAR stays fixed per size so maximized windows never jump
 MARGIN = 8         # the one gap used between surfaces and screen edges
@@ -670,6 +672,8 @@ def all_apps():
     for info in Gio.AppInfo.get_all():
         if info.get_id():
             found[info.get_id()] = info
+    if BROWSER in found:
+        found.pop(GET_BROWSER, None)
     return found
 
 
@@ -806,9 +810,13 @@ class Dock:
     def saved_pins(self):
         try:
             with open(PINS) as f:
-                return [p for p in json.load(f) if p in self.apps]
+                return self.present(json.load(f))
         except (OSError, ValueError, TypeError):
-            return [p for p in DEFAULT_PINS if p in self.apps]
+            return self.present(DEFAULT_PINS)
+
+    def present(self, pins):
+        swap = (GET_BROWSER, BROWSER) if BROWSER in self.apps else (BROWSER, GET_BROWSER)
+        return list(dict.fromkeys(p for p in (swap[1] if p == swap[0] else p for p in pins) if p in self.apps))
 
     def save_pins(self):
         write_json_atomic(PINS, self.pins)
@@ -975,6 +983,7 @@ class Dock:
 
     def on_apps(self, *_):
         self.apps = all_apps()
+        self.pins = self.load_pins()
         self.catalog_cache = None
         self.matches.clear()
         self.shown = None

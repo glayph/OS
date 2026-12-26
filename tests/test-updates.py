@@ -1,3 +1,4 @@
+from pathlib import Path
 #!/usr/bin/env python3
 """Unprivileged checks for the hardware rules and the helper's argument guard."""
 import os
@@ -20,4 +21,10 @@ if os.geteuid() == 0:
         assert subprocess.run([helper, *bad], capture_output=True).returncode == 1, bad
 arch = u.arch_names(u.wanted([('0x8086', '0x030000', True)], 'GenuineIntel', True), {'0x8086'})
 assert {'vulkan-intel', 'intel-media-driver', 'intel-ucode', 'pipewire-audio'} <= set(arch) and None not in arch
+# The image stays small: browser and player are downloaded by setup, not shipped.
+assert set(u.BASICS) == {'chromium', 'mpv'}
+for listed in ('build/ubuntu/packages.txt', 'build/arch/packages.txt'):
+    words = [w for line in (Path(__file__).parent.parent / listed).read_text().splitlines()
+             if not line.startswith('#') for w in line.split()]
+    assert not set(words) & set(u.BASICS), listed
 print('PASS update rules')

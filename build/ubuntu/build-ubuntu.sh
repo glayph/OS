@@ -47,11 +47,13 @@ in_root apt-get update -q
 in_root apt-get install -y -q $(grep -v '^#' "$HERE/packages.txt")
 in_root apt-get upgrade -y -q
 
-if [[ ${BROWSER:-chromium} == epiphany ]]; then
+# The image ships without a browser: "Set up this PC" downloads Chromium (and the video player).
+# BROWSER=chromium puts it in the image; BROWSER=epiphany is for hosts that cannot reach the PPA.
+if [[ ${BROWSER:-} == epiphany ]]; then
 echo "== GNOME Web (Ubuntu archive; for build hosts that cannot reach the Chromium PPA)"
 in_root apt-get install -y -q epiphany-browser
 else
-echo "== Chromium"
+echo "== Chromium source"
 # Ubuntu's own chromium package only installs a snap. The real .deb comes from the xtradeb PPA,
 # pinned so that nothing but Chromium is ever taken from it. Its .sources file stays for updates.
 in_root apt-get install -y -q software-properties-common
@@ -65,8 +67,10 @@ Package: chromium chromium-*
 Pin: release o=LP-PPA-xtradeb-apps
 Pin-Priority: 700
 PIN
-in_root apt-get update -q
-in_root apt-get install -y -q chromium
+if [[ ${BROWSER:-} == chromium ]]; then
+    in_root apt-get update -q
+    in_root apt-get install -y -q chromium
+fi
 in_root apt-get purge -y -q software-properties-common
 in_root apt-get autoremove -y -q --purge
 fi
@@ -88,7 +92,7 @@ echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c
 tar -xf "$WORK/dl/adw.tar.xz" -C "$R/usr/share/themes"
 
 meowos_desktop_files
-if [[ ${BROWSER:-chromium} == epiphany ]]; then
+if [[ ${BROWSER:-} == epiphany ]]; then
     sed -i 's/chromium\.desktop/org.gnome.Epiphany.desktop/' "$R/etc/xdg/mimeapps.list"
     sed -i 's/^WebBrowser=.*/WebBrowser=epiphany/' "$R/etc/xdg/xfce4/helpers.rc"
     sed -i "s/'chromium.desktop'/'org.gnome.Epiphany.desktop'/" "$R/usr/local/bin/meowos-dock"
