@@ -17,3 +17,5 @@ xcape python-psutil udisks2 dosfstools ntfs-3g exfatprogs pacman-contrib wmctrl
 # Installer (Calamares is built by build-arch.sh) and what it needs to set up a bootable system
 qt5ct qt6ct qt6-base qt6-svg qt6-declarative kpmcore yaml-cpp boost-libs libpwquality kcoreaddons kconfig ki18n kwidgetsaddons
 squashfs-tools rsync grub efibootmgr os-prober e2fsprogs parted
+# Power saver / Balanced / Performance
+power-profiles-daemon

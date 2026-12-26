@@ -147,6 +147,15 @@ def _primary_monitor_geometry(display):
     return monitor.get_geometry() if monitor is not None else None
 
 
+def power_saver():
+    config = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+    try:
+        with open(os.path.join(config, 'meowos', 'profile')) as f:
+            return f.read().strip() == 'eco'
+    except OSError:
+        return False
+
+
 def engine(path):
     """Desktop-level window with mpv inside. Pauses while a window is maximized or fullscreen."""
     if not shutil.which('mpv'):
@@ -250,6 +259,7 @@ def engine(path):
             and (space is None or w.is_on_workspace(space))
             for w in wnck.get_windows()
         )
+        hidden = hidden or power_saver()     # decoding video is the opposite of saving power
         if hidden != paused[0]:
             _set_mpv_pause(player, hidden, used_sigstop)
             paused[0] = hidden
@@ -284,6 +294,8 @@ def engine(path):
     GLib.child_watch_add(GLib.PRIORITY_DEFAULT, player.pid, on_player_exit)
     GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, quit_engine)
     GLib.idle_add(update_pause)
+    # A change of power mode has no window event: look for it now and then.
+    GLib.timeout_add_seconds(5, lambda: (update_pause(), True)[1])
     try:
         Gtk.main()
     finally:

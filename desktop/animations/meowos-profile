@@ -31,6 +31,18 @@ case $choice in
     start) choice=$(cat "$conf/profile" 2>/dev/null || echo auto) ;;
     *) echo "usage: meowos-profile eco|balanced|smooth|auto|start" >&2; exit 2 ;;
 esac
+# The CPU side of the mode: Power saver runs cooler and slower, Performance the opposite.
+# Hardware without a performance level (most VMs, many desktops) stays on balanced.
+power() {
+    command -v powerprofilesctl >/dev/null 2>&1 || return 0
+    powerprofilesctl set "$1" >/dev/null 2>&1 || powerprofilesctl set balanced >/dev/null 2>&1 || true
+}
+case $choice in
+    eco) power power-saver ;;
+    smooth) power performance ;;
+    *) power balanced ;;            # balanced and auto: auto only picks the effects
+esac
+
 [[ $choice == auto ]] && choice=$(detect)
 
 # Settings > Taskbar > Animations off: keep the compositor, but make window motion instant.

@@ -961,10 +961,10 @@ def personalize():
                                                  lambda v: retheme('tune', 'window-buttons', v))),
                   heading='Shape and size'),
             group(row('Wallpaper', button('Choose…', 'meowos-wallpaper'))),
-            group(row('Effects', segments([('eco', 'Eco'), ('balanced', 'Balanced'), ('smooth', 'Smooth'),
+            group(row('Power mode', segments([('eco', 'Power saver'), ('balanced', 'Balanced'), ('smooth', 'Performance'),
                                            ('auto', 'Auto')], read('profile', 'auto'),
                                           lambda v: spawn('meowos-profile', v)),
-                      'Eco saves memory; Smooth adds blur')),
+                      'Sets processor speed and visual effects')),
             backup_group()]
 
 
