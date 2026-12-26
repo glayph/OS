@@ -8,7 +8,7 @@ loader.exec_module(app)
 from gi.repository import GdkPixbuf, GLib, Gtk
 
 failed, passed = [], 0
-sys.excepthook = lambda *e: failed.append('callback: ' + ''.join(traceback.format_exception(*e))[-300:])
+sys.excepthook = lambda *e: (sys.__excepthook__(*e), failed.append('callback: ' + ''.join(traceback.format_exception(*e))[-300:]))
 
 def pump(seconds=0.2):
     end = GLib.get_monotonic_time() + seconds * 1e6
