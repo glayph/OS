@@ -32,6 +32,15 @@ install_files() {
     run install -Dm644 "$d/xfce-session/meowos-session.desktop" "$t/etc/xdg/autostart/meowos-session.desktop"
     run install -Dm755 "$d/shell/meowos-dock" "$t/usr/local/bin/meowos-dock"
     run install -Dm644 "$d/shell/meowos_windows.py" "$t/usr/local/lib/meowos/meowos_windows.py"
+    # Modules and tools the dock imports or launches: without them it cannot start.
+    local f
+    for f in "$d"/lib/*.py "$d/update/meowos_updates.py"; do
+        run install -Dm644 "$f" "$t/usr/local/lib/meowos/${f##*/}"
+    done
+    for f in shell/meowos-power shell/meowos-settings apps/meowos-tasks apps/meowos-disks; do
+        run install -Dm755 "$d/$f" "$t/usr/local/bin/${f##*/}"
+    done
+    run cp "$d/shell/meowos-settings.desktop" "$d/apps/meowos-tasks.desktop" "$d/apps/meowos-disks.desktop" "$t/usr/share/applications/"
     run install -Dm755 "$d/shell/meowos-wallpaper" "$t/usr/local/bin/meowos-wallpaper"
     run install -Dm755 "$d/shell/meowos-displays" "$t/usr/local/bin/meowos-displays"
     run install -Dm644 "$d/shell/meowos-dock.desktop" "$t/etc/xdg/autostart/meowos-dock.desktop"
