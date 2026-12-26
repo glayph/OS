@@ -54,6 +54,30 @@ def bind_soon(key, handler, tries=10):
     GLib.timeout_add(500, attempt, tries)
 
 
+def grab_when_free(owner, win, capabilities, give_up=None):
+    """Grabs input for `win`, retrying while the hotkey that opened it is still held.
+
+    While Tab is down, the hotkey's own grab makes ours fail with "already grabbed". Closing on
+    that first refusal meant Alt+Tab and Super+Tab showed nothing. After `give_up` seconds the
+    overlay closes, so one that can never get input does not stay on screen.
+    """
+    seat = Gdk.Display.get_default().get_default_seat()
+    began = GLib.get_monotonic_time()
+
+    def attempt():
+        if owner.win is not win:            # closed in the meantime
+            return False
+        if seat.grab(win.get_window(), capabilities, True, None, None, None) == Gdk.GrabStatus.SUCCESS:
+            return False
+        if give_up is not None and GLib.get_monotonic_time() - began > give_up * 1000000:
+            owner.close()
+            return False
+        return True
+
+    if attempt():
+        GLib.timeout_add(16, attempt)
+
+
 class Thumbnails:
     """Small cached pictures of windows, newest use first."""
 
@@ -445,10 +469,8 @@ class Switcher:
         win.move(area.x, area.y)
         win.show_all()
         self.win = win
-        status = seat.grab(win.get_window(), Gdk.SeatCapabilities.KEYBOARD, True, None, None, None)
-        if status != Gdk.GrabStatus.SUCCESS:
-            self.close()
-            return
+        # No time limit: releasing Alt always ends the switcher (see frame).
+        grab_when_free(self, win, Gdk.SeatCapabilities.KEYBOARD)
         if self.frames:
             GLib.source_remove(self.frames)
         self.frames = GLib.timeout_add(16, self.frame)
@@ -607,9 +629,7 @@ class TaskView:
         win.move(self.area.x, self.area.y)
         win.show_all()
         self.win = win
-        status = seat.grab(win.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
-        if status != Gdk.GrabStatus.SUCCESS:
-            self.close()
+        grab_when_free(self, win, Gdk.SeatCapabilities.ALL, give_up=3)
 
     def current(self):
         screen = self.thumbs.screen

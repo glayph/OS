@@ -48,6 +48,10 @@ for needle in ("role = 'meowos-popup'", "role = 'meowos-popup-top'"):
 assert "def popup_motion(" in dock
 assert "Gtk.Revealer" not in dock and "add_tick_callback(self.animate)" not in dock
 
+# Alt+Tab and Super+Tab open while their hotkey still holds the keyboard: never close on one refusal.
+windows = (ROOT / "desktop/shell/meowos_windows.py").read_text(encoding="utf-8")
+assert windows.count("seat.grab(win.get_window()") == 1 and windows.count("grab_when_free(") == 3
+
 motion = design["motion"]
 assert motion["open_duration_s"] == 0.20
 assert motion["close_duration_s"] == 0.16
