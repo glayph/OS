@@ -404,6 +404,39 @@ def popup_motion(window, from_top=False):
         window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
 
 
+POPUP_CLOSE_MS = 140
+
+
+def dismiss(window):
+    """Fades and slides a popup away, then destroys it.
+
+    Picom's own close animation is lost on transparent windows with the xrender backend (VMs and
+    machines without GPU acceleration), so the popup moves itself while it is still mapped. Picom
+    then has nothing left to show, on either backend.
+    """
+    role = window.get_role() or ''
+    gdk_window = window.get_window()
+    if not role.startswith('meowos-popup') or gdk_window is None:
+        window.destroy()
+        return
+    gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through at once
+    x, y = window.get_position()
+    travel = -10 if role == 'meowos-popup-top' else 16
+    began = GLib.get_monotonic_time()
+
+    def step():
+        progress = min(1.0, (GLib.get_monotonic_time() - began) / (POPUP_CLOSE_MS * 1000))
+        eased = progress * progress
+        window.set_opacity(1 - eased)
+        window.move(x, y + round(travel * eased))
+        if progress < 1:
+            return True
+        window.destroy()
+        return False
+
+    GLib.timeout_add(16, step)
+
+
 def keep_open(window):
     """Alt+F4 must not destroy the desktop, dock or a panel: that left a black screen."""
     window.connect('delete-event', lambda *_: True)
@@ -809,7 +842,7 @@ class Dock:
     def close_calendar(self):
         if self.calendar:
             win, self.calendar = self.calendar, None
-            win.destroy()
+            dismiss(win)
 
     def toggle_calendar(self, top=False):
         """A window of its own: a popover would be clipped by the short dock or top bar."""
@@ -1730,7 +1763,7 @@ class StartMenu:
                 setattr(self, attr, 0)
         if self.win is not None:
             window, self.win = self.win, None
-            window.destroy()
+            dismiss(window)
             # Delay so a click on Start that took focus does not reopen it at once.
             def clear():
                 self._close_timer = 0
@@ -2216,7 +2249,7 @@ class ControlCenter:
     def close(self):
         if self.win is not None:
             window, self.win = self.win, None
-            window.destroy()
+            dismiss(window)
             self.dock.control = None
 
 
@@ -2657,7 +2690,7 @@ class Desktop:
             if self.grabbed:
                 Gdk.Display.get_default().get_default_seat().ungrab()
                 self.grabbed = False
-            win.destroy()
+            dismiss(win)
 
     def new_folder(self):
         base = os.path.join(os.path.expanduser('~'), 'New folder')

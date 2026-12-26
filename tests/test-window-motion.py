@@ -40,7 +40,9 @@ assert "meowos_snap.py" in common
 for package_file in ("build/arch/packages.txt", "build/ubuntu/packages.txt", "installer/install-desktop.sh"):
     assert "wmctrl" in (ROOT / package_file).read_text(encoding="utf-8")
 
-# Popup motion is the compositor's job: no per-frame window moves or relayouts in the shell.
+# Popups are moved in by the compositor. Closing is done by the shell, because xrender drops the
+# close animation of transparent windows: every popup must go through dismiss().
+assert "def dismiss(window):" in dock and dock.count("dismiss(") == 5     # definition + four popups
 for needle in ("role = 'meowos-popup'", "role = 'meowos-popup-top'"):
     assert needle in picom
 assert "def popup_motion(" in dock
