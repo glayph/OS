@@ -12,6 +12,9 @@ common = (ROOT / "build/common/desktop.sh").read_text(encoding="utf-8")
 design = json.loads((ROOT / "desktop/themes/design-system.json").read_text(encoding="utf-8"))
 
 assert "fading = false;" in picom
+# Picom 12 rejects comparisons and ternaries, which silently drops the whole animation.
+expressions = [line for line in picom.splitlines() if not line.lstrip().startswith("#")]
+assert not any("?" in line for line in expressions), "picom expressions cannot use ?:"
 for trigger in ("open", "close", "hide", "show"):
     assert f'triggers = [ "{trigger}" ]' in picom
 assert "window-dock-target-valid" in picom
@@ -36,6 +39,12 @@ assert 'name="tile_on_move" type="bool" value="false"' in xfwm
 assert "meowos_snap.py" in common
 for package_file in ("build/arch/packages.txt", "build/ubuntu/packages.txt", "installer/install-desktop.sh"):
     assert "wmctrl" in (ROOT / package_file).read_text(encoding="utf-8")
+
+# Popup motion is the compositor's job: no per-frame window moves or relayouts in the shell.
+for needle in ("role = 'meowos-popup'", "role = 'meowos-popup-top'"):
+    assert needle in picom
+assert "def popup_motion(" in dock
+assert "Gtk.Revealer" not in dock and "add_tick_callback(self.animate)" not in dock
 
 motion = design["motion"]
 assert motion["open_duration_s"] == 0.20

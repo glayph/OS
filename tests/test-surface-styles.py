@@ -18,8 +18,8 @@ for key, expected in (('glass-hybrid', 0.68), ('neu-hybrid', 0.32)):
 
 theme = (ROOT / 'desktop/themes/meowos-theme').read_text(encoding='utf-8')
 assert 'style glass|neu' in theme
-assert 'MeowOS-GTK-$now-$surface_style-v2' in theme
-assert '.meowos-cache-v2' in theme and '.meowos-cache-v1' not in theme
+assert 'MeowOS-GTK-$now-$surface_style-v3' in theme
+assert '.meowos-cache-v3' in theme and '.meowos-cache-v2' not in theme
 assert 'Glass Hybrid' in theme and 'Neumorphic Hybrid' in theme
 assert 'wm=MeowOS-Light' in theme and 'wm=MeowOS-Dark' in theme
 assert 'applied-style' in theme
@@ -27,6 +27,8 @@ assert "wm_buttons='CHM|O'" in theme and 'button_layout string "$wm_buttons"' in
 assert 'button:checked, .tile:checked' in theme
 assert 'background-image: none;' in theme
 assert theme.rfind('$surface_style_css') < theme.rfind('button:hover {')
+# No white inset highlights: in dark mode they outlined every list, view and entry.
+assert 'alpha(white, 0.32)' not in theme and 'alpha(white, 0.52)' not in theme
 assert 'python3 "$colors_helper" palette "$now"' in theme
 
 dock = (ROOT / 'desktop/shell/meowos-dock').read_text(encoding='utf-8')

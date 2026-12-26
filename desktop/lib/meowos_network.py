@@ -62,3 +62,119 @@ def check_connectivity():
     report.update(status="online", message="Internet connection is working",
                   detail="Default route, DNS resolution and HTTPS request succeeded.")
     return report
+
+
+# --- Wi-Fi (nmcli) -----------------------------------------------------------
+# Every function takes the runner so that it can be tested without a radio.
+
+def split_terse(line):
+    """Split one line of `nmcli -t` output; ':' and '\\' inside values are backslash-escaped."""
+    fields, current, escaped = [], "", False
+    for char in line:
+        if escaped:
+            current, escaped = current + char, False
+        elif char == "\\":
+            escaped = True
+        elif char == ":":
+            fields.append(current)
+            current = ""
+        else:
+            current += char
+    fields.append(current)
+    return fields
+
+
+def parse_networks(output):
+    """One entry per network name: the access point in use, otherwise the strongest."""
+    best = {}
+    for line in output.splitlines():
+        fields = split_terse(line)
+        if len(fields) != 4 or not fields[3]:
+            continue                                  # hidden networks have no name
+        in_use, signal, security, ssid = fields
+        entry = {"ssid": ssid, "active": in_use.strip() == "*",
+                 "signal": int(signal) if signal.isdigit() else 0,
+                 "security": "" if security in ("", "--") else security}
+        other = best.get(ssid)
+        if other is None or (entry["active"], entry["signal"]) > (other["active"], other["signal"]):
+            best[ssid] = entry
+    return sorted(best.values(), key=lambda n: (not n["active"], -n["signal"], n["ssid"].lower()))
+
+
+def saved_profiles(run=_run):
+    """{network name: profile id} for saved Wi-Fi connections (the two can differ)."""
+    code, output, _ = run(["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"], 6)
+    saved = {}
+    for line in output.splitlines() if code == 0 else []:
+        fields = split_terse(line)
+        if len(fields) == 2 and fields[1] == "802-11-wireless":
+            code_ssid, ssid, _ = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+                                      "uuid", fields[0]], 4)
+            if code_ssid == 0 and ssid:
+                saved[split_terse(ssid)[0] if "\\" in ssid else ssid] = fields[0]
+    return saved
+
+
+def wifi_snapshot(rescan=False, run=_run):
+    """Everything the Wi-Fi page shows, in one pass."""
+    state = {"available": False, "enabled": False, "hardware": True, "networks": [], "saved": {}, "error": ""}
+    code, output, error = run(["nmcli", "-t", "-f", "TYPE,STATE", "device"], 6)
+    if code != 0:
+        state["error"] = error or "NetworkManager is not running."
+        return state
+    state["available"] = any(line.split(":")[0] == "wifi" for line in output.splitlines())
+    if not state["available"]:
+        return state
+    _, radio, _ = run(["nmcli", "-t", "-f", "WIFI-HW,WIFI", "radio"], 4)
+    flags = radio.split(":")
+    state["hardware"] = flags[0] != "disabled"
+    state["enabled"] = flags[-1] == "enabled"
+    if state["enabled"]:
+        code, output, error = run(["nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list",
+                                   "--rescan", "yes" if rescan else "auto"], 25)
+        if code == 0:
+            state["networks"] = parse_networks(output)
+        else:
+            state["error"] = error
+        state["saved"] = saved_profiles(run)
+    return state
+
+
+def is_enterprise(security):
+    return "802.1X" in security
+
+
+def explain(error):
+    """A short reason for a failed connection, from nmcli's message."""
+    text = error.lower()
+    if "secrets were required" in text or "802-11-wireless-security" in text or "password" in text:
+        return "Wrong or missing password."
+    if "no network with ssid" in text:
+        return "The network is out of range."
+    if "not authorized" in text or "insufficient privileges" in text:
+        return "You are not allowed to change network settings."
+    if "timeout" in text or "timed out" in text:
+        return "The network did not answer in time."
+    return error.strip().splitlines()[-1][:160] if error.strip() else "Could not connect."
+
+
+def connect_wifi(ssid, password="", profile="", hidden=False, run=_run):
+    """Join a network. Returns (ok, message). A failed first attempt leaves no broken profile."""
+    if profile and not password:
+        code, _, error = run(["nmcli", "-w", "30", "connection", "up", "uuid", profile], 40)
+        return (code == 0, "" if code == 0 else explain(error))
+    if profile:                                       # a new password replaces the old profile
+        run(["nmcli", "connection", "delete", "uuid", profile], 10)
+    known = set(saved_profiles(run).values())
+    command = ["nmcli", "-w", "30", "device", "wifi", "connect", ssid]
+    if password:
+        command += ["password", password]
+    if hidden:
+        command += ["hidden", "yes"]
+    code, _, error = run(command, 40)
+    if code == 0:
+        return True, ""
+    created = saved_profiles(run).get(ssid)
+    if created and created not in known:
+        run(["nmcli", "connection", "delete", "uuid", created], 10)
+    return False, explain(error)

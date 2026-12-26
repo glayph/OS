@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 
-ACTIONS = ('menu', 'control', 'customize', 'desktop-menu')
+ACTIONS = ('menu', 'control', 'customize', 'desktop-menu', 'screenshot')
 
 
 def forward(arguments):
@@ -51,6 +51,7 @@ from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
 from meowos_x11 import DockTargetPublisher  # noqa: E402
 import meowos_prefs as prefs  # noqa: E402
 import meowos_tiles as tiles  # noqa: E402
+from meowos_sliders import HANDLE, VectorSlider  # noqa: E402
 import meowos_session as session  # noqa: E402
 from meowos_flyout import WIDTH as FLYOUT_WIDTH, DateFlyout  # noqa: E402
 
@@ -101,12 +102,6 @@ def write_json_atomic(path, data):
 
 def store(name, data):
     write_json_atomic(os.path.join(CONF, name), data)
-
-
-def ease_back(t):
-    """Ease out with a small overshoot: the bounce used by menus."""
-    t = min(t, 1) - 1
-    return 1 + 2.70158 * t ** 3 + 1.70158 * t ** 2
 
 
 def settings():
@@ -177,25 +172,11 @@ def surface_style():
         return 'glass-hybrid'
 
 
-_BLURRED_CACHE = (0.0, False)
-
-
-def blurred():
-    """True when picom is blurring, so glass may be see-through (cached for 5s)."""
-    global _BLURRED_CACHE
-    now = time.monotonic()
-    if now - _BLURRED_CACHE[0] < 5.0 and _BLURRED_CACHE[0] > 0.0:
-        return _BLURRED_CACHE[1]
-    found = run('pgrep', '-a', '-x', 'picom')
-    result = bool(found) and 'noblur' not in found
-    _BLURRED_CACHE = (now, result)
-    return result
-
-
 def css(current):
     dark = current != 'light'
     surface = surface_style()
-    alpha = ((0.58 if dark else 0.52) if blurred() else 0.93) if surface == 'glass-hybrid' else 0.94
+    # Nearly opaque: the compositor does not blur shell windows, so see-through text stays unreadable.
+    alpha = 0.95 if surface == 'glass-hybrid' else 0.96
     chosen = settings()
     solidity = int(chosen['opacity']) / 100
     alpha *= solidity
@@ -210,7 +191,7 @@ def css(current):
     fg = palette['fg']
     line = palette['border_subtle']
     hover = palette['bg_hover']
-    shine = 'rgba(255,255,255,0.22)' if dark else 'rgba(255,255,255,1)'
+    shine = 'rgba(255,255,255,0.06)' if dark else 'rgba(255,255,255,0.7)'
     tint = accent(current)
     on_tint = best_foreground(tint)
     css_text = f"""
@@ -235,7 +216,7 @@ def css(current):
     .cos-menu {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 14px;
                 padding: 12px; color: {fg}; }}
     .cos-start {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 20px; color: {fg};
-                 box-shadow: 0 3px 10px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.10),
+                 box-shadow: 0 2px 6px rgba(0,0,0,0.18),
                              inset 0 1px 0 {shine}; }}
     .cos-start .heading {{ font-weight: 600; font-size: 9.5pt; }}
     .cos-start .muted {{ color: {palette['fg_muted']}; }}
@@ -262,7 +243,7 @@ def css(current):
     .cos-context button {{ padding: 6px 10px; border-radius: 7px; }}
     .cos-context separator {{ background: {line}; min-height: 1px; margin: 4px 6px; }}
 
-    .cos-card {{ box-shadow: 0 3px 10px rgba(0,0,0,0.16), 0 1px 2px rgba(0,0,0,0.10),
+    .cos-card {{ box-shadow: 0 2px 6px rgba(0,0,0,0.18),
                              inset 0 1px 0 {shine}; }}
     .cos .tile {{ padding: 0 10px; min-height: 36px; background: {hover}; font-weight: 500; }}
     .cos .tile:checked {{ background: {tint}; color: {on_tint}; }}
@@ -288,11 +269,10 @@ def css(current):
     .cos button.qs:checked label, .cos button.qs:checked image {{ color: {on_tint}; }}
     .cos button.qs.editing {{ border: 1px dashed alpha({fg}, 0.35); }}
     .cos button.qs.picked {{ border: 2px solid {tint}; }}
-    .cos .module scale {{ padding: 4px 2px; }}
-    .cos .module scale trough {{ min-height: 20px; border-radius: 10px; background: alpha({fg}, 0.10); }}
-    .cos .module scale highlight {{ min-height: 20px; border-radius: 10px; background: {tint}; }}
-    .cos .module scale slider {{ min-width: 20px; min-height: 20px; margin: 0; border-radius: 10px; background: #ffffff;
-                                box-shadow: 0 1px 4px rgba(0,0,0,0.35); }}
+    .cos .module.slider-row {{ padding: 5px; border-radius: {HANDLE // 2 + 5}px; }}
+    .cos .module scale.vector-slider {{ padding: 0 {HANDLE // 2}px; min-height: {HANDLE}px; color: {fg}; }}
+    .cos .module scale.vector-slider slider {{ min-width: {HANDLE}px; min-height: {HANDLE}px; margin: 0; border: none;
+                                             background: none; box-shadow: none; }}
 
     .cos-custom switch:checked {{ background: {tint}; }}
     .cos-custom switch:checked slider {{ background: {on_tint}; }}
@@ -304,11 +284,10 @@ def css(current):
         .cos-dock, .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{
             background-image: {bg};
             border-color: {line};
-            box-shadow: 0 5px 14px rgba(0,0,0,0.16), inset 0 1px 0 {shine};
+            box-shadow: 0 2px 6px rgba(0,0,0,0.18), inset 0 1px 0 {shine};
         }}
         .cos .module, .cos .tile, .cos button.qs {{
-            border: 1px solid {line};
-            box-shadow: 0 2px 5px rgba(0,0,0,0.10), inset 0 1px 0 {shine};
+            box-shadow: none;
         }}
         .cos .module:active, .cos .tile:checked, .cos button.qs:checked {{
             box-shadow: inset 2px 2px 5px rgba(0,0,0,0.14), inset -1px -1px 3px {shine};
@@ -320,12 +299,10 @@ def css(current):
         .cos-dock, .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{
             background-image: linear-gradient(145deg, rgba({top},0.96), rgba({base},0.92));
             border: 1px solid {line};
-            box-shadow: 4px 5px 12px rgba(0,0,0,0.20), -3px -3px 9px {shine}, inset 0 1px 0 {shine};
+            box-shadow: 0 2px 6px rgba(0,0,0,0.22), inset 0 1px 0 {shine};
         }}
         .cos .module, .cos .tile, .cos button.qs {{
-            border: 1px solid {line};
-            background-image: linear-gradient(145deg, rgba({top},0.94), rgba({base},0.88));
-            box-shadow: 2px 3px 7px rgba(0,0,0,0.18), -2px -2px 6px {shine}, inset 0 1px 0 {shine};
+            box-shadow: 0 1px 4px rgba(0,0,0,0.18);
         }}
         .cos .module:active, .cos .tile:checked, .cos button.qs:checked {{
             box-shadow: inset 2px 2px 5px rgba(0,0,0,0.22), inset -2px -2px 5px {shine};
@@ -369,19 +346,20 @@ GLASS = {'cos-dock': 22, 'cos-start': 20, 'cos-menu': 14, 'cos-context': 12, 'co
 
 
 def clip_to_glass(window, *_):
-    """Shape the window to its glass cards, so picom does not blur the empty margins."""
+    """Without a compositor, shape the window to its cards so the margins are not black."""
     gdk_win = window.get_window()
     if gdk_win is None:
         return False
     shapes = []
+    scale = prefs.CORNER_SCALE[settings()['corners']]
 
     def walk(widget):
         if not widget.get_visible():
             return
         style = widget.get_style_context()
         for name, radius in GLASS.items():
-            radius = round(radius * prefs.CORNER_SCALE[settings()['corners']])
             if style.has_class(name):
+                radius = round(radius * scale)
                 a = widget.get_allocation()
                 if a.width <= 0 or a.height <= 0:
                     return
@@ -420,14 +398,26 @@ def clip_to_glass(window, *_):
     return False
 
 
+def popup_motion(window, from_top=False):
+    """Picom slides and fades windows that carry this role (see picom.conf)."""
+    if settings()['animations']:
+        window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
+
+
+def keep_open(window):
+    """Alt+F4 must not destroy the desktop, dock or a panel: that left a black screen."""
+    window.connect('delete-event', lambda *_: True)
+
+
 def transparent(window):
+    keep_open(window)
     screen = window.get_screen()
     visual = screen.get_rgba_visual()
     if visual and screen.is_composited():
         window.set_visual(visual)
     window.get_style_context().add_class('cos')
     window.get_style_context().add_class('neu-hybrid' if surface_style() == 'neu-hybrid' else 'glass-hybrid')
-    if blurred() or not screen.is_composited():
+    if not screen.is_composited():
         window.connect('size-allocate', clip_to_glass)
         window.connect('draw', clip_to_glass)
 
@@ -652,6 +642,7 @@ def all_apps():
 
 class Dock:
     def __init__(self, app):
+        self.animations = settings()['animations']
         self.app = app
         self.apps = all_apps()
         self.catalog_cache = None
@@ -864,7 +855,7 @@ class Dock:
             return flyout.key(event)
         win.connect('focus-out-event', lambda *_: GLib.timeout_add(120, lost) and False)
         win.connect('key-press-event', key)
-        win.show_all()
+        popup_motion(win, from_top=top)
         # The flyout opens next to the clock that was clicked.
         side = current['clock_position']
         if not top and side != 'left':
@@ -873,6 +864,7 @@ class Dock:
              'right': area.x + area.width - width}[side]
         y = area.y + TOPBAR if top else area.y + area.height - BAR - height
         win.move(x, y)
+        win.show_all()
         win.present_with_time(Gtk.get_current_event_time())
 
     def customize(self):
@@ -910,6 +902,9 @@ class Dock:
         if file.get_basename() == 'dock.json':      # an imported profile brings its own pins
             self.pins = self.load_pins()
             self.queue()
+        if file.get_basename() == 'settings.json' and settings()['animations'] != self.animations:
+            self.animations = settings()['animations']
+            spawn(['meowos-profile', 'start'])
         if file.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json'):
             self.apply_settings()
             if self._config_timer:
@@ -1361,7 +1356,7 @@ class StartMenu:
         self.entry.get_style_context().add_class('start-search')
         self.entry.connect('changed', lambda *_: self.search())
         self.entry.connect('activate', lambda *_: self.activate_selected())
-        self.holder = Gtk.Box(margin_top=16, margin_start=40, margin_end=40)
+        self.holder = Gtk.Box(margin_top=16, margin_start=16, margin_end=16)
         self.holder.pack_start(self.entry, True, True, 0)
         root.add(self.holder)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
@@ -1381,16 +1376,10 @@ class StartMenu:
         area = primary_area()
         self.x = area.x + (area.width - width) // 2
         self.y = area.y + area.height - BAR - height
-        self.started = None
-        self.side = None
-        self.win.move(self.x, self.y + 28)
-        self.win.set_opacity(0)
+        popup_motion(self.win)
+        self.win.move(self.x, self.y)
         self.win.show_all()
         self._focus_timer = GLib.timeout_add(60, self.focus)
-        if settings()['animations']:
-            self.win.add_tick_callback(self.animate)
-        else:
-            self.place_frame(1)
 
     @staticmethod
     def is_primary(info):
@@ -1693,25 +1682,6 @@ class StartMenu:
             self.scroller.get_vadjustment().clamp_page(bounds.y, bounds.y + bounds.height)
 
     # --- window ----------------------------------------------------------------
-    def animate(self, _widget, clock):
-        if self.win is None:
-            return False
-        now = clock.get_frame_time()          # microseconds
-        self.started = self.started or now
-        progress = min((now - self.started) / 320000, 1)
-        self.place_frame(progress)
-        return progress < 1
-
-    def place_frame(self, progress):
-        """Same duration on fast and slow machines: slow ones draw fewer frames."""
-        self.win.set_opacity(min(progress * 3, 1))
-        self.win.move(self.x, self.y + round(28 * (1 - ease_back(progress))))
-        side = max(12, round(16 + 64 * (1 - ease_back(max(progress - 0.15, 0) / 0.85))))
-        if side != self.side:                 # a margin change re-lays out the menu
-            self.side = side
-            self.holder.set_margin_start(side)
-            self.holder.set_margin_end(side)
-
     def focus(self):
         self._focus_timer = 0
         if self.win is None:
@@ -1900,8 +1870,8 @@ class ControlCenter:
         root.add(self.editor)
 
         self.light = Brightness()
-        display_box, self.brightness = self.slider('Display', self.light.set)
-        sound_box, self.volume = self.slider('Sound', set_volume)
+        display_box, self.brightness = self.slider('brightness', 'Brightness', self.light.set)
+        sound_box, self.volume = self.slider('volume', 'Volume', set_volume)
         root.add(display_box)
         root.add(sound_box)
 
@@ -1930,10 +1900,8 @@ class ControlCenter:
         root.add(footer)
         self.render()
 
-        self.reveal = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
-                                   transition_duration=200 if settings()['animations'] and not dock.maximized else 0)
-        self.reveal.add(root)
-        self.win.add(self.reveal)
+        self.win.add(root)
+        popup_motion(self.win, from_top=not dock.maximized)
         self.win.connect('key-press-event',
                          lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close() or True))
         self.win.connect('focus-out-event', lambda *_: GLib.timeout_add(150, self.lost_focus) and False)
@@ -1946,7 +1914,6 @@ class ControlCenter:
         if not stamp and isinstance(self.win.get_window(), GdkX11.X11Window):
             stamp = GdkX11.x11_get_server_time(self.win.get_window())      # opened by a shortcut
         self.win.present_with_time(stamp)
-        self.reveal.set_reveal_child(True)
         # Reopening Control Center must not start another set of nmcli/bluez/wpctl
         # processes while the previous probe is still running. Worker coalesces
         # pending probes and keeps the shell's worker count bounded.
@@ -2103,6 +2070,7 @@ class ControlCenter:
         elif name == 'night':
             save_setting('night', on)
         elif name == 'mute':
+            self.volume.set_muted(on)
             command('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '1' if on else '0')
         elif name == 'mic':
             command('wpctl', 'set-mute', '@DEFAULT_AUDIO_SOURCE@', '1' if on else '0')
@@ -2203,10 +2171,11 @@ class ControlCenter:
                     level = None
             self.volume.set_sensitive(level is not None)
             self.volume.set_value(level if level is not None else 0)
-            self.volume.value_label.set_text(f'{self.volume.get_value():.0f}%' if level is not None else 'No device')
+            self.volume.set_muted(level is None or '[MUTED]' in volume)
+            if level is None:
+                self.volume.set_unavailable()
             self.brightness.set_sensitive(True)
             self.brightness.set_value(brightness)
-            self.brightness.value_label.set_text(f"{self.brightness.get_value():.0f}%")
         finally:
             self.filling = False
         return False
@@ -2221,24 +2190,19 @@ class ControlCenter:
         label.get_style_context().add_class(name)
         return label
 
-    def slider(self, title_, action):
+    def slider(self, kind, name, action):
         box = self.module()
-        head = Gtk.Box()
-        head.pack_start(self.label(title_, 'module-title'), True, True, 0)
-        shown = Gtk.Label()
-        shown.get_style_context().add_class('sub')
-        head.pack_end(shown, False, False, 0)
-        box.add(head)
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-        scale.set_draw_value(False)
+        box.get_style_context().add_class('slider-row')
+        tint = accent(mode())
+        scale = VectorSlider(kind, name, tint, best_foreground(tint), settings()['animations'])
         scale.set_sensitive(False)
-        scale.value_label = shown
 
         def changed(widget):
             value = widget.get_value()
-            shown.set_text(f'{value:.0f}%')
             if not self.filling:
-                WORKER.submit(title_, lambda: action(value))
+                if kind == 'volume' and value > 0:
+                    widget.set_muted(False)           # set_volume unmutes too
+                WORKER.submit(kind, lambda: action(value))
         scale.connect('value-changed', changed)
         box.add(scale)
         return box, scale
@@ -2564,6 +2528,7 @@ class Desktop:
 
     def _make_window(self):
         win = Gtk.ApplicationWindow(application=self.dock.app, decorated=False)
+        keep_open(win)
         win.set_title('meowos-desktop')
         win.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
         win.stick()
@@ -2669,19 +2634,10 @@ class Desktop:
         top_pad = TOPBAR if area == primary_area() else 0
         x = max(area.x, min(x, area.x + area.width - width))
         y = max(area.y + top_pad, min(y, area.y + area.height - height))
-        win.move(x, y + 8)
-        win.set_opacity(0)
+        win.set_title('meowos-context')
+        popup_motion(win, from_top=True)
+        win.move(x, y)
         win.show_all()
-        step = [0 if settings()['animations'] else 11]
-
-        def animate():
-            if self.menu is not win:
-                return False
-            step[0] += 1
-            win.set_opacity(min(step[0] / 6, 1))
-            win.move(x, y + int(8 * (1 - ease_back(step[0] / 12))))
-            return step[0] < 12
-        GLib.timeout_add(16, animate)
         # Grab the pointer so that a click anywhere else closes the menu.
         status = Gdk.Display.get_default().get_default_seat().grab(
             win.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
@@ -2775,6 +2731,8 @@ class App(Gtk.Application):
     def act(self, name):
         if name == 'menu':
             self.dock.toggle_menu()
+        elif name == 'screenshot':
+            take_screenshot()
         elif name == 'control':
             self.dock.toggle_control()
         elif name == 'customize':

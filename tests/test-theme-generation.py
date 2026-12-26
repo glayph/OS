@@ -55,8 +55,8 @@ with tempfile.TemporaryDirectory(prefix='meowos-theme-check-') as tmp:
         subprocess.run(['bash', str(THEME), mode, '--no-restart'], env=env, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=20)
         suffix = f'-{accent[1:]}' if accent else ''
-        folder = data / 'themes' / f'MeowOS-GTK-{mode}-{material}-v2{suffix}' / 'gtk-3.0'
-        assert (folder / '.meowos-cache-v2').is_file(), folder
+        folder = data / 'themes' / f'MeowOS-GTK-{mode}-{material}-v3{suffix}' / 'gtk-3.0'
+        assert (folder / '.meowos-cache-v3').is_file(), folder
         assert (folder / 'gtk.css').is_file() and (folder / 'body.css').is_file(), folder
         assert (config / 'gtk-4.0' / 'gtk.css').is_file()
         body = (folder / 'body.css').read_text(encoding='utf-8')
@@ -69,11 +69,11 @@ with tempfile.TemporaryDirectory(prefix='meowos-theme-check-') as tmp:
             apply(mode, material)
 
     # A v1 marker must never suppress generation under the v2 cache contract.
-    target = data / 'themes' / 'MeowOS-GTK-dark-neu-hybrid-v2' / 'gtk-3.0'
-    (target / '.meowos-cache-v2').unlink()
+    target = data / 'themes' / 'MeowOS-GTK-dark-neu-hybrid-v3' / 'gtk-3.0'
+    (target / '.meowos-cache-v3').unlink()
     (target / '.meowos-cache-v1').write_text('1\n', encoding='utf-8')
     refreshed = apply('dark', 'neu-hybrid')
-    assert (refreshed / '.meowos-cache-v2').read_text(encoding='utf-8').strip() == '2'
+    assert (refreshed / '.meowos-cache-v3').read_text(encoding='utf-8').strip() == '3'
 
     # Saturated green needs dark text, not the old fixed white foreground.
     custom = apply('dark', 'neu-hybrid', '#22c55e')
@@ -82,4 +82,4 @@ with tempfile.TemporaryDirectory(prefix='meowos-theme-check-') as tmp:
     mode_file = pathlib.Path('/var/tmp/meowos-mode-theme-test')
     mode_file.unlink(missing_ok=True)
 
-print('Light/Dark Glass/Neumorphic generation and v2 cache refresh: PASS')
+print('Light/Dark Glass/Neumorphic generation and v3 cache refresh: PASS')

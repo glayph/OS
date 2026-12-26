@@ -114,7 +114,7 @@ if [[ $now == dark ]]; then
     gtk=adw-gtk3-dark
     prefer_dark=1
     wm=MeowOS-Dark
-    window_line='rgba(255, 255, 255, 0.24)'
+    window_line='rgba(255, 255, 255, 0.10)'
     accent='#8b7cff'
     accent_fg='#09090b'
     bg_base='#0e1020'
@@ -139,7 +139,7 @@ else
     gtk=adw-gtk3
     prefer_dark=0
     wm=MeowOS-Light
-    window_line='rgba(91, 96, 150, 0.48)'
+    window_line='rgba(91, 96, 150, 0.24)'
     accent='#5b48e0'
     accent_fg='#ffffff'
     bg_base='#eef0fa'
@@ -185,11 +185,11 @@ old=$(cat "$conf/applied" 2>/dev/null || echo "")
 old_accent=$(cat "$conf/applied_accent" 2>/dev/null || echo "")
 old_style=$(cat "$conf/applied-style" 2>/dev/null || echo "")
 
-theme_name=MeowOS-GTK-$now-$surface_style-v2
+theme_name=MeowOS-GTK-$now-$surface_style-v3
 [[ -f $conf/accent ]] && theme_name+=-${accent:1}
 theme_dir=$themes/$theme_name/gtk-3.0
 gtk_cache_ok=false
-if [[ -f $theme_dir/.meowos-cache-v2 && -f $theme_dir/gtk.css && -f $theme_dir/body.css &&
+if [[ -f $theme_dir/.meowos-cache-v3 && -f $theme_dir/gtk.css && -f $theme_dir/body.css &&
     -f $gtk3_dir/settings.ini && -f $gtk4_dir/settings.ini && -f $gtk4_dir/gtk.css &&
     -f $term_dir/terminalrc ]]; then
     gtk_cache_ok=true
@@ -210,46 +210,38 @@ write_gtk_css() {
     local surface_style_css
     if [[ $surface_style == glass-hybrid ]]; then
         surface_style_css=$(cat <<EOT
-/* Glass Hybrid: frosted translucent surface with restrained raised/inset depth. */
-headerbar, .titlebar, .cos-surface, .cos-dock, .cos-start, .cos-panel {
-  background-image: linear-gradient(155deg, alpha($bg_elevated, 0.90), alpha($bg_surface, 0.78));
-  border-top: 1px solid alpha(white, 0.42);
-  box-shadow: 0 3px 10px alpha(black, 0.10), inset 0 1px 0 alpha(white, 0.30);
+/* Glass Hybrid: flat surfaces separated by tone; borders only where a control needs an edge. */
+headerbar, .titlebar, .cos-surface {
+  background-image: linear-gradient(155deg, alpha($bg_elevated, 0.96), alpha($bg_surface, 0.92));
+  border: none;
+  box-shadow: none;
 }
-.page, .card, .group, .module, frame > border, .sidebar, .side {
-  background-image: linear-gradient(145deg, alpha($bg_elevated, 0.90), alpha($bg_surface, 0.80));
-  border: 1px solid $border_subtle;
-  box-shadow: 0 3px 9px alpha(black, 0.08), inset 0 1px 0 alpha(white, 0.38);
-}
-/* Keep per-control paint cheap. Depth belongs to grouped surfaces, not every button. */
-button, .button { background-image: none; background-color: $bg_elevated;
-  border: 1px solid $border_subtle; box-shadow: none; }
-button:hover, .button:hover { background-color: $bg_hover; }
+.page, .sidebar, .side, frame > border { box-shadow: none; }
+.card, .group, .module { border: none; box-shadow: none; }
+button, .button { background-image: none; background-color: $bg_hover;
+  border: 1px solid transparent; box-shadow: none; }
+button:hover, .button:hover { background-color: $bg_active; }
 button:active, button:checked, .button:active, .tile:checked { background-color: $bg_active; box-shadow: none; }
-entry, textview, treeview.view, list, .view { background-color: alpha($bg_surface, 0.86); border: 1px solid $border_subtle;
-  box-shadow: inset 1px 1px 3px alpha(black, 0.08), inset -1px -1px 2px alpha(white, 0.32); }
+textview, treeview.view, list, .view { background-color: $bg_surface; border: none; box-shadow: none; }
+entry { background-color: $bg_surface; border: 1px solid $border_subtle; box-shadow: none; }
 EOT
 )
     else
         surface_style_css=$(cat <<EOT
-/* Neumorphic Hybrid: tactile raised/inset depth with translucent edge highlights. */
-headerbar, .titlebar, .cos-surface, .cos-dock, .cos-start, .cos-panel {
-  background-image: linear-gradient(145deg, alpha($bg_elevated, 0.97), alpha($bg_surface, 0.90));
-  border-top: 1px solid alpha(white, 0.52);
-  box-shadow: 3px 4px 9px alpha(black, 0.14), -3px -3px 8px alpha(white, 0.42), inset 0 1px 0 alpha(white, 0.48);
+/* Neumorphic Hybrid: soft depth under grouped panels, without light edges or outlines. */
+headerbar, .titlebar, .cos-surface {
+  background-image: linear-gradient(145deg, alpha($bg_elevated, 0.98), alpha($bg_surface, 0.94));
+  border: none;
+  box-shadow: none;
 }
-.page, .card, .group, .module, frame > border, .sidebar, .side {
-  background-image: linear-gradient(145deg, alpha($bg_elevated, 0.96), alpha($bg_surface, 0.92));
-  border: 1px solid alpha($border, 0.80);
-  box-shadow: 4px 5px 11px alpha(black, 0.14), -3px -3px 9px alpha(white, 0.46), inset 0 1px 0 alpha(white, 0.50);
-}
-/* Preserve tactile grouped panels while avoiding a shadow layer per control. */
-button, .button { background-image: none; background-color: $bg_elevated;
-  border: 1px solid alpha($border, 0.86); box-shadow: none; }
-button:hover, .button:hover { background-color: $bg_hover; }
+.page, .sidebar, .side, frame > border { box-shadow: none; }
+.card, .group, .module { border: none; box-shadow: 0 2px 6px alpha(black, 0.14); }
+button, .button { background-image: none; background-color: $bg_hover;
+  border: 1px solid transparent; box-shadow: none; }
+button:hover, .button:hover { background-color: $bg_active; }
 button:active, button:checked, .button:active, .tile:checked { background-color: $bg_active; box-shadow: none; }
-entry, textview, treeview.view, list, .view { background-color: alpha($bg_surface, 0.92); border: 1px solid alpha($border, 0.80);
-  box-shadow: inset 2px 2px 5px alpha(black, 0.12), inset -2px -2px 5px alpha(white, 0.52); }
+textview, treeview.view, list, .view { background-color: $bg_surface; border: none; box-shadow: none; }
+entry { background-color: $bg_surface; border: 1px solid $border_subtle; box-shadow: inset 1px 1px 3px alpha(black, 0.12); }
 EOT
 )
     fi
@@ -268,6 +260,20 @@ EOT
 @define-color meowos_fg $fg;
 @define-color meowos_fg_sec $fg_sec;
 @define-color meowos_fg_muted $fg_muted;
+/* The base theme's neutral greys did not match the Meow OS palette in apps. */
+@define-color theme_bg_color $bg_base;
+@define-color theme_fg_color $fg;
+@define-color theme_base_color $bg_surface;
+@define-color theme_text_color $fg;
+@define-color window_bg_color $bg_base;
+@define-color window_fg_color $fg;
+@define-color view_bg_color $bg_surface;
+@define-color view_fg_color $fg;
+@define-color headerbar_bg_color $bg_surface;
+@define-color card_bg_color $bg_elevated;
+@define-color popover_bg_color $bg_elevated;
+@define-color dialog_bg_color $bg_base;
+window.background { background-color: $bg_base; color: $fg; }
 
 @keyframes meowos_fade_in {
   from { opacity: 0.0; }
@@ -586,7 +592,7 @@ strip_gtk3_for_gtk4() {
 # but never re-reads ~/.config/gtk-3.0/gtk.css in a running application.
 base=$gtk
 mkdir -p "$theme_dir"
-if [[ ! -f $theme_dir/.meowos-cache-v2 || ! -f $theme_dir/gtk.css || ! -f $theme_dir/body.css ]]; then
+if [[ ! -f $theme_dir/.meowos-cache-v3 || ! -f $theme_dir/gtk.css || ! -f $theme_dir/body.css ]]; then
     write_gtk_css "$theme_dir/body.css"
     {
         if [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]]; then
@@ -603,7 +609,7 @@ if [[ ! -f $theme_dir/.meowos-cache-v2 || ! -f $theme_dir/gtk.css || ! -f $theme
     else
         rm -f "$theme_dir/gtk-dark.css.tmp"
     fi
-    write_if_changed "$theme_dir/.meowos-cache-v2" <<<'2'
+    write_if_changed "$theme_dir/.meowos-cache-v3" <<<'3'
 fi
 strip_gtk3_for_gtk4 "$theme_dir/body.css" "$gtk4_dir/gtk.css.tmp"
 if ! cmp -s "$gtk4_dir/gtk.css.tmp" "$gtk4_dir/gtk.css"; then
