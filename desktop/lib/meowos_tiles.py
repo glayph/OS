@@ -16,8 +16,8 @@ CATALOG = {
     'airplane': ('Airplane', 'airplane-mode-symbolic', 2),
     'screenshot': ('Screenshot', 'camera-photo-symbolic', 2),
     'performance': ('Effects', 'preferences-system-symbolic', 2),
-    'tasks': ('Tasks', 'utilities-system-monitor-symbolic', 1),
-    'wallpaper': ('Wallpaper', 'preferences-desktop-wallpaper-symbolic', 1),
+    'tasks': ('Tasks', 'view-list-symbolic', 1),
+    'wallpaper': ('Wallpaper', 'image-x-generic-symbolic', 1),
 }
 DEFAULT = [[name, CATALOG[name][2]] for name in (
     'wifi', 'bluetooth', 'focus', 'dark', 'night', 'mute', 'mic', 'awake', 'screenshot', 'performance')]

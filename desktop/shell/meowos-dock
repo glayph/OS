@@ -352,6 +352,12 @@ def css(current):
     .cos .cos-flyout button.chip:checked {{ background: {tint}; }}
     .cos .cos-flyout button.chip:checked label {{ color: {on_tint}; }}
     """
+    # After the surface styles, whose larger shadow was cut off by the dock's 8px margin
+    # and showed as a faint rectangle around the floating dock.
+    css_text += f"""
+    .cos .cos-dock {{ box-shadow: 0 2px 5px rgba(0,0,0,0.16), inset 0 1px 0 {shine}; }}
+    .cos .cos-dock.full {{ box-shadow: none; }}
+    """
     scale = prefs.CORNER_SCALE[chosen['corners']]
     if scale != 1:
         css_text = re.sub(r'border-radius: (\d+)px', lambda m: f'border-radius: {round(int(m[1]) * scale)}px', css_text)
