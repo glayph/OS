@@ -23,6 +23,10 @@ command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcap
 meowos-displays --login
 meowos-theme apply
 meowos-profile start
+# The shell waits for this so that its first frame is already composited (no black boxes).
+run=${XDG_RUNTIME_DIR:-/tmp}/meowos-compositor-ready
+[[ -n ${XDG_RUNTIME_DIR:-} ]] || run=$run-$(id -u)
+: >"$run"
 # Auto theme: a systemd user timer, so nothing of ours stays resident.
 systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS
 systemctl --user is-active -q meowos-auto.timer ||

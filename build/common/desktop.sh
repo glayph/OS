@@ -88,6 +88,11 @@ install -Dm644 "$D/lib/meowos_network.py" "$R/usr/local/lib/meowos/meowos_networ
 install -Dm644 "$D/lib/meowos_snap.py" "$R/usr/local/lib/meowos/meowos_snap.py"
 install -Dm644 "$D/lib/meowos_x11.py" "$R/usr/local/lib/meowos/meowos_x11.py"
 install -Dm644 "$D/lib/meowos_colors.py" "$R/usr/local/lib/meowos/meowos_colors.py"
+install -Dm644 "$D/lib/meowos_session.py" "$R/usr/local/lib/meowos/meowos_session.py"
+install -Dm755 "$D/shell/meowos-splash" "$R/usr/local/bin/meowos-splash"
+# Ubuntu sources Xsession.d, Arch sources xinitrc.d: the splash must start before the desktop does.
+install -Dm644 "$D/xfce-session/meowos-splash.xsession" "$R/etc/X11/Xsession.d/96meowos-splash"
+install -Dm755 "$D/xfce-session/meowos-splash.xsession" "$R/etc/X11/xinit/xinitrc.d/45-meowos-splash.sh"
 install -Dm644 "$D/lib/meowos_tiles.py" "$R/usr/local/lib/meowos/meowos_tiles.py"
 install -Dm644 "$D/lib/meowos_prefs.py" "$R/usr/local/lib/meowos/meowos_prefs.py"
 install -Dm644 "$D/lib/meowos_flyout.py" "$R/usr/local/lib/meowos/meowos_flyout.py"

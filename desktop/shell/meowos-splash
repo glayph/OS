@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Covers the screen with the wallpaper while the session starts, then fades to the desktop.
+
+It takes no input, and it always goes away: when the shell reports ready, or after a
+time limit if something failed.
+"""
+import os
+import sys
+
+import cairo
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
+import meowos_session as session  # noqa: E402
+
+LIMIT = 25.0      # seconds; never leave the user looking at a cover
+SETTLE = 0.7      # after the shell is ready, let the first frames draw
+FADE = 0.55
+
+
+def main():
+    screen = Gdk.Screen.get_default()
+    if screen is None:
+        return
+    window = Gtk.Window(type=Gtk.WindowType.POPUP)      # override-redirect: above every panel
+    window.set_title('meowos-splash')
+    window.set_app_paintable(True)
+    state = {'surface': None, 'ready': None, 'fade': None}
+    began = GLib.get_monotonic_time()
+
+    def paint_size(*_):
+        width, height = screen.get_width(), screen.get_height()
+        display = screen.get_display()
+        areas = []
+        for index in range(display.get_n_monitors()):
+            g = display.get_monitor(index).get_geometry()
+            areas.append((g.x, g.y, g.width, g.height))
+        conf = os.path.join(GLib.get_user_config_dir(), 'meowos')
+        try:
+            state['surface'] = session.cover_surface(
+                session.wallpaper_for(conf, GLib.get_user_name()), width, height, areas or [(0, 0, width, height)])
+        except (GLib.Error, TypeError, ZeroDivisionError):
+            state['surface'] = None
+        window.set_size_request(width, height)
+        window.resize(width, height)
+        window.move(0, 0)
+        window.queue_draw()
+
+    def draw(_widget, cr):
+        if state['surface'] is None:
+            cr.set_source_rgb(0.93, 0.94, 0.98)
+        else:
+            cr.set_source_surface(state['surface'], 0, 0)
+        cr.paint()
+        return True
+
+    def step():
+        now = GLib.get_monotonic_time()
+        elapsed = (now - began) / 1e6
+        if state['fade'] is None:
+            if state['ready'] is None and session.is_marked(session.SHELL):
+                state['ready'] = now
+            if elapsed > LIMIT or (state['ready'] is not None and (now - state['ready']) / 1e6 > SETTLE):
+                state['fade'] = now
+        else:
+            progress = min(1.0, (now - state['fade']) / 1e6 / FADE)
+            window.set_opacity(0.999 * (1 - progress * progress * (3 - 2 * progress)))
+            if progress >= 1:
+                Gtk.main_quit()
+                return False
+        if window.get_window() is not None:
+            window.get_window().raise_()
+        return True
+
+    window.connect('draw', draw)
+    screen.connect('size-changed', paint_size)
+    paint_size()
+    window.realize()
+    window.get_window().input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through
+    window.set_opacity(0.999)       # not fully opaque, so picom never unredirects and flickers
+    window.show_all()
+    GLib.timeout_add(30, step)
+    Gtk.main()
+
+
+if __name__ == '__main__':
+    main()

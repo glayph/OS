@@ -51,6 +51,7 @@ from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
 from meowos_x11 import DockTargetPublisher  # noqa: E402
 import meowos_prefs as prefs  # noqa: E402
 import meowos_tiles as tiles  # noqa: E402
+import meowos_session as session  # noqa: E402
 from meowos_flyout import WIDTH as FLYOUT_WIDTH, DateFlyout  # noqa: E402
 
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
@@ -2721,6 +2722,7 @@ class App(Gtk.Application):
     def __init__(self):
         super().__init__(application_id='org.meowos.Dock', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.dock = None
+        self.waiting = self.settled = 0
         self.restart_id = 0
 
     def restart_soon(self, *_):
@@ -2734,18 +2736,41 @@ class App(Gtk.Application):
 
     def do_command_line(self, command_line):
         if self.dock is None:
-            os.makedirs(CONF, exist_ok=True)
-            apply_bar_height()
-            self.dock = Dock(self)
-            self.dock.desktop = Desktop(self.dock)
-            self.dock.topbar = TopBar(self.dock)
-            self.dock.queue()
-            # Window visuals are fixed at creation, so a compositor switch needs a fresh process.
-            Gdk.Screen.get_default().connect('composited-changed', self.restart_soon)
+            if session.must_wait():
+                if not self.waiting:
+                    self.waiting = 1
+                    self.hold()
+                    GLib.timeout_add(100, self.wait_for_compositor)
+                return 0
+            self.build()
         for argument in command_line.get_arguments()[1:]:
             if argument.startswith('--') and argument[2:] in ACTIONS:
                 self.act(argument[2:])
         return 0
+
+    def build(self):
+        os.makedirs(CONF, exist_ok=True)
+        apply_bar_height()
+        self.dock = Dock(self)
+        self.dock.desktop = Desktop(self.dock)
+        self.dock.topbar = TopBar(self.dock)
+        self.dock.queue()
+        # Window visuals are fixed at creation, so a compositor switch needs a fresh process.
+        Gdk.Screen.get_default().connect('composited-changed', self.restart_soon)
+        GLib.timeout_add(250, lambda: session.mark(session.SHELL))    # after the first frames
+
+    def wait_for_compositor(self):
+        """Builds the shell once, when the login has a compositor, or after ten seconds."""
+        self.waiting += 1
+        screen = Gdk.Screen.get_default()
+        ready = session.is_marked(session.COMPOSITOR)
+        # picom takes a moment to claim the screen after its launcher returns.
+        self.settled = self.settled + 1 if ready else 0
+        if (ready and (screen.is_composited() or self.settled > 15)) or self.waiting > 100:
+            self.build()
+            self.release()
+            return False
+        return True
 
     def act(self, name):
         if name == 'menu':

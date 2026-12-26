@@ -15,6 +15,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, LightDM  # noqa: E402
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 from meowos_colors import best_foreground, palette_for  # noqa: E402
 from meowos_layout import write_theme_request  # noqa: E402
+import meowos_session as session  # noqa: E402
 
 WALL = '/usr/share/backgrounds/meowos/greeter.jpg'
 CSS = b"""
@@ -129,8 +130,13 @@ class Greeter:
                 print(f'meowos-greeter: wallpaper load failed: {error}', file=sys.stderr)
         if not wall_added:
             layers.add(Gtk.Box())
+        self.screen_size = (screen.get_width(), screen.get_height())
+        self.area = (mon_x, mon_y, width, height)
+        # The desktop's wallpaper, faded in over the login background after the password is accepted.
+        self.next_wall = Gtk.Image(no_show_all=True, halign=Gtk.Align.START, valign=Gtk.Align.START)
+        layers.add_overlay(self.next_wall)
 
-        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
+        column = self.column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER,
                          spacing=max(8, height // 36))
         clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.time, self.date = Gtk.Label(), Gtk.Label()
@@ -174,7 +180,7 @@ class Greeter:
         column.add(self.card)
         layers.add_overlay(column)
 
-        power = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=16)
+        power = self.power = Gtk.Box(spacing=6, halign=Gtk.Align.END, valign=Gtk.Align.END, margin=16)
         power.get_style_context().add_class('power-actions')
         if self.is_locked:
             self.theme_button = Gtk.Button(tooltip_text=self.theme_button_tip(), can_focus=True)
@@ -374,6 +380,67 @@ class Greeter:
 
         self._anim_id = GLib.timeout_add(16, frame)
 
+    def desktop_picture(self):
+        """The user's wallpaper if the greeter may read it, otherwise the default for the theme."""
+        try:
+            conf = os.path.join(pwd.getpwnam(self.user).pw_dir, '.config', 'meowos')
+        except KeyError:
+            conf = ''
+        path = session.wallpaper_for(conf, self.user)
+        width, height = self.screen_size
+        return session.cover_surface(path, width, height, [self.area])
+
+    def leave(self):
+        """Card and clock lift away while the desktop's wallpaper fades in, then the session starts."""
+        picture = None
+        if not self.is_locked:          # unlocking returns to open windows, not to bare wallpaper
+            try:
+                picture = self.desktop_picture()
+                x, y, width, height = self.area
+                self.next_wall.set_from_pixbuf(Gdk.pixbuf_get_from_surface(picture, x, y, width, height))
+                self.next_wall.set_opacity(0)
+                self.next_wall.show()
+            except (GLib.Error, TypeError, ZeroDivisionError, OSError) as error:
+                print(f'meowos-greeter: transition picture unavailable: {error}', file=sys.stderr)
+        began = GLib.get_monotonic_time()
+        top = self.column.get_margin_top()
+
+        def frame():
+            progress = min(1.0, (GLib.get_monotonic_time() - began) / 450000)
+            eased = progress * progress * (3 - 2 * progress)
+            self.column.set_opacity(max(0.0, 1 - eased * 1.4))
+            self.power.set_opacity(max(0.0, 1 - eased * 1.4))
+            # A negative bottom margin lifts the centred column by half as much.
+            self.column.set_margin_bottom(int(80 * eased))
+            self.next_wall.set_opacity(eased)
+            if progress < 1:
+                return True
+            GLib.timeout_add(40, self.start_session, picture, top)
+            return False
+        GLib.timeout_add(16, frame)
+
+    def start_session(self, picture, _top):
+        if picture is not None:
+            try:
+                session.set_root_picture(picture)     # stays on screen while the desktop loads
+            except Exception as error:                # a missing nicety must never block login
+                print(f'meowos-greeter: root picture not set: {error}', file=sys.stderr)
+        try:
+            self.ldm.start_session_sync('xfce')
+        except GLib.Error as error:
+            print(error.message, file=sys.stderr)
+            self.next_wall.hide()
+            self.column.set_opacity(1)
+            self.power.set_opacity(1)
+            self.column.set_margin_bottom(0)
+            self.message.get_style_context().add_class('error')
+            self.message.set_text('Could not start session. Try again.')
+            self.entry.set_text('')
+            self.entry.set_sensitive(True)
+            self.entry.grab_focus()
+            self.start_auth()
+        return False
+
     def prompt(self, _ldm, _text, _kind):
         if self.secret is not None:
             secret, self.secret = self.secret, None
@@ -394,18 +461,8 @@ class Greeter:
 
     def complete(self, _ldm):
         if self.ldm.get_is_authenticated():
-            try:
-                self.ldm.start_session_sync('xfce')
-                return
-            except GLib.Error as error:
-                print(error.message, file=sys.stderr)
-                self.message.get_style_context().add_class('error')
-                self.message.set_text('Could not start session. Try again.')
-                self.entry.set_text('')
-                self.entry.set_sensitive(True)
-                self.entry.grab_focus()
-                self.start_auth()
-                return
+            self.leave()
+            return
         self.message.get_style_context().add_class('error')
         self.message.set_text('Wrong password. Try again.')
         self.entry.set_text('')
