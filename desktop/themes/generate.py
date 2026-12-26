@@ -189,7 +189,7 @@ def generate_xfwm4() -> None:
             "title_shadow_inactive=false\n"
             "button_offset=10\n"
             "button_spacing=2\n"
-            "button_layout=CHM|O\n"
+            "button_layout=CHM|\n"
             "title_vertical_offset_active=1\n"
             "title_vertical_offset_inactive=1\n"
             "shadow_delta_height=4\n"
