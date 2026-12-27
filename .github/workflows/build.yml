@@ -103,6 +103,35 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Arch boot of ${{ github.sha }}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" boot-shots
 
+  # Boot the Debian image in a virtual machine and keep pictures of what appears (branch boot-shots).
+  boot-debian:
+    needs: [debian]
+    # Run even if the other architecture failed.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso-debian-x86_64
+          path: iso
+      - name: Boot and take screenshots
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q qemu-system-x86 socat imagemagick
+          sudo chmod 666 /dev/kvm
+          bash tests/boot-shots.sh iso/*.iso shots
+      - name: Publish the screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots
+          git init -q -b boot-shots-debian
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Debian boot of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" boot-shots-debian
+
   release:
     needs: [arch, debian]
     # Publish whatever built successfully, even if one base failed.
