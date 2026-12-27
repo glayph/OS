@@ -16,6 +16,8 @@ DS = json.loads((HERE / "design-system.json").read_text())
 
 H = DS["dimensions"]["titlebar_height"]   # 28px
 B = DS["dimensions"]["window_border"]     # 1px
+GRIP = DS["dimensions"]["window_grip"]     # width of the frame the pointer can resize by
+CORNER = 16                                # a bottom corner is wider, to resize both ways
 SZ = 18
 RADIUS_TOP = DS["radii"]["xfwm_top"]      # 8px
 SS = 4
@@ -97,6 +99,20 @@ def make_title_slice(bg_hex: str, top_hi: str, border_hex: str) -> Image.Image:
         px[x, 0] = bd
         px[x, 1] = th
         px[x, H - 1] = (*blend(hex_to_rgb(bg_hex), hex_to_rgb(border_hex), 0.3), 255)
+    return img
+
+
+def make_grip_img(width: int, height: int, edges: str, bg_hex: str, border_hex: str) -> Image.Image:
+    """A piece of the resize frame with a B px outline on the named outer edges (l, r, b)."""
+    img = Image.new("RGBA", (width, height), (*hex_to_rgb(bg_hex), 255))
+    draw = ImageDraw.Draw(img)
+    line = (*hex_to_rgb(border_hex), 255)
+    if "l" in edges:
+        draw.rectangle((0, 0, B - 1, height - 1), fill=line)
+    if "r" in edges:
+        draw.rectangle((width - B, 0, width - 1, height - 1), fill=line)
+    if "b" in edges:
+        draw.rectangle((0, height - B, width - 1, height - 1), fill=line)
     return img
 
 
@@ -200,15 +216,16 @@ def generate_xfwm4() -> None:
             "show_app_icon=false\n"
         )
 
+        # xfwm4 resizes only where the frame is drawn. A 1 px frame could hardly be grabbed, so the
+        # sides and bottom are GRIP px: the outline, then the window's own background colour.
         for state, bg, hi in (("active", bg_act, hi_act), ("inactive", bg_ina, hi_ina)):
             title_img = make_title_slice(bg, hi, border)
             for i in range(1, 6):
                 write_xpm_from_image(out / f"title-{i}-{state}.xpm", title_img)
-            write_xpm_from_image(out / f"left-{state}.xpm", make_solid_img(B, 4, border))
-            write_xpm_from_image(out / f"right-{state}.xpm", make_solid_img(B, 4, border))
-            write_xpm_from_image(out / f"bottom-{state}.xpm", make_solid_img(4, B, border))
-            write_xpm_from_image(out / f"bottom-left-{state}.xpm", make_solid_img(B, B, border))
-            write_xpm_from_image(out / f"bottom-right-{state}.xpm", make_solid_img(B, B, border))
+            for name, width, height, edges in (
+                    ("left", GRIP, 4, "l"), ("right", GRIP, 4, "r"), ("bottom", 4, GRIP, "b"),
+                    ("bottom-left", CORNER, GRIP, "lb"), ("bottom-right", CORNER, GRIP, "rb")):
+                write_xpm_from_image(out / f"{name}-{state}.xpm", make_grip_img(width, height, edges, bg, border))
             write_xpm_from_image(out / f"top-left-{state}.xpm", make_corner_top("left", bg, border, hi))
             write_xpm_from_image(out / f"top-right-{state}.xpm", make_corner_top("right", bg, border, hi))
 

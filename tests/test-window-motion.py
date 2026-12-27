@@ -50,7 +50,7 @@ assert "Gtk.Revealer" not in dock and "add_tick_callback(self.animate)" not in d
 
 # Alt+Tab and Super+Tab open while their hotkey still holds the keyboard: never close on one refusal.
 windows = (ROOT / "desktop/shell/meowos_windows.py").read_text(encoding="utf-8")
-assert windows.count("seat.grab(win.get_window()") == 1 and windows.count("grab_when_free(") == 3
+assert windows.count("seat.grab(win.get_window()") == 1 and windows.count("grab_when_free(") == 4
 
 motion = design["motion"]
 assert motion["open_duration_s"] == 0.12

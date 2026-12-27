@@ -21,23 +21,27 @@ class Rect:
 ZONES = ("left", "right", "maximize", "top-left", "top-right", "bottom-left", "bottom-right")
 
 
-def zone_at(x, y, area, edge=22):
+def zone_at(x, y, area, edge=22, corner=None):
     """Return the snap zone for a global logical pointer position."""
     if area.width <= 0 or area.height <= 0:
         return None
     edge = max(1, int(edge))
+    # Like Windows, a corner reaches further along the edge than the edge zone is deep.
+    corner = max(edge, min(100, area.height // 6) if corner is None else int(corner))
     left = x <= area.x + edge
     right = x >= area.right - edge - 1
     top = y <= area.y + edge
     bottom = y >= area.bottom - edge - 1
 
-    if top and left:
+    near_top, near_bottom = y <= area.y + corner, y >= area.bottom - corner - 1
+    near_left, near_right = x <= area.x + corner, x >= area.right - corner - 1
+    if (top and near_left) or (left and near_top):
         return "top-left"
-    if top and right:
+    if (top and near_right) or (right and near_top):
         return "top-right"
-    if bottom and left:
+    if (bottom and near_left) or (left and near_bottom):
         return "bottom-left"
-    if bottom and right:
+    if (bottom and near_right) or (right and near_bottom):
         return "bottom-right"
     if top:
         return "maximize"
@@ -46,6 +50,20 @@ def zone_at(x, y, area, edge=22):
     if right:
         return "right"
     return None
+
+
+# The zone that fills the space next to a freshly snapped window.
+PARTNER = {"left": "right", "right": "left", "top-left": "top-right", "top-right": "top-left",
+           "bottom-left": "bottom-right", "bottom-right": "bottom-left"}
+
+
+def client_rect(target, extents):
+    """What to request so that a window with `extents` (left, right, top, bottom) fills `target`.
+
+    The position is the frame's corner (NorthWest gravity); the size is the client's.
+    """
+    left, right, top, bottom = extents
+    return Rect(target.x, target.y, max(1, target.width - left - right), max(1, target.height - top - bottom))
 
 
 def rect_for_zone(zone, area):

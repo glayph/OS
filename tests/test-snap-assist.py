@@ -38,3 +38,11 @@ else:
     raise AssertionError("invalid zones must be rejected")
 
 print("snap assist geometry: PASS")
+
+# The frame is added around the requested client size, so it has to be taken off first.
+from meowos_snap import PARTNER, client_rect  # noqa: E402
+
+assert client_rect(Rect(0, 25, 640, 731), (5, 5, 28, 5)) == Rect(0, 25, 630, 698)
+assert all(PARTNER[PARTNER[zone]] == zone for zone in PARTNER)
+assert zone_at(5, 60, area) == "top-left" and zone_at(995, 740, area) == "bottom-right"
+print("snap assist frame and partner zones: PASS")

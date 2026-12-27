@@ -21,7 +21,8 @@ try:
 except (ValueError, ImportError):      # optional: xfwm4 keeps its own Alt+Tab then
     Keybinder = None
 
-THUMB_W, THUMB_H = 220, 138
+THUMB_W, THUMB_H = 208, 130
+TITLE_H = 28                # the title row under a thumbnail
 MAX_THUMBNAILS = 32
 SKIP = ('WNCK_WINDOW_DOCK', 'WNCK_WINDOW_DESKTOP')
 
@@ -54,7 +55,7 @@ def bind_soon(key, handler, tries=10):
     GLib.timeout_add(500, attempt, tries)
 
 
-def grab_when_free(owner, win, capabilities, give_up=None):
+def grab_when_free(owner, win, capabilities, give_up=None, owner_events=False):
     """Grabs input for `win`, retrying while the hotkey that opened it is still held.
 
     While Tab is down, the hotkey's own grab makes ours fail with "already grabbed". Closing on
@@ -67,7 +68,7 @@ def grab_when_free(owner, win, capabilities, give_up=None):
     def attempt():
         if owner.win is not win:            # closed in the meantime
             return False
-        if seat.grab(win.get_window(), capabilities, True, None, None, None) == Gdk.GrabStatus.SUCCESS:
+        if seat.grab(win.get_window(), capabilities, owner_events, None, None, None) == Gdk.GrabStatus.SUCCESS:
             return False
         if give_up is not None and GLib.get_monotonic_time() - began > give_up * 1000000:
             owner.close()
@@ -89,8 +90,44 @@ class Thumbnails:
         self.order = []            # most recently used window ids
         self.active_timer = 0
         self.active_xid = None
+        self.queue = []            # window ids waiting for a fresh picture
+        self.idle = 0
+        self.redraw = None
+        screen.connect('window-opened', self.on_opened)
         screen.connect('active-window-changed', self.on_active)
         screen.connect('window-closed', self.on_closed)
+
+    def on_opened(self, _screen, window):
+        # A window that never had the focus would otherwise only ever show its icon.
+        if usable(window):
+            GLib.timeout_add(700, self._grab_new, window.get_xid())
+
+    def _grab_new(self, xid):
+        self.grab_xid(xid)
+        return False
+
+    def refresh(self, windows, redraw):
+        """Fresh pictures of `windows`, without holding up the overview that asked for them."""
+        self.redraw = redraw
+        self.queue = [w.get_xid() for w in windows if not w.is_minimized()]
+        if self.queue and not self.idle:
+            self.idle = GLib.timeout_add(20, self._grab_next)
+
+    def cancel_refresh(self):
+        self.queue, self.redraw = [], None
+        if self.idle:
+            GLib.source_remove(self.idle)
+            self.idle = 0
+
+    def _grab_next(self):
+        if self.queue:
+            self.grab_xid(self.queue.pop(0))
+            if self.redraw:
+                self.redraw()
+        if self.queue:
+            return True
+        self.idle = 0
+        return False
 
     def on_active(self, screen, previous):
         active = screen.get_active_window()
@@ -167,33 +204,81 @@ class Thumbnails:
         return first + list(windows.values())
 
 
-def draw_card(cr, widget, window, pixbuf, x, y, dark, note=''):
-    """A thumbnail with the window title under it, at (x, y)."""
+def draw_card(cr, widget, window, pixbuf, x, y, dark, note='', w=THUMB_W, h=THUMB_H):
+    """A thumbnail fitted into (w, h) with the app icon and window title under it."""
     fg = (0.95, 0.95, 1.0) if dark else (0.08, 0.09, 0.17)
-    rounded(cr, x, y, THUMB_W, THUMB_H, 10)
+    rounded(cr, x, y, w, h, 8)
     cr.set_source_rgba(*fg, 0.06)
     cr.fill()
     if pixbuf is not None:
-        px, py = x + (THUMB_W - pixbuf.get_width()) // 2, y + (THUMB_H - pixbuf.get_height()) // 2
+        scale = min(w / pixbuf.get_width(), h / pixbuf.get_height())
+        pw, ph = pixbuf.get_width() * scale, pixbuf.get_height() * scale
         cr.save()
-        rounded(cr, px, py, pixbuf.get_width(), pixbuf.get_height(), 8)
+        rounded(cr, x + (w - pw) / 2, y + (h - ph) / 2, pw, ph, 6)
         cr.clip()
-        Gdk.cairo_set_source_pixbuf(cr, pixbuf, px, py)
+        cr.translate(x + (w - pw) / 2, y + (h - ph) / 2)
+        cr.scale(scale, scale)
+        Gdk.cairo_set_source_pixbuf(cr, pixbuf, 0, 0)
         cr.paint()
         cr.restore()
     else:
         icon = window.get_icon()
         if icon is not None:
-            Gdk.cairo_set_source_pixbuf(cr, icon, x + (THUMB_W - icon.get_width()) // 2,
-                                        y + (THUMB_H - icon.get_height()) // 2)
+            Gdk.cairo_set_source_pixbuf(cr, icon, x + (w - icon.get_width()) // 2, y + (h - icon.get_height()) // 2)
             cr.paint()
     layout = widget.create_pango_layout((note + ' · ' if note else '') + window.get_name())
-    layout.set_width((THUMB_W - 8) * Pango.SCALE)
+    layout.set_font_description(Pango.FontDescription('Inter 9'))
     layout.set_ellipsize(Pango.EllipsizeMode.END)
-    layout.set_alignment(Pango.Alignment.CENTER)
+    mini = window.get_mini_icon()
+    icon_w = mini.get_width() + 6 if mini is not None else 0
+    layout.set_width(max(1, int(w - icon_w - 4)) * Pango.SCALE)
+    text_w, text_h = layout.get_pixel_size()
+    left = x + max(2, (w - icon_w - text_w) // 2)
+    if mini is not None:
+        Gdk.cairo_set_source_pixbuf(cr, mini, left, y + h + (TITLE_H - mini.get_height()) // 2)
+        cr.paint()
+    layout.set_width(-1 if text_w <= w - icon_w - 4 else max(1, int(w - icon_w - 4)) * Pango.SCALE)
     cr.set_source_rgba(*fg, 0.9)
-    cr.move_to(x + 4, y + THUMB_H + 8)
+    cr.move_to(left + icon_w, y + h + (TITLE_H - text_h) // 2)
     PangoCairo.show_layout(cr, layout)
+
+
+def grid(count, max_w, max_h, card_w, card_h, gap, per_row):
+    """(columns, card width, card height) of the largest grid, at most full size, that fits."""
+    count = max(1, count)
+    best = (min(count, per_row), 64, 40)
+    for columns in range(min(count, per_row), 0, -1):
+        rows = math.ceil(count / columns)
+        scale = min(1.0, (max_w - (columns - 1) * gap) / (columns * card_w),
+                    (max_h - (rows - 1) * gap - rows * TITLE_H) / (rows * card_h))
+        if scale * card_w > best[1]:
+            best = (columns, int(scale * card_w), int(scale * card_h))
+    return best
+
+
+def pointer_monitor():
+    display = Gdk.Display.get_default()
+    pointer = display.get_default_seat().get_pointer()
+    monitor = None
+    if pointer is not None:
+        _screen, px, py = pointer.get_position()
+        monitor = display.get_monitor_at_point(px, py)
+    return monitor or display.get_primary_monitor() or display.get_monitor(0)
+
+
+def place_panel(win, centre_in, width, height):
+    """Puts a panel window of (width, height) in the middle of `centre_in`."""
+    win.resize(width, height)
+    win.move(centre_in.x + (centre_in.width - width) // 2, centre_in.y + (centre_in.height - height) // 2)
+    gdk_win = win.get_window()
+    if gdk_win is not None and not win.get_screen().is_composited():
+        # No alpha without a compositor: cut the corners off the window itself.
+        region = cairo.Region(cairo.RectangleInt(0, 16, width, max(1, height - 32)))
+        for row in range(16):
+            inset = 16 - int((256 - (16 - row - 0.5) ** 2) ** 0.5)
+            region.union(cairo.RectangleInt(inset, row, width - 2 * inset, 1))
+            region.union(cairo.RectangleInt(inset, height - 1 - row, width - 2 * inset, 1))
+        gdk_win.shape_combine_region(region, 0, 0)
 
 
 def overlay_window(title):
@@ -207,19 +292,6 @@ def overlay_window(title):
     return win
 
 
-def paint_dimmed(cr, pixbuf, amount):
-    if pixbuf is not None:
-        cr.set_operator(cairo.OPERATOR_SOURCE)
-        Gdk.cairo_set_source_pixbuf(cr, pixbuf, 0, 0)
-        cr.paint()
-        cr.set_operator(cairo.OPERATOR_OVER)
-    else:
-        cr.set_operator(cairo.OPERATOR_SOURCE)
-    cr.set_source_rgba(0.01, 0.01, 0.04, amount)
-    cr.paint()
-    cr.set_operator(cairo.OPERATOR_OVER)
-
-
 def paint_panel(cr, width, height, dark, alpha=1.0, clear=True):
     if clear:
         cr.set_operator(cairo.OPERATOR_SOURCE)
@@ -228,7 +300,7 @@ def paint_panel(cr, width, height, dark, alpha=1.0, clear=True):
     cr.set_operator(cairo.OPERATOR_OVER)
     rounded(cr, 0.5, 0.5, width - 1, height - 1, 18)
     base = (0.12, 0.13, 0.22) if dark else (0.98, 0.98, 1.0)
-    cr.set_source_rgba(*base, 0.94 * alpha)
+    cr.set_source_rgba(*base, 0.96 * alpha)
     cr.fill_preserve()
     cr.set_source_rgba(1, 1, 1, (0.14 if dark else 0.9) * alpha)
     cr.set_line_width(1)
@@ -343,14 +415,7 @@ class Preview:
             # the activation debounce has produced a new cached image.
             pixbuf = self.thumbs.cache.get(window.get_xid())
             note = 'Minimized' if window.is_minimized() else ''
-            if scale < 1.0:
-                cr.save()
-                cr.translate(x, self.PAD)
-                cr.scale(scale, scale)
-                draw_card(cr, widget, window, pixbuf, 0, 0, dark, note)
-                cr.restore()
-            else:
-                draw_card(cr, widget, window, pixbuf, x, self.PAD, dark, note)
+            draw_card(cr, widget, window, pixbuf, x, self.PAD, dark, note, self.card_w, card_h)
             if index == self.hover:        # close button
                 cx, cy = x + self.card_w - 12, self.PAD + 12
                 cr.arc(cx, cy, 9, 0, 2 * math.pi)
@@ -401,8 +466,8 @@ class Preview:
 
 
 class Switcher:
-    """Alt+Tab: the highlight glides between cards and the panel fades in."""
-    PAD, GAP, PER_ROW = 18, 14, 5
+    """Alt+Tab: a small panel of window previews on the monitor in use."""
+    PAD, GAP, PER_ROW, CARD_W, CARD_H = 12, 8, 6, 184, 115
 
     def __init__(self, thumbs, is_dark, animations):
         self.thumbs = thumbs
@@ -412,7 +477,6 @@ class Switcher:
         self.items = []
         self.index = 0
         self.frames = 0
-        self.backdrop = None
         self.columns = 1
         if Keybinder is not None:
             Keybinder.init()
@@ -429,50 +493,47 @@ class Switcher:
 
     def cell(self, index):
         row, column = divmod(index, self.columns)
-        return (self.PAD + column * (THUMB_W + self.GAP), self.PAD + row * (THUMB_H + 30 + self.GAP))
+        return (self.PAD + column * (self.card_w + self.GAP),
+                self.PAD + row * (self.card_h + TITLE_H + self.GAP))
 
     def open(self, delta):
-        self.items = self.thumbs.mru()[:10]
-        if not self.items:
+        self.items = self.thumbs.mru()[:12]
+        monitor = pointer_monitor()
+        if not self.items or monitor is None:
+            self.items = []
             return
         active = self.thumbs.screen.get_active_window()
         self.index = (delta % len(self.items)) if active in self.items else 0
-        display = Gdk.Display.get_default()
-        seat = display.get_default_seat()
-        pointer = seat.get_pointer()
-        monitor = None
-        if pointer is not None:
-            _screen, px, py = pointer.get_position()
-            monitor = display.get_monitor_at_point(px, py)
-        monitor = monitor or display.get_primary_monitor() or display.get_monitor(0)
-        if monitor is None:
-            self.items = []
-            return
         area = monitor.get_geometry()
-        fit = max(1, (area.width - 2 * self.PAD) // (THUMB_W + self.GAP))
-        self.columns = min(len(self.items), self.PER_ROW, fit)
+        self.columns, self.card_w, self.card_h = grid(
+            len(self.items), area.width * 9 // 10 - 2 * self.PAD, area.height * 8 // 10,
+            self.CARD_W, self.CARD_H, self.GAP, self.PER_ROW)
         rows = math.ceil(len(self.items) / self.columns)
-        width = 2 * self.PAD + self.columns * (THUMB_W + self.GAP) - self.GAP
-        height = 2 * self.PAD + rows * (THUMB_H + 30 + self.GAP) - self.GAP
+        width = 2 * self.PAD + self.columns * (self.card_w + self.GAP) - self.GAP
+        height = 2 * self.PAD + rows * (self.card_h + TITLE_H + self.GAP) - self.GAP
         self.glide = list(self.cell(0 if active in self.items else self.index))
         self.shown = GLib.get_monotonic_time()
-        # Do not synchronously read the entire desktop on the GTK event thread.
-        # In an uncomposited session the dim layer is intentionally opaque.
-        self.backdrop = None
-        self.panel = ((area.width - width) // 2, (area.height - height) // 2, width, height)
+        self.moved = None          # hovering selects only once the pointer really moves
         win = overlay_window('meowos-switcher')
-        win.set_default_size(area.width, area.height)
-        win.add_events(Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.KEY_RELEASE_MASK)
+        win.add_events(Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.KEY_RELEASE_MASK
+                       | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
         win.connect('draw', self.draw)
         win.connect('key-press-event', self.key)
         win.connect('key-release-event', self.release)
-        win.move(area.x, area.y)
+        win.connect('motion-notify-event', self.motion)
+        win.connect('button-press-event', self.click)
+        # A quick Alt+Tab only switches windows: the panel appears if Alt stays held.
+        win.set_opacity(0 if self.animations() else 1)
+        place_panel(win, area, width, height)
         win.show_all()
+        place_panel(win, area, width, height)
         self.win = win
+        self.thumbs.refresh(self.items, win.queue_draw)
         # No time limit: releasing Alt always ends the switcher (see frame).
-        grab_when_free(self, win, Gdk.SeatCapabilities.KEYBOARD)
+        grab_when_free(self, win, Gdk.SeatCapabilities.ALL)
         if self.frames:
             GLib.source_remove(self.frames)
+        self.last_frame = self.shown
         self.frames = GLib.timeout_add(16, self.frame)
 
     def frame(self):
@@ -488,39 +549,59 @@ class Switcher:
         if not mask & Gdk.ModifierType.MOD1_MASK:
             self.commit()
             return False
-        age = (GLib.get_monotonic_time() - self.shown) / 160000
-        alpha = min(1, age) if self.animations() else 1
+        now = GLib.get_monotonic_time()
+        elapsed, self.last_frame = (now - self.last_frame) / 1000000, now
+        if self.animations():
+            self.win.set_opacity(max(0.0, min(1.0, ((now - self.shown) / 1000 - 60) / 90)))
         target = self.cell(self.index)
-        settled = abs(target[0] - self.glide[0]) <= 0.5 and abs(target[1] - self.glide[1]) <= 0.5
-        if not settled:
-            ease = 0.28 if self.animations() else 1
+        if abs(target[0] - self.glide[0]) > 0.5 or abs(target[1] - self.glide[1]) > 0.5:
+            # Time based: the highlight takes as long on a slow machine as on a fast one.
+            ease = 1 - math.exp(-elapsed * 28) if self.animations() else 1
             for axis in (0, 1):
                 self.glide[axis] += (target[axis] - self.glide[axis]) * ease
-        else:
-            self.glide[0], self.glide[1] = target[0], target[1]
-        if alpha < 1 or not settled:
+            self.win.queue_draw()
+        elif tuple(self.glide) != target:
+            self.glide = list(target)
             self.win.queue_draw()
         return True
 
     def draw(self, widget, cr):
         dark = self.is_dark()
-        age = (GLib.get_monotonic_time() - self.shown) / 160000
-        alpha = min(1, age) if self.animations() else 1
-        left, top, width, height = self.panel
-        paint_dimmed(cr, self.backdrop, 0.55 * alpha)
-        cr.translate(left, top)
-        paint_panel(cr, width, height, dark, alpha, clear=False)
-        if alpha < 1:
-            cr.push_group()
+        paint_panel(cr, widget.get_allocated_width(), widget.get_allocated_height(), dark)
         x, y = self.glide
-        rounded(cr, x - 7, y - 7, THUMB_W + 14, THUMB_H + 42, 14)
-        cr.set_source_rgba(0.45, 0.40, 1.0, 0.24)
-        cr.fill()
+        rounded(cr, x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 6, 11)
+        cr.set_source_rgba(0.45, 0.40, 1.0, 0.22)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.55, 0.50, 1.0, 0.95)
+        cr.set_line_width(1.5)
+        cr.stroke()
         for index, window in enumerate(self.items):
-            draw_card(cr, widget, window, self.thumbs.cache.get(window.get_xid()), *self.cell(index), dark)
-        if alpha < 1:
-            cr.pop_group_to_source()
-            cr.paint_with_alpha(alpha)
+            draw_card(cr, widget, window, self.thumbs.cache.get(window.get_xid()), *self.cell(index), dark,
+                      'Minimized' if window.is_minimized() else '', self.card_w, self.card_h)
+        return True
+
+    def index_at(self, x, y):
+        for index in range(len(self.items)):
+            left, top = self.cell(index)
+            if left <= x < left + self.card_w and top <= y < top + self.card_h + TITLE_H:
+                return index
+        return -1
+
+    def motion(self, _widget, event):
+        if self.moved is None:
+            self.moved = (event.x_root, event.y_root)
+        elif (event.x_root, event.y_root) != self.moved:
+            index = self.index_at(event.x, event.y)
+            if index >= 0 and index != self.index:
+                self.index = index
+                self.win.queue_draw()
+        return True
+
+    def click(self, _widget, event):
+        index = self.index_at(event.x, event.y)
+        if index >= 0:
+            self.index = index
+            self.commit()
         return True
 
     def key(self, _widget, event):
@@ -556,7 +637,7 @@ class Switcher:
         if self.frames:
             GLib.source_remove(self.frames)
             self.frames = 0
-        self.backdrop = None
+        self.thumbs.cancel_refresh()
         self.items = []
         if self.win is not None:
             Gdk.Display.get_default().get_default_seat().ungrab()
@@ -565,13 +646,13 @@ class Switcher:
 
 
 class TaskView:
-    """Super+Tab: the windows of this desktop, with a strip of all desktops below.
+    """Super+Tab: a compact panel with this desktop's windows and a strip of all desktops.
 
-    Click a window or desktop to go there, drag a window onto a desktop to move it,
-    Ctrl+Super+arrows stay with the window manager.
+    Click a window or desktop to go there, drag a window onto a desktop to move it, click
+    outside to leave. Ctrl+Super+arrows stay with the window manager.
     """
-    CARD_W, CARD_H, GAP = THUMB_W, THUMB_H + 30, 26
-    DESK_W, DESK_H = 172, 104
+    PAD, GAP, PER_ROW, CARD_W, CARD_H = 14, 10, 5, THUMB_W, THUMB_H
+    DESK_W, DESK_H, DESK_GAP = 104, 52, 8
 
     def __init__(self, thumbs, is_dark):
         self.thumbs = thumbs
@@ -582,7 +663,6 @@ class TaskView:
         self.dragging = None
         self.pressed = None
         self.selected = 0
-        self.backdrop = None
         self.last_hover = (None, None)
         self.redraw_timer = 0
         self.snapshot_mru = []
@@ -600,14 +680,7 @@ class TaskView:
         self.close() if self.win else self.open()
 
     def open(self):
-        display = Gdk.Display.get_default()
-        seat = display.get_default_seat()
-        pointer = seat.get_pointer()
-        monitor = None
-        if pointer is not None:
-            _screen, px, py = pointer.get_position()
-            monitor = display.get_monitor_at_point(px, py)
-        monitor = monitor or display.get_primary_monitor() or display.get_monitor(0)
+        monitor = pointer_monitor()
         if monitor is None:
             return
         self.area = monitor.get_geometry()
@@ -615,10 +688,9 @@ class TaskView:
         self.selected = 0
         self.dragging = None
         self.pressed = None
+        self.pointer = (-1, -1)
         self.last_hover = (None, None)
-        self.backdrop = None
         win = overlay_window('meowos-taskview')
-        win.set_default_size(self.area.width, self.area.height)
         win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
                        | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.KEY_PRESS_MASK)
         win.connect('draw', self.draw)
@@ -626,9 +698,11 @@ class TaskView:
         win.connect('button-press-event', self.press)
         win.connect('button-release-event', self.drop)
         win.connect('motion-notify-event', self.motion)
-        win.move(self.area.x, self.area.y)
-        win.show_all()
         self.win = win
+        self.relayout()
+        win.show_all()
+        self.relayout()
+        self.thumbs.refresh(self.snapshot_mru, win.queue_draw)
         grab_when_free(self, win, Gdk.SeatCapabilities.ALL, give_up=3)
 
     def current(self):
@@ -653,114 +727,95 @@ class TaskView:
             elif workspace in self.workspace_windows:
                 self.workspace_windows[workspace].append(window)
 
+    def relayout(self):
+        """Sizes the panel to what it shows, so that it covers no more screen than needed."""
+        found = self.windows(self.current())
+        max_w = self.area.width * 9 // 10 - 2 * self.PAD
+        self.columns, self.card_w, self.card_h = grid(
+            len(found), max_w, self.area.height * 8 // 10 - self.DESK_H - 40,
+            self.CARD_W, self.CARD_H, self.GAP, self.PER_ROW)
+        slots = len(self.workspaces) + 1
+        self.desk_w = min(self.DESK_W, (max_w - (slots - 1) * self.DESK_GAP) // slots)
+        strip = slots * (self.desk_w + self.DESK_GAP) - self.DESK_GAP
+        cards = min(self.columns, len(found)) * (self.card_w + self.GAP) - self.GAP if found else 260
+        rows = math.ceil(len(found) / self.columns) if found else 0
+        self.cards_h = rows * (self.card_h + TITLE_H + self.GAP) - self.GAP if found else 56
+        self.width = 2 * self.PAD + max(strip, cards)
+        self.height = 2 * self.PAD + self.cards_h + 12 + self.DESK_H + 20
+        place_panel(self.win, self.area, self.width, self.height)
+
     def on_window_change(self, *_args):
         if self.win is not None:
             self.refresh_snapshot()
+            self.relayout()
             self.win.queue_draw()
 
     def on_workspace_change(self, *_args):
-        if self.win is not None:
-            self.win.queue_draw()
+        self.on_window_change()
 
     def draw(self, widget, cr):
-        dark = True                # the backdrop is dimmed in both themes
-        fg = (0.95, 0.95, 1.0)
-        width, height = self.area.width, self.area.height
-        paint_dimmed(cr, self.backdrop, 0.68)
+        dark = self.is_dark()
+        fg = (0.95, 0.95, 1.0) if dark else (0.08, 0.09, 0.17)
+        paint_panel(cr, self.width, self.height, dark)
         self.hits = []
-
-        workspaces = self.workspaces
         current = self.current()
-        found = self.workspace_windows.get(current, []) if current is not None else []
-        columns = max(1, min(len(found), (width - 80) // (self.CARD_W + self.GAP)))
-        rows = math.ceil(len(found) / columns) if found else 0
-        avail_h = max(80, height - self.DESK_H - 110)
-        card_gap = self.GAP
-        if rows > 0 and rows * (self.CARD_H + card_gap) - card_gap > avail_h:
-            card_gap = max(12, self.GAP // 2)
-            card_h = max(60, (avail_h - (rows - 1) * card_gap) // rows)
-            card_scale = min(1.0, card_h / self.CARD_H)
-            card_w = max(80, int(self.CARD_W * card_scale))
-            card_h = int(self.CARD_H * card_scale)
-        else:
-            card_scale, card_w, card_h = 1.0, self.CARD_W, self.CARD_H
-        top = max(40, (height - self.DESK_H - 90 - rows * (card_h + card_gap) + card_gap) // 2)
+        found = self.windows(current)
         for index, window in enumerate(found):
-            row, column = divmod(index, columns)
-            in_row = min(columns, len(found) - row * columns)
-            x = (width - in_row * (card_w + card_gap) + card_gap) // 2 + column * (card_w + card_gap)
-            y = top + row * (card_h + card_gap)
-            box = (x - 8, y - 8, card_w + 16, card_h + 16)
+            row, column = divmod(index, self.columns)
+            in_row = min(self.columns, len(found) - row * self.columns)
+            x = (self.width - in_row * (self.card_w + self.GAP) + self.GAP) // 2 + column * (self.card_w + self.GAP)
+            y = self.PAD + row * (self.card_h + TITLE_H + self.GAP)
+            box = (x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 6)
             hover = self.inside(box)
-            rounded(cr, *box, 14)
-            cr.set_source_rgba(0.45, 0.40, 1.0, 0.28 if hover or index == self.selected else 0.07)
-            cr.fill()
-            pixbuf = self.thumbs.cache.get(window.get_xid())
-            note = 'Minimized' if window.is_minimized() else ''
-            if card_scale < 1.0:
-                cr.save()
-                cr.translate(x, y)
-                cr.scale(card_scale, card_scale)
-                draw_card(cr, widget, window, pixbuf, 0, 0, dark, note)
-                cr.restore()
-            else:
-                draw_card(cr, widget, window, pixbuf, x, y, dark, note)
+            if hover or index == self.selected:
+                rounded(cr, *box, 11)
+                cr.set_source_rgba(0.45, 0.40, 1.0, 0.22)
+                cr.fill()
+            draw_card(cr, widget, window, self.thumbs.cache.get(window.get_xid()), x, y, dark,
+                      'Minimized' if window.is_minimized() else '', self.card_w, self.card_h)
             self.hits.append((*box, 'window', window))
             if hover:
-                self.cross(cr, x + card_w - 6, y + 6, 'close', window)
+                self.cross(cr, x + self.card_w - 10, y + 10, 'close', window)
         if not found:
-            self.text(cr, widget, 'No open windows on this desktop', width // 2, height // 2 - 60, fg, 14)
+            self.text(cr, widget, 'No open windows', self.width // 2, self.PAD + 18, fg, 11)
 
-        count = len(workspaces)
-        desk_gap = 14
-        max_total_w = max(120, width - 40)
-        total_slots = count + 1
-        raw_total = total_slots * (self.DESK_W + desk_gap) - desk_gap
-        if raw_total > max_total_w:
-            desk_w = max(64, (max_total_w - (total_slots - 1) * desk_gap) // total_slots)
-        else:
-            desk_w = self.DESK_W
-        total = total_slots * (desk_w + desk_gap) - desk_gap
-        x = (width - total) // 2
-        y = height - self.DESK_H - 50
-        icon_step_x = max(16, (desk_w - 24) // 4)
-        for index, workspace in enumerate(workspaces):
-            box = (x, y, desk_w, self.DESK_H)
-            rounded(cr, *box, 12)
-            cr.set_source_rgba(*fg, 0.14 if self.inside(box) else 0.07)
+        count = len(self.workspaces)
+        slots = count + 1
+        x = (self.width - slots * (self.desk_w + self.DESK_GAP) + self.DESK_GAP) // 2
+        y = self.PAD + self.cards_h + 12
+        for index, workspace in enumerate(self.workspaces):
+            box = (x, y, self.desk_w, self.DESK_H)
+            rounded(cr, *box, 9)
+            cr.set_source_rgba(*fg, 0.14 if self.inside(box) else 0.06)
             cr.fill_preserve()
             if workspace == current:
                 cr.set_source_rgb(0.45, 0.40, 1.0)
-                cr.set_line_width(2)
+                cr.set_line_width(1.5)
                 cr.stroke()
             else:
                 cr.new_path()
-            for n, window in enumerate(self.workspace_windows.get(workspace, [])[:8]):
-                pixbuf = window.get_mini_icon()
-                if pixbuf is not None:
-                    ix = x + 12 + (n % 4) * icon_step_x
-                    iy = y + 28 + (n // 4) * 32
-                    Gdk.cairo_set_source_pixbuf(cr, pixbuf, ix, iy)
-                    cr.paint()
-            self.text(cr, widget, f'Desktop {index + 1}', x + desk_w // 2, y + self.DESK_H + 8, fg, 10)
+            icons = [w.get_mini_icon() for w in self.windows(workspace)]
+            icons = [i for i in icons if i is not None][:max(1, (self.desk_w - 8) // 20)]
+            ix = x + (self.desk_w - len(icons) * 20 + 4) // 2
+            for icon in icons:
+                Gdk.cairo_set_source_pixbuf(cr, icon, ix, y + (self.DESK_H - icon.get_height()) // 2)
+                cr.paint()
+                ix += 20
+            self.text(cr, widget, str(index + 1), x + self.desk_w // 2, y + self.DESK_H + 3, fg, 8)
             self.hits.append((*box, 'desk', workspace))
             if count > 1 and self.inside(box):
-                self.cross(cr, x + desk_w - 12, y + 12, 'remove', workspace)
-            x += desk_w + desk_gap
-        box = (x, y, desk_w, self.DESK_H)
-        rounded(cr, *box, 12)
-        cr.set_source_rgba(*fg, 0.14 if self.inside(box) else 0.05)
+                self.cross(cr, x + self.desk_w - 10, y + 10, 'remove', workspace)
+            x += self.desk_w + self.DESK_GAP
+        box = (x, y, self.desk_w, self.DESK_H)
+        rounded(cr, *box, 9)
+        cr.set_source_rgba(*fg, 0.14 if self.inside(box) else 0.04)
         cr.fill()
-        self.text(cr, widget, '+', x + desk_w // 2, y + 30, fg, 22)
-        self.text(cr, widget, 'New desktop', x + desk_w // 2, y + self.DESK_H + 8, fg, 10)
+        self.text(cr, widget, '+', x + self.desk_w // 2, y + 12, fg, 17)
         self.hits.append((*box, 'add', None))
 
         if self.dragging is not None:
-            cr.save()
-            cr.translate(self.pointer[0] - self.CARD_W // 4, self.pointer[1] - self.CARD_H // 4)
-            cr.scale(0.5, 0.5)
-            draw_card(cr, widget, self.dragging, self.thumbs.cache.get(self.dragging.get_xid()), 0, 0, dark)
-            cr.restore()
+            draw_card(cr, widget, self.dragging, self.thumbs.cache.get(self.dragging.get_xid()),
+                      self.pointer[0] - 48, self.pointer[1] - 30, dark, '', 96, 60)
         return True
 
     def inside(self, box):
@@ -768,14 +823,14 @@ class TaskView:
         return x <= self.pointer[0] < x + w and y <= self.pointer[1] < y + h
 
     def cross(self, cr, x, y, kind, value):
-        cr.arc(x, y, 10, 0, 2 * math.pi)
+        cr.arc(x, y, 9, 0, 2 * math.pi)
         cr.set_source_rgb(0.92, 0.28, 0.33)
         cr.fill()
         cr.set_source_rgb(1, 1, 1)
         cr.set_line_width(1.6)
-        for dx in (-4, 4):
-            cr.move_to(x - dx, y - 4)
-            cr.line_to(x + dx, y + 4)
+        for dx in (-3.5, 3.5):
+            cr.move_to(x - dx, y - 3.5)
+            cr.line_to(x + dx, y + 3.5)
         cr.stroke()
         self.hits.append((x - 10, y - 10, 20, 20, kind, value))
 
@@ -802,6 +857,8 @@ class TaskView:
     def _do_redraw(self):
         self.redraw_timer = 0
         if self.win is not None:
+            self.refresh_snapshot()
+            self.relayout()
             self.win.queue_draw()
         return False
 
@@ -816,12 +873,17 @@ class TaskView:
             widget.queue_draw()
 
     def press(self, _widget, event):
+        if not (0 <= event.x < self.width and 0 <= event.y < self.height):
+            self.close()
+            return True
         kind, value = self.hit(event.x, event.y)
         self.pointer = (event.x, event.y)
         self.pressed = (value, event.x, event.y) if kind == 'window' and event.button == 1 else None
         return True
 
     def drop(self, widget, event):
+        if self.win is None:
+            return True
         kind, value = self.hit(event.x, event.y)
         dragged, self.dragging, self.pressed = self.dragging, None, None
         screen = self.thumbs.screen
@@ -852,8 +914,6 @@ class TaskView:
             screen.change_workspace_count(len(workspaces) - 1)
             self.refresh_snapshot()
             self.redraw_soon()
-        else:
-            self.close()
         widget.queue_draw()
         return True
 
@@ -883,7 +943,7 @@ class TaskView:
         if self.redraw_timer:
             GLib.source_remove(self.redraw_timer)
             self.redraw_timer = 0
-        self.backdrop = None
+        self.thumbs.cancel_refresh()
         self.hits = []
         self.snapshot_mru = []
         self.workspaces = []
@@ -895,3 +955,110 @@ class TaskView:
             Gdk.Display.get_default().get_default_seat().ungrab()
             win, self.win = self.win, None
             win.destroy()
+
+
+class SnapPicker:
+    """The rest of Snap Assist: after a window takes one side, offer the others for the free side."""
+    PAD, GAP, PER_ROW, CARD_W, CARD_H = 12, 8, 3, 184, 115
+
+    def __init__(self, thumbs, is_dark):
+        self.thumbs = thumbs
+        self.is_dark = is_dark
+        self.win = None
+        self.items = []
+        self.index = 0
+        self.timeout = 0
+
+    def open(self, windows, free, place):
+        """`free` is the empty part of the screen; `place(window, time)` puts a window there."""
+        self.close()
+        self.items = windows[:6]
+        if not self.items:
+            return
+        self.place = place
+        self.index = 0
+        self.columns, self.card_w, self.card_h = grid(
+            len(self.items), free.width - 4 * self.PAD, free.height - 4 * self.PAD,
+            self.CARD_W, self.CARD_H, self.GAP, self.PER_ROW)
+        rows = math.ceil(len(self.items) / self.columns)
+        width = 2 * self.PAD + self.columns * (self.card_w + self.GAP) - self.GAP
+        height = 2 * self.PAD + rows * (self.card_h + TITLE_H + self.GAP) - self.GAP
+        win = overlay_window('meowos-snap-picker')
+        win.add_events(Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.BUTTON_PRESS_MASK
+                       | Gdk.EventMask.POINTER_MOTION_MASK)
+        win.connect('draw', self.draw)
+        win.connect('key-press-event', self.key)
+        win.connect('button-press-event', self.click)
+        win.connect('motion-notify-event', self.motion)
+        place_panel(win, free, width, height)
+        win.show_all()
+        place_panel(win, free, width, height)
+        self.win = win
+        self.thumbs.refresh(self.items, win.queue_draw)
+        grab_when_free(self, win, Gdk.SeatCapabilities.ALL, give_up=2)
+        self.timeout = GLib.timeout_add_seconds(12, self.close)
+
+    def cell(self, index):
+        row, column = divmod(index, self.columns)
+        return (self.PAD + column * (self.card_w + self.GAP),
+                self.PAD + row * (self.card_h + TITLE_H + self.GAP))
+
+    def index_at(self, x, y):
+        for index in range(len(self.items)):
+            left, top = self.cell(index)
+            if left <= x < left + self.card_w and top <= y < top + self.card_h + TITLE_H:
+                return index
+        return -1
+
+    def draw(self, widget, cr):
+        dark = self.is_dark()
+        paint_panel(cr, widget.get_allocated_width(), widget.get_allocated_height(), dark)
+        x, y = self.cell(self.index)
+        rounded(cr, x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 6, 11)
+        cr.set_source_rgba(0.45, 0.40, 1.0, 0.22)
+        cr.fill()
+        for index, window in enumerate(self.items):
+            draw_card(cr, widget, window, self.thumbs.cache.get(window.get_xid()), *self.cell(index), dark,
+                      'Minimized' if window.is_minimized() else '', self.card_w, self.card_h)
+        return True
+
+    def motion(self, widget, event):
+        index = self.index_at(event.x, event.y)
+        if index >= 0 and index != self.index:
+            self.index = index
+            widget.queue_draw()
+        return True
+
+    def click(self, _widget, event):
+        self.choose(self.index_at(event.x, event.y), event.time)
+        return True
+
+    def key(self, widget, event):
+        if event.keyval in (Gdk.KEY_Tab, Gdk.KEY_Right, Gdk.KEY_Down):
+            self.index = (self.index + 1) % len(self.items)
+            widget.queue_draw()
+        elif event.keyval in (Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Left, Gdk.KEY_Up):
+            self.index = (self.index - 1) % len(self.items)
+            widget.queue_draw()
+        else:
+            self.choose(self.index if event.keyval == Gdk.KEY_Return else -1, event.time)
+        return True
+
+    def choose(self, index, stamp):
+        """Index -1 (Escape or a click elsewhere) just closes."""
+        window = self.items[index] if 0 <= index < len(self.items) else None
+        self.close()
+        if window is not None and window in self.thumbs.screen.get_windows():
+            self.place(window, stamp)
+
+    def close(self):
+        if self.timeout:
+            GLib.source_remove(self.timeout)
+            self.timeout = 0
+        if self.win is not None:
+            self.thumbs.cancel_refresh()
+            Gdk.Display.get_default().get_default_seat().ungrab()
+            win, self.win = self.win, None
+            win.destroy()
+        self.items = []
+        return False

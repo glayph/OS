@@ -23,7 +23,11 @@
     <property name="frame_opacity" type="int" value="100"/>
     <property name="inactive_opacity" type="int" value="100"/>
     <property name="snap_to_border" type="bool" value="true"/>
-    <property name="snap_to_windows" type="bool" value="true"/>
+    <!-- Magnetic window edges made manual moves and resizes stick short of where the pointer was. -->
+    <property name="snap_to_windows" type="bool" value="false"/>
+    <!-- Dragging to a screen edge is for Snap Assist, not for throwing the window to another desktop. -->
+    <property name="wrap_windows" type="bool" value="false"/>
+    <property name="wrap_workspaces" type="bool" value="false"/>
     <!-- Snap Assist presents an explicit preview; do not auto-tile before release. -->
     <property name="tile_on_move" type="bool" value="false"/>
     <property name="placement_mode" type="string" value="center"/>
