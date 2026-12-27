@@ -25,6 +25,11 @@ menubar { padding: 2px 8px; background: transparent; }
 .group-title { font-size: 8.5pt; font-weight: bold; opacity: 0.78; }
 .page.term { padding: 0; margin: 6px; }
 .status { padding: 0 16px 8px; opacity: 0.6; }
+.explorer .side { background: transparent; border-radius: 0; margin: 0; padding: 6px; }
+.explorer .side button, .explorer .bar button { border-radius: 4px; }
+.explorer .bar button { padding: 4px 8px; min-height: 28px; }
+.explorer .page { margin: 0; border-radius: 0; padding: 0; }
+.explorer .commandbar { padding: 4px 8px; border-bottom: 1px solid alpha(@theme_fg_color, 0.1); }
 """
 
 
@@ -278,18 +283,12 @@ def human(size):
 
 
 class Files(Shell):
-    GROUPS = [
-        ('New', [('New folder', 'Folder', 'folder-new-symbolic'), ('New file', 'File', 'document-new-symbolic'),
-                 ('Open', 'Open', 'document-open-symbolic'), ('Open terminal here', 'Terminal', 'utilities-terminal-symbolic')]),
-        ('Clipboard', [('Cut', 'Cut', 'edit-cut-symbolic'), ('Copy', 'Copy', 'edit-copy-symbolic'), ('Paste', 'Paste', 'edit-paste-symbolic'),
-                       ('Copy path', 'Path', 'insert-link-symbolic'), ('Duplicate', 'Duplicate', 'view-paged-symbolic')]),
-        ('Organise', [('Rename', 'Rename', 'document-edit-symbolic'), ('Move to trash', 'Trash', 'user-trash-symbolic'),
-                      ('Delete permanently', 'Delete', 'edit-delete-symbolic'), ('Properties', 'Info', 'document-properties-symbolic')]),
-        ('Select', [('Select all', 'All', 'edit-select-all-symbolic'), ('Select none', 'None', 'edit-clear-symbolic')]),
-        ('View', [('Show hidden files', 'Hidden', 'view-reveal-symbolic'), ('Grid or list', 'Layout', 'view-list-symbolic'),
-                  ('Bigger icons', 'Bigger', 'zoom-in-symbolic'), ('Smaller icons', 'Smaller', 'zoom-out-symbolic'),
-                  ('Refresh', 'Refresh', 'view-refresh-symbolic')]),
-    ]
+    GROUPS = []
+
+    COMMANDS = [('New folder', 'New folder', 'folder-new-symbolic'), None,
+                ('Cut', None, 'edit-cut-symbolic'), ('Copy', None, 'edit-copy-symbolic'),
+                ('Paste', None, 'edit-paste-symbolic'), ('Rename', 'Rename', 'document-edit-symbolic'),
+                ('Move to trash', None, 'user-trash-symbolic'), None]
 
     def __init__(self, path):
         super().__init__('Files', icon_name='system-file-manager')
@@ -298,7 +297,7 @@ class Files(Shell):
         self.computer = False
         self._icon_cache, self._search_timer, self._suppress_search = {}, 0, False
         self.connect('destroy', lambda *_: self._cancel_search_timer())
-        self.hidden, self.sort, self.reverse, self.size, self.list_mode = False, 'name', False, 48, False
+        self.hidden, self.sort, self.reverse, self.size, self.list_mode = False, 'name', False, 48, True
         nav = lambda f: (lambda: self.go(f))
         self.commands([
             ('File', 'New folder', 'folder-new-symbolic', '<Ctrl><Shift>n', self.new_folder),
@@ -332,6 +331,29 @@ class Files(Shell):
             ('Go', 'Up', None, '<Alt>Up', self.go_up),
             ('Go', 'Home', None, '<Alt>Home', nav(home)),
         ])
+        self.get_style_context().add_class('explorer')
+        self.menubar.set_no_show_all(True)      # shortcuts stay; the command bar replaces the menus
+        commandbar = Gtk.Box(spacing=2)
+        for name in ('bar', 'commandbar'):
+            commandbar.get_style_context().add_class(name)
+        for item in self.COMMANDS:
+            if item is None:
+                commandbar.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+            else:
+                command, label, icon = item
+                commandbar.add(button(icon, command, self.actions[command], label))
+        for title, names in (('Sort', [f'Sort by {k}' for k in ('name', 'date', 'type', 'size')]),
+                             ('View', ['Grid or list', 'Bigger icons', 'Smaller icons', 'Show hidden files',
+                                       'Refresh', 'Open terminal here'])):
+            menu = Gtk.Menu()
+            for label in names:
+                entry = Gtk.MenuItem(label=label)
+                entry.connect('activate', lambda _i, a=self.actions[label]: a())
+                menu.add(entry)
+            menu.show_all()
+            commandbar.add(Gtk.MenuButton(label=title, popup=menu, relief=Gtk.ReliefStyle.NONE))
+        self.commandbar = commandbar
+        self.outer.add(commandbar)
         address = Gtk.Box(spacing=6)
         address.get_style_context().add_class('bar')
         for icon, label in (('go-previous-symbolic', 'Back'), ('go-next-symbolic', 'Forward'), ('go-up-symbolic', 'Up')):
@@ -340,19 +362,32 @@ class Files(Shell):
         self.location.connect('activate', self._on_location_activate)
         self.search = Gtk.SearchEntry(placeholder_text='Search this folder', width_chars=20)
         self.search.connect('search-changed', self._on_search_changed)
-        address.pack_start(self.location, True, True, 0)
+        # Breadcrumbs like Explorer; the pencil button (or Ctrl+Shift+L) edits the path as text.
+        self.crumbs = Gtk.Box(spacing=2)
+        self.pathbar = Gtk.Stack(hhomogeneous=False)
+        scroller = Gtk.ScrolledWindow(vscrollbar_policy=Gtk.PolicyType.NEVER,
+                                      hscrollbar_policy=Gtk.PolicyType.EXTERNAL)
+        scroller.add(self.crumbs)
+        self.pathbar.add_named(scroller, 'crumbs')
+        self.pathbar.add_named(self.location, 'text')
+        self.location.connect('focus-out-event', lambda *_: self.pathbar.set_visible_child_name('crumbs'))
+        self.shortcuts[(Gdk.KEY_l, int(Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK))] = self.edit_path
+        address.pack_start(self.pathbar, True, True, 0)
+        address.add(button('document-edit-symbolic', 'Edit path', self.edit_path))
         address.add(self.search)
         self.outer.add(address)
         self.outer.reorder_child(address, 2)
+        self.outer.reorder_child(commandbar, 2)
         for icon, label, target in [('user-home', 'Home', home)] + [(i, n, os.path.join(home, n)) for i, n in (
-                ('folder-documents', 'Documents'), ('folder-download', 'Downloads'), ('folder-pictures', 'Pictures'))
-                ] + [('computer', 'This PC', 'computer://'), ('user-trash', 'Trash', os.path.join(GLib.get_user_data_dir(), 'Trash/files'))]:
+                ('user-desktop', 'Desktop'), ('folder-download', 'Downloads'), ('folder-documents', 'Documents'),
+                ('folder-pictures', 'Pictures'), ('folder-music', 'Music'), ('folder-videos', 'Videos'))
+                ] + [('computer', 'This PC', 'computer://'), ('user-trash', 'Recycle Bin', os.path.join(GLib.get_user_data_dir(), 'Trash/files'))]:
             b = button(icon, label, nav(target), label)
             b.get_child().set_halign(Gtk.Align.START)
             b.show_all()
             self.nav.add(b)
         self.nav.set_visible(True)
-        self.store = Gtk.ListStore(GdkPixbuf.Pixbuf, str, str, str, str)  # icon, name, path, size, date
+        self.store = Gtk.ListStore(GdkPixbuf.Pixbuf, str, str, str, str, str)  # icon, name, path, size, date, type
         self.build_view()
         self.go(path or home, remember=False)
 
@@ -370,9 +405,16 @@ class Files(Shell):
             column.pack_start(text, True)
             column.add_attribute(pix, 'pixbuf', 0)
             column.add_attribute(text, 'text', 1)
+            column.set_resizable(True)
             self.view.append_column(column)
-            for title, index in (('Size', 3), ('Modified', 4)):
-                self.view.append_column(Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=index))
+            column.set_clickable(True)
+            column.connect('clicked', lambda *_: self.sort_by('name'))
+            for title, index, key in (('Date modified', 4, 'date'), ('Type', 5, 'type'), ('Size', 3, 'size')):
+                extra = Gtk.TreeViewColumn(title, Gtk.CellRendererText(xpad=10), text=index)
+                extra.set_resizable(True)
+                extra.set_clickable(True)
+                extra.connect('clicked', lambda _c, k=key: self.sort_by(k))
+                self.view.append_column(extra)
             self.view.connect('row-activated', lambda _v, p, _c: self.open(self.store[p][2]))
         else:
             self.view = Gtk.IconView(model=self.store, pixbuf_column=0, text_column=1, item_width=104,
@@ -419,7 +461,7 @@ class Files(Shell):
 
     def set_computer(self, shown):
         self.computer = shown
-        self.bar.set_sensitive(not shown)
+        self.commandbar.set_sensitive(not shown)
         self.search.set_sensitive(not shown)
         for item in self.menubar.get_children():
             if item.get_label() in ('File', 'Edit', 'View'):
@@ -525,6 +567,34 @@ class Files(Shell):
         else:
             self.go(os.path.expanduser(text))
 
+    def edit_path(self):
+        self.pathbar.set_visible_child_name('text')
+        self.location.show()
+        self.location.grab_focus()
+
+    def show_crumbs(self):
+        for child in self.crumbs.get_children():
+            child.destroy()
+        parts = [('This PC', 'computer://')]
+        if self.path != 'computer://':
+            home = os.path.expanduser('~')
+            inside = self.path == home or self.path.startswith(home + os.sep)
+            base = home if inside else '/'
+            parts.append(('Home' if inside else 'System (/)', base))
+            for name in os.path.relpath(self.path, base).split(os.sep):
+                if name != '.':
+                    base = os.path.join(base, name)
+                    parts.append((name, base))
+        for n, (name, target) in enumerate(parts):
+            if n:
+                self.crumbs.add(Gtk.Label(label='›', opacity=0.5))
+            crumb = Gtk.Button(label=name, relief=Gtk.ReliefStyle.NONE)
+            crumb.connect('clicked', lambda _b, t=target: self.go(t))
+            self.crumbs.add(crumb)
+        self.crumbs.show_all()
+        self.pathbar.show_all()
+        self.pathbar.set_visible_child_name('crumbs')
+
     def go_up(self):
         if self.computer or self.path == 'computer://':
             return
@@ -538,6 +608,7 @@ class Files(Shell):
             self.path = path
             self.set_computer(True)
             self.location.set_text('This PC')
+            self.show_crumbs()
             self.show_computer()
             return
         path = os.path.abspath(path)
@@ -552,6 +623,7 @@ class Files(Shell):
             self.set_computer(False)
             self.build_view()
         self.location.set_text(path)
+        self.show_crumbs()
         self._cancel_search_timer()
         self._suppress_search = True
         try:
@@ -592,7 +664,8 @@ class Files(Shell):
                                              icon_size, Gtk.IconLookupFlags.FORCE_SIZE)
                     self._icon_cache[cache_key] = info.load_icon() if info else None
                 self.store.append([self._icon_cache[cache_key], name, full, '' if folder else human(size),
-                                   time.strftime('%d %b %Y %H:%M', time.localtime(when))])
+                                   time.strftime('%d %b %Y %H:%M', time.localtime(when)),
+                                   'File folder' if folder else Gio.content_type_get_description(kind)])
             self.status.set_text(f'{len(rows)} items')
         self.guard(load)
 
