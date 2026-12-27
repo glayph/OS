@@ -32,8 +32,12 @@ for mode in balanced smooth; do
     sleep 3
     echo "$mode $(python3 /tmp/drag-bench.py 6)"
 done
-pkill -x picom; kill %3 %2 %1 2>/dev/null
+rustyfiles "$HOME" >/tmp/rustyfiles.log 2>&1 &
+sleep 8
+if wmctrl -lx | grep -q com.rustyfiles.linux; then echo "files ok"; else echo "rustyfiles error: no window"; tail -5 /tmp/rustyfiles.log; fi
+pkill -x rustyfiles; pkill -x picom; kill %3 %2 %1 2>/dev/null
 EOT
-timeout 90 chroot "$R" dbus-run-session -- bash /tmp/drag-inside.sh | tee /tmp/drag.txt || true
+timeout 120 chroot "$R" dbus-run-session -- bash /tmp/drag-inside.sh | tee /tmp/drag.txt || true
 # Software rendering on a CI machine: well below a real PC, far above the 15 fps of the old fault.
+grep -qx 'files ok' /tmp/drag.txt || { echo "rustyfiles did not open a window" >&2; exit 1; }
 awk -F'fps=' '/fps=/ { n++; split($2, a, " "); if (a[1] + 0 < 35) slow = 1 } END { exit !(n == 2 && !slow) }' /tmp/drag.txt

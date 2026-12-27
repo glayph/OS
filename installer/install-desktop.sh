@@ -8,6 +8,7 @@ DESKTOP_PKGS=(
     xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui gvfs xfce4-terminal xarchiver zip unzip 7zip
     xfce4-notifyd xfce4-power-manager
     libxkbcommon-x11 libxcursor libxi libxrender libglvnd mesa
+    vulkan-icd-loader vulkan-swrast vulkan-intel vulkan-radeon wayland libxcb fontconfig xdg-utils
     polkit-gnome pipewire pipewire-pulse wireplumber libpulse
     adwaita-icon-theme adw-gtk-theme ttf-dejavu inter-font noto-fonts ttf-jetbrains-mono breeze-cursors qt5ct qt6ct
     picom libnotify librsvg gtk3 python-gobject python-cairo libwnck3 mpv tumbler gsettings-desktop-schemas

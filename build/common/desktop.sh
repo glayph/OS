@@ -35,7 +35,7 @@ replacements = {'xfce4-screenshooter': 'meowos-dock --screenshot', 'xfce4-appfin
                 'xfce4-popup-applicationsmenu': 'meowos-dock --menu', 'xfce4-taskmanager': 'meowos-tasks'}
 for item in tree.iter('property'):
     if item.get('value') == 'exo-open --launch FileManager':
-        item.set('value', 'rustfiles')
+        item.set('value', 'rustyfiles')
     words = (item.get('value') or '').split()
     if item.get('type') == 'string' and words and words[0] in replacements:
         item.set('value', replacements[words[0]])
@@ -135,8 +135,9 @@ install -Dm644 "$D/apps/90_meowos.gschema.override" "$R/usr/share/glib-2.0/schem
 install -Dm755 "$D/apps/meowos-app" "$R/usr/local/bin/meowos-app"
 install -Dm644 -t "$R/usr/share/gtksourceview-4/styles" "$D"/apps/styles/*.xml
 install -Dm644 -t "$R/usr/share/applications" "$D"/apps/meowos-*.desktop
-bash "$SRC/system/rustfiles/install.sh" "$R"
-in_root rustfiles --version   # fails the build if it cannot load on this base
+bash "$SRC/system/rustyfiles/install.sh" "$R"
+# It has no --version flag (it would open a window), so only check that every library resolves.
+in_root sh -c '! ldd /usr/bin/rustyfiles | grep "not found"'
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
 # Users cannot write here, so without this every app start recompiles the libraries.
 in_root python3 -m compileall -q /usr/local/lib/meowos
@@ -158,7 +159,7 @@ for type in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handl
     x-scheme-handler/unknown; do
     echo "$type=chromium.desktop"
 done | sed '1i [Default Applications]' >"$R/etc/xdg/mimeapps.list"
-echo "inode/directory=rustfiles.desktop" >>"$R/etc/xdg/mimeapps.list"
+echo "inode/directory=rustyfiles.desktop" >>"$R/etc/xdg/mimeapps.list"
 install -Dm644 "$D/apps/meowos-packages.xml" "$R/usr/share/mime/packages/meowos-packages.xml"
 for type in application/vnd.debian.binary-package application/x-alpm-package application/vnd.appimage \
     application/x-iso9660-appimage; do

@@ -59,7 +59,7 @@ from meowos_flyout import WIDTH as FLYOUT_WIDTH, DateFlyout  # noqa: E402
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
 INSTALLER = 'meowos-install.desktop'
-DEFAULT_PINS = ['chromium.desktop', 'rustfiles.desktop', 'meowos-terminal.desktop']
+DEFAULT_PINS = ['chromium.desktop', 'rustyfiles.desktop', 'meowos-terminal.desktop']
 SIZES = {'compact': (20, 44), 'medium': (24, 50), 'large': (32, 58)}   # icon, reserved height
 ICON, BAR = SIZES['compact']   # BAR stays fixed per size so maximized windows never jump
 MARGIN = 8         # the one gap used between surfaces and screen edges
@@ -2842,7 +2842,7 @@ class Desktop:
         box.add(quick)
         for icon, tip, action in (('folder-new-symbolic', 'New folder', self.new_folder),
                                   ('utilities-terminal-symbolic', 'Terminal', start('xfce4-terminal', '--working-directory', home)),
-                                  ('system-file-manager-symbolic', 'Files', start('rustfiles', home)),
+                                  ('system-file-manager-symbolic', 'Files', start('rustyfiles', home)),
                                   ('view-refresh-symbolic', 'Refresh', self.refresh)):
             button(icon, '', action, quick).set_tooltip_text(tip)
         box.add(Gtk.Separator())
@@ -2894,7 +2894,7 @@ class Desktop:
         while os.path.exists(path):
             path, number = f'{base} {number}', number + 1
         os.mkdir(path)
-        spawn(['rustfiles', os.path.expanduser('~')])
+        spawn(['rustyfiles', os.path.expanduser('~')])
 
     def refresh(self):
         self._wallpaper_path = self.path()

@@ -50,7 +50,7 @@ show the account photo or display name.
 
 Every push to `main` runs `.github/workflows/build.yml`, which publishes the ISOs under **Releases**.
 
-The arm64 image is paused because the file manager (RustFiles) ships for x86_64 only.
+The file manager is [rustyfiles](https://github.com/gelenmedya/rustyfiles) (its Linux build is beta). The arm64 image is paused.
 
 ISOs are named `meow-OS-<base>-<x86_64|arm64>-<version>+<date>.iso`; the version comes from `VERSION`.
 - Live login: user `meow`, password `root`.

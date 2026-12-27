@@ -7,7 +7,8 @@ networkmanager wpa_supplicant wireless-regdb
 xorg-server xorg-xinit xf86-input-libinput xorg-xrandr xorg-xrdb xorg-xprop xorg-xset xorg-xsetroot xorg-xdpyinfo
 lightdm light-locker
 xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui gvfs
-# Loaded at run time by RustFiles
+# Loaded at run time by rustyfiles
+vulkan-icd-loader vulkan-swrast vulkan-intel vulkan-radeon wayland libxcb fontconfig xdg-utils
 libxkbcommon-x11 libxcursor libxi libxrender libglvnd mesa
 xfce4-terminal xarchiver zip unzip 7zip xfce4-notifyd xfce4-power-manager
 polkit polkit-gnome pipewire pipewire-pulse wireplumber libpulse

@@ -305,7 +305,7 @@ class Disks(Gtk.ApplicationWindow):
                 for node in [disk] + list(disk.get('children') or []):
                     if node.get('path') == path and node.get('mountpoint'):
                         try:
-                            proc = subprocess.Popen(['rustfiles', node['mountpoint']],
+                            proc = subprocess.Popen(['rustyfiles', node['mountpoint']],
                                                     start_new_session=True)
                             GLib.child_watch_add(GLib.PRIORITY_DEFAULT_IDLE, proc.pid, lambda *_: None)
                         except OSError as problem:

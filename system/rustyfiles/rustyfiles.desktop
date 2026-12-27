@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Comment=rustyfiles file manager
+Keywords=file;manager;explorer;files;rustyfiles;
+Icon=rustyfiles
+Exec=rustyfiles %U
+Categories=System;FileManager;
+MimeType=inode/directory;
+StartupWMClass=com.rustyfiles.linux
+StartupNotify=true

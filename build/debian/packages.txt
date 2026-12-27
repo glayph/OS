@@ -9,7 +9,8 @@ xserver-xorg xserver-xorg-input-libinput xserver-xorg-video-all xinit x11-xserve
 lightdm
 xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui-utils gvfs
 xfce4-terminal xarchiver zip unzip p7zip-full
-# Loaded at run time by RustFiles
+# Loaded at run time by rustyfiles
+libvulkan1 mesa-vulkan-drivers libwayland-client0 libwayland-egl1 libxcb-xkb1 libxkbcommon0 fontconfig xdg-utils
 libx11-xcb1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrender1 libgl1 libegl1 libglx-mesa0 libegl-mesa0 libgl1-mesa-dri
 xfce4-notifyd xfce4-power-manager light-locker
 lxpolkit pipewire pipewire-pulse wireplumber
