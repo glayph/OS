@@ -972,7 +972,7 @@ class SnapPicker:
     def open(self, windows, free, place):
         """`free` is the empty part of the screen; `place(window, time)` puts a window there."""
         self.close()
-        self.items = windows[:6]
+        self.items = windows[:9]
         if not self.items:
             return
         self.place = place
@@ -996,7 +996,7 @@ class SnapPicker:
         self.win = win
         self.thumbs.refresh(self.items, win.queue_draw)
         grab_when_free(self, win, Gdk.SeatCapabilities.ALL, give_up=2)
-        self.timeout = GLib.timeout_add_seconds(12, self.close)
+        self.timeout = GLib.timeout_add_seconds(30, self.close)
 
     def cell(self, index):
         row, column = divmod(index, self.columns)

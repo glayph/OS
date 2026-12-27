@@ -69,7 +69,7 @@ def output(*command):
 
 def main(mode):
     if mode == '--scale':
-        print(recommended_scale(output('xrandr', '--query')))
+        print(recommended_scale(output('xrandr', '--current')))
         return 0
     # A layout chosen in Display settings wins at login: xfsettingsd restores it.
     if mode == '--login' and '/Default/' in output('xfconf-query', '-c', 'displays', '-l'):

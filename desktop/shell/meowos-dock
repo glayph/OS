@@ -1260,10 +1260,17 @@ class Dock:
                   if w.get_xid() != snapped.get_xid() and w.get_window_type() == Wnck.WindowType.NORMAL
                   and (space is None or w.is_on_workspace(space))]
 
-        def place(window, stamp):
+        def place(window, stamp, taken=(snapped.get_xid(),)):
             window.unminimize(stamp)
             self.snap_assist.apply(window, zone, area, scale)
             window.activate(stamp)
+            # Like Windows, keep suggesting until the layout is full: the other quarter on that side.
+            rest = {'top-right': 'bottom-right', 'bottom-right': 'top-right',
+                    'top-left': 'bottom-left', 'bottom-left': 'top-left'}.get(zone)
+            if rest and len(taken) == 1:
+                left = [w for w in others if w.get_xid() != window.get_xid()]
+                self.picker.open(left, rect_for_zone(rest, area), lambda w, t: (
+                    w.unminimize(t), self.snap_assist.apply(w, rest, area, scale), w.activate(t)))
 
         self.picker.open(others, target, place)
 
@@ -1907,7 +1914,7 @@ def apply_screen():
     """xrandr sets gamma and software brightness in one go; setting one alone resets the other."""
     gamma = '1.0:0.86:0.68' if settings()['night'] else '1.0:1.0:1.0'
     dim = 100 if glob.glob('/sys/class/backlight/*') else software_brightness()
-    for line in run('xrandr', '--query').splitlines():
+    for line in run('xrandr', '--current').splitlines():
         if ' connected' in line:
             run('xrandr', '--output', line.split()[0], '--brightness', f'{dim / 100:.2f}', '--gamma', gamma)
 

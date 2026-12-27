@@ -1315,6 +1315,24 @@ class Window(Gtk.ApplicationWindow):
         self.show_all()
         self._apply_layout(width)
 
+    def refresh_apps(self, *_):
+        """Installed or removed software: the cached Apps page is stale."""
+        if getattr(self, '_apps_timer', 0):
+            GLib.source_remove(self._apps_timer)
+
+        def reload():
+            self._apps_timer = 0
+            if 'apps' in self.built:
+                for child in self.scrollers['apps'].get_children():
+                    child.destroy()
+                self.built.discard('apps')
+                self.pages.pop('apps', None)
+                if self.stack.get_visible_child_name() == 'apps':
+                    self.show_page('apps')
+            return False
+
+        self._apps_timer = GLib.timeout_add(700, reload)     # installers write several files
+
     def refresh_profile(self):
         for child in self.profile.get_children():
             child.destroy()
@@ -1397,6 +1415,8 @@ class App(Gtk.Application):
             Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
                                                      Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
             os.makedirs(CONF, exist_ok=True)
+            self.apps_watch = Gio.AppInfoMonitor.get()
+            self.apps_watch.connect('changed', lambda *_: self.window and self.window.refresh_apps())
             # Follow theme and accent changes while the window is open.
             self.watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
 
