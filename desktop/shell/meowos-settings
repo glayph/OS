@@ -150,7 +150,8 @@ def css(dark):
     .cs scrolledwindow, .cs scrolledwindow > border, .cs list, .cs frame > border {{ border: none; box-shadow: none; }}
     .cs .side row {{ border-radius: 8px; padding: 4px 8px; background: transparent; outline: none; }}
     .cs .side row:hover {{ background: alpha({fg}, 0.06); }}
-    .cs .side row:selected {{ background: {selected}; box-shadow: inset 3px 0 {accent}; }}
+    .cs .side row:selected {{ background: {selected}; box-shadow: none; border: none; }}
+    .cs .side.mini row {{ padding: 4px 2px; border-radius: 6px; }}
     .cs .avatar {{ min-width: 24px; min-height: 24px; border-radius: 19px; background: {accent}; font-weight: 700; }}
     .cs label.avatar {{ color: {accent_fg}; }}
     .cs .title {{ font-size: 10pt; font-weight: 600; }}
@@ -1365,6 +1366,7 @@ INDEX = {
 PAGE_ACTIONS = {'system': ('Task Manager', ('meowos-tasks',)), 'network': ('Refresh', ()), 'sound': ('Refresh', ()),
                 'apps': ('Refresh', ())}
 HEADER_HEIGHT = 34
+MINI_SIDEBAR = 38
 SIDEBAR_STATE = os.path.join(CONF, 'settings-sidebar')
 
 
@@ -1547,7 +1549,9 @@ class Window(Gtk.ApplicationWindow):
         """Full names, or icons only (also forced when the window is narrow)."""
         small = self.collapsed or bool(self.compact)
         width = self.get_allocated_width() or 780
-        self.sidebar.set_size_request(48 if small else min(184, sidebar_width(width)), -1)
+        self.sidebar.set_size_request(MINI_SIDEBAR if small else min(184, sidebar_width(width)), -1)
+        context = self.sidebar.get_style_context()
+        context.add_class('mini') if small else context.remove_class('mini')
         self.search.set_visible(not small)
         self.toggle.set_visible(not self.compact)     # a narrow window has no room to expand
         self.find_button.set_visible(small and not self.compact)
@@ -1555,6 +1559,7 @@ class Window(Gtk.ApplicationWindow):
             self.search.set_text('')
         for item in self.navigation:
             item._meowos_text.set_visible(not small)
+            item.get_child().set_halign(Gtk.Align.CENTER if small else Gtk.Align.FILL)
 
     def search_all(self):
         query = self.search.get_text().strip().lower()
