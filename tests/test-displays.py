@@ -16,6 +16,16 @@ def plan(*lines):
 
 
 class Layout(unittest.TestCase):
+    def test_scale_follows_pixel_density(self):
+        for pixels, size, wanted in (('1920x1080', '527mm x 296mm', 100),    # 24" desktop
+                                     ('1920x1080', '344mm x 193mm', 125),    # 15.6" laptop
+                                     ('1920x1080', '294mm x 165mm', 150),    # 13.3" laptop
+                                     ('3840x2160', '344mm x 193mm', 200),    # 4K laptop
+                                     ('1280x720', '0mm x 0mm', 100),         # VM
+                                     ('1080x1920', '296mm x 527mm', 100)):   # rotated
+            line = f'eDP-1 connected primary {pixels}+0+0 (normal left) {size}'
+            self.assertEqual(displays.recommended_scale(line), wanted, (pixels, size))
+
     def test_single_screen_is_left_alone(self):
         self.assertEqual(plan('eDP-1 connected primary 1920x1080+0+0 (normal) 344mm x 193mm'), '')
 

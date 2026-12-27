@@ -83,10 +83,10 @@ case ${1:-apply} in
         ;;
     tune)
         case "${2:-}=${3:-}" in
-            scale=100 | scale=110 | scale=125 | cursor-size=24 | cursor-size=32 | cursor-size=48 | \
+            scale=auto | scale=100 | scale=110 | scale=125 | scale=150 | scale=175 | scale=200 | cursor-size=24 | cursor-size=32 | cursor-size=48 | \
                 window-buttons=left | window-buttons=right)
                 printf '%s\n' "$3" >"$conf/$2" ;;
-            *) echo "usage: meowos-theme tune scale 100|110|125, cursor-size 24|32|48, window-buttons left|right" >&2; exit 2 ;;
+            *) echo "usage: meowos-theme tune scale auto|100|110|125|150|175|200, cursor-size 24|32|48, window-buttons left|right" >&2; exit 2 ;;
         esac
         rm -f "$conf/applied" ;;
     motion)
@@ -97,8 +97,9 @@ case ${1:-apply} in
     *) echo "usage: meowos-theme light|dark|auto|toggle|apply|style glass|neu|accent|motion eco|balanced|smooth [--no-restart]" >&2; exit 2 ;;
 esac
 
-scale=$(cat "$conf/scale" 2>/dev/null || echo 100)
-case $scale in 100 | 110 | 125) ;; *) scale=100 ;; esac
+scale=$(cat "$conf/scale" 2>/dev/null || echo auto)
+[[ $scale != auto ]] || scale=$(meowos-displays --scale 2>/dev/null || echo 100)
+case $scale in 100 | 110 | 125 | 150 | 175 | 200) ;; *) scale=100 ;; esac
 cursor_size=$(cat "$conf/cursor-size" 2>/dev/null || echo 24)
 case $cursor_size in 24 | 32 | 48) ;; *) cursor_size=24 ;; esac
 if [[ $(cat "$conf/window-buttons" 2>/dev/null) == right ]]; then
@@ -195,7 +196,8 @@ if [[ -f $theme_dir/.meowos-cache-v3 && -f $theme_dir/gtk.css && -f $theme_dir/b
     gtk_cache_ok=true
 fi
 if [[ ${1:-apply} == apply && ! -f $conf/dirty && $now == "$old" && $accent == "$old_accent" &&
-    $surface_style == "$old_style" && $gtk_cache_ok == true ]]; then
+    $surface_style == "$old_style" && $gtk_cache_ok == true &&
+    $scale == "$(cat "$conf/applied-scale" 2>/dev/null)" ]]; then
     exit 0
 fi
 
@@ -698,6 +700,7 @@ fi
 
 write_if_changed "$conf/applied_accent" <<<"$accent"
 write_if_changed "$conf/applied-style" <<<"$surface_style"
+write_if_changed "$conf/applied-scale" <<<"$scale"
 rm -f "$conf/dirty"
 
 if [[ $now != "$old" ]] && ((!no_restart)); then

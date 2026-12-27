@@ -39,6 +39,27 @@ def plan(outputs):
     return args
 
 
+SIZE = re.compile(r' (\d+)x(\d+)\+\d+\+\d+ .*?(\d+)mm x (\d+)mm')
+
+
+def recommended_scale(query):
+    """Interface scale in percent for the primary screen, from its pixels and physical size."""
+    lines = [line for line in query.splitlines() if ' connected' in line]
+    lines.sort(key=lambda line: ' primary ' not in line)
+    match = SIZE.search(lines[0]) if lines else None
+    if not match:
+        return 100
+    width, height, mm_wide, mm_high = map(int, match.groups())
+    if not mm_wide or not mm_high:          # VMs and some adapters report no size
+        return 150 if min(width, height) >= 2000 else 100
+    # Diagonals, so that a rotated screen gives the same answer.
+    dpi = (width ** 2 + height ** 2) ** 0.5 / ((mm_wide ** 2 + mm_high ** 2) ** 0.5 / 25.4)
+    for limit, percent in ((120, 100), (135, 110), (160, 125), (195, 150), (240, 175)):
+        if dpi < limit:
+            return percent
+    return 200
+
+
 def output(*command):
     try:
         return subprocess.run(command, capture_output=True, text=True, timeout=10).stdout
@@ -47,11 +68,17 @@ def output(*command):
 
 
 def main(mode):
+    if mode == '--scale':
+        print(recommended_scale(output('xrandr', '--query')))
+        return 0
     # A layout chosen in Display settings wins at login: xfsettingsd restores it.
     if mode == '--login' and '/Default/' in output('xfconf-query', '-c', 'displays', '-l'):
         return 0
     args = plan(parse(output('xrandr', '--query')))
-    return subprocess.run(['xrandr', *args]).returncode if args else 0
+    status = subprocess.run(['xrandr', *args]).returncode if args else 0
+    if mode == '--hotplug':
+        output('meowos-theme', 'apply')     # an automatic scale follows the new screen
+    return status
 
 
 if __name__ == '__main__':
