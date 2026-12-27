@@ -31,6 +31,8 @@
     <!-- Snap Assist presents an explicit preview; do not auto-tile before release. -->
     <property name="tile_on_move" type="bool" value="false"/>
     <property name="placement_mode" type="string" value="center"/>
+    <!-- Activating a window elsewhere goes to its desktop; the default pulls the window over. -->
+    <property name="activate_action" type="string" value="switch"/>
     <property name="easy_click" type="string" value="Super"/>
   </property>
 </channel>

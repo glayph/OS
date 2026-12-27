@@ -1,0 +1,65 @@
+diff -ru a/src/atom.h b/src/atom.h
+--- a/src/atom.h	2026-12-27 15:30:22.413337411 +0000
++++ b/src/atom.h	2026-12-27 15:32:33.106164830 +0000
+@@ -47,6 +47,7 @@
+ 	_NET_WM_WINDOW_TYPE_DND, \
+ 	_NET_WM_STATE, \
+ 	_NET_WM_STATE_FULLSCREEN, \
++	_NET_WM_STATE_HIDDEN, \
+ 	_NET_WM_BYPASS_COMPOSITOR, \
+ 	UTF8_STRING, \
+ 	C_STRING, \
+diff -ru a/src/wm/win.c b/src/wm/win.c
+--- a/src/wm/win.c	2026-12-27 15:30:22.413834105 +0000
++++ b/src/wm/win.c	2026-12-27 15:32:33.107888900 +0000
+@@ -1831,6 +1831,21 @@
+ 	return true;
+ }
+ 
++/// Asked from the server, not from cached properties: the window manager sets this after unmapping.
++static bool win_is_minimized(struct session *ps, const struct win *w) {
++	auto prop = x_get_prop(&ps->c, win_client_id(w, /*fallback_to_self=*/true),
++	                       ps->atoms->a_NET_WM_STATE, 12, XCB_ATOM_ATOM, 0);
++	bool minimized = false;
++	for (uint32_t i = 0; i < prop.nitems; i++) {
++		if (prop.atom[i] == ps->atoms->a_NET_WM_STATE_HIDDEN) {
++			minimized = true;
++			break;
++		}
++	}
++	free_winprop(&prop);
++	return minimized;
++}
++
+ bool win_process_animation_and_state_change(struct session *ps, struct win *w, double delta_t) {
+ 	// If the window hasn't ever been damaged yet, it won't be rendered in this frame.
+ 	// Or if it doesn't have a image bound, it won't be rendered either. (This can
+@@ -1926,6 +1941,16 @@
+ 		              : ANIMATION_TRIGGER_DECREASE_OPACITY;
+ 	}
+ 
++	// Workspace switches unmap and map windows too: only real minimize and restore animate.
++	if (trigger == ANIMATION_TRIGGER_HIDE && !win_is_minimized(ps, w)) {
++		w->silent_hide = true;
++		return true;
++	}
++	if (trigger == ANIMATION_TRIGGER_SHOW && w->silent_hide) {
++		w->silent_hide = false;
++		return true;
++	}
++
+ 	if (trigger == ANIMATION_TRIGGER_INVALID) {
+ 		// No state changes, if there's a animation running, we just continue it.
+ 		return win_advance_animation(w, delta_t, &win_ctx);
+diff -ru a/src/wm/win.h b/src/wm/win.h
+--- a/src/wm/win.h	2026-12-27 15:30:22.413486234 +0000
++++ b/src/wm/win.h	2026-12-27 15:32:33.106977151 +0000
+@@ -174,6 +174,8 @@
+ 	bool to_paint;
+ 	/// Whether this window is in open/close state.
+ 	bool in_openclose;
++	/// Unmapped without being minimized (workspace switch): map it again without animating.
++	bool silent_hide;
+ 
+ 	// Client window related members
+ 	/// A bitflag of window types. According to ICCCM, a window can have more than one

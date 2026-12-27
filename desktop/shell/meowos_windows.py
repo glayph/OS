@@ -631,6 +631,10 @@ class Switcher:
         stamp = GdkX11.x11_get_server_time(self.win.get_window())
         self.close()
         if target in self.thumbs.screen.get_windows():
+            # Go to the window's desktop first, so that activating it never drags it to this one.
+            workspace = target.get_workspace()
+            if workspace is not None and workspace != self.thumbs.screen.get_active_workspace():
+                workspace.activate(stamp)
             target.activate(stamp)
 
     def close(self):

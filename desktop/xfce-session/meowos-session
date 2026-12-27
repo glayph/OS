@@ -31,6 +31,13 @@ for side in Left Right Up Down; do
 done
 # No automatic blanking for now: it is the main suspect for the screen suddenly going dark.
 xset s off s noblank -dpms
+# Windows-style desktop keys. Set at login so that every install method has them.
+key() { xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/$1" -n -t string -s "$2" 2>/dev/null; }
+key '<Primary><Super>Left' left_workspace_key
+key '<Primary><Super>Right' right_workspace_key
+key '<Primary><Shift><Super>Left' move_window_left_workspace_key
+key '<Primary><Shift><Super>Right' move_window_right_workspace_key
+
 # Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
 command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
 # Auto theme: a systemd user timer, so nothing of ours stays resident.
