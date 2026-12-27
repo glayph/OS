@@ -6,7 +6,7 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 picom = (ROOT / "desktop/animations/picom.conf").read_text(encoding="utf-8")
 dock = (ROOT / "desktop/shell/meowos-dock").read_text(encoding="utf-8")
-patch = (ROOT / "build/ubuntu/picom-shadow-strength.patch").read_text(encoding="utf-8")
+patch = (ROOT / "build/common/picom-shadow-strength.patch").read_text(encoding="utf-8")
 xfwm = (ROOT / "desktop/xfce/xfconf/xfce-perchannel-xml/xfwm4.xml").read_text(encoding="utf-8")
 common = (ROOT / "build/common/desktop.sh").read_text(encoding="utf-8")
 design = json.loads((ROOT / "desktop/themes/design-system.json").read_text(encoding="utf-8"))
@@ -37,7 +37,7 @@ assert "button.translate_coordinates(self.win" in dock
 
 assert 'name="tile_on_move" type="bool" value="false"' in xfwm
 assert "meowos_snap.py" in common
-for package_file in ("build/arch/packages.txt", "build/ubuntu/packages.txt", "installer/install-desktop.sh"):
+for package_file in ("build/arch/packages.txt", "installer/install-desktop.sh"):
     assert "wmctrl" in (ROOT / package_file).read_text(encoding="utf-8")
 
 # Popups are moved in by the compositor. Closing is done by the shell, because xrender drops the

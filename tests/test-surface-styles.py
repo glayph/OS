@@ -38,7 +38,7 @@ assert "'surface-style'" in dock
 
 settings = (ROOT / 'desktop/shell/meowos-settings').read_text(encoding='utf-8')
 assert 'Surface style' in settings and 'Neumorphic Hybrid' in settings
-for path in ('build/arch/packages.txt', 'build/ubuntu/packages.txt', 'installer/install-desktop.sh'):
+for path in ('build/arch/packages.txt', 'installer/install-desktop.sh'):
     content = (ROOT / path).read_text(encoding='utf-8')
     assert 'qt5ct' in content and 'qt6ct' in content
 
@@ -55,7 +55,7 @@ session = (ROOT / 'desktop/xfce-session/meowos-session').read_text(encoding='utf
 assert '90-meowos-qt-theme.sh' in session
 xfwm = (ROOT / 'desktop/xfce/xfconf/xfce-perchannel-xml/xfwm4.xml').read_text(encoding='utf-8')
 assert 'name="button_layout" type="string" value="CHM|O"' in xfwm
-assert 'theme-name=adw-gtk3\n' in (ROOT / 'build/ubuntu/lightdm-gtk-greeter.conf').read_text(encoding='utf-8')
+assert 'theme-name=adw-gtk3\n' in (ROOT / 'build/common/lightdm-gtk-greeter.conf').read_text(encoding='utf-8')
 for mode, muted in (('Light', '#666b8e'), ('Dark', '#8b90b4')):
     themerc = (ROOT / f'desktop/themes/MeowOS-{mode}/xfwm4/themerc').read_text(encoding='utf-8')
     assert f'inactive_text_color={muted}' in themerc

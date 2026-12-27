@@ -3,7 +3,7 @@
 # Meow OS
 
 A light XFCE-based Linux desktop with its own shell: top bar, dock, Start menu, Settings and apps.
-Two images are built from one desktop: Ubuntu 24.04 (live, with installer) and Arch.
+The desktop is built into an Arch live image with an installer. Chromium ships in it.
 
 **Status:** not tested on real hardware. Treat every image as experimental.
 
@@ -42,18 +42,9 @@ show the account photo or display name.
 
 ## Build
 
-Every push to `main` runs `.github/workflows/build.yml`, which publishes both ISOs under **Releases**.
+Every push to `main` runs `.github/workflows/build.yml`, which publishes the ISO under **Releases**.
 
 ISOs are named `meow-OS-<base>-<x86_64|arm64>-<version>+<date>.iso`; the version comes from `VERSION`.
-The arm64 image (UEFI machines, Ubuntu base only) is built natively on an arm64 host.
-
-Ubuntu image, on an Ubuntu 24.04 host as root (packages are listed at the top of the script):
-
-    sudo build/ubuntu/build-ubuntu.sh /path/to/empty/workdir
-
-- The image ships without a browser or video player: **Settings → Update & Security → Set up this PC** downloads them.
-- `BROWSER=chromium` puts Chromium in the image; `BROWSER=epiphany` installs GNOME Web when the Chromium PPA is unreachable.
-- `CA_BUNDLE=/path/ca.crt` is for builds behind a TLS-intercepting proxy.
 - Live login: user `meow`, password `root`.
 
 Arch image, on Arch or in a privileged `archlinux` container with about 10 GB free:
@@ -70,8 +61,8 @@ Checks without building: `bash tests/test-build.sh`.
 1. Verify: `sha256sum -c meowos-*.iso.sha256`
 2. Write to USB (**erases the stick**): `sudo dd if=meowos.iso of=/dev/sdX bs=4M status=progress oflag=sync`
 3. Boot with Secure Boot disabled. BIOS and UEFI are configured.
-4. Ubuntu image: use the **Install** shortcut.
-5. Arch image: connect with `nmtui`, preview with `meowos-install --dry-run`, then run `meowos-install`.
+4. Release image: use the **Install** shortcut.
+5. Image from `build/build.sh`: connect with `nmtui`, preview with `meowos-install --dry-run`, then run `meowos-install`.
    It **erases the whole disk** after you type `ERASE /dev/...`; there is no dual boot.
 
 The Arch installer needs internet and at least 3 GiB of disk (8 GiB recommended; below 16 GiB it uses btrfs).
@@ -90,7 +81,7 @@ The Arch installer needs internet and at least 3 GiB of disk (8 GiB recommended;
 | Login screen | `desktop/greeter/` |
 | Image builds | `build/`, `iso/`, `installer/` |
 
-Both images share `build/common/desktop.sh`. The Ubuntu image uses LightDM and Calamares; the Arch installer
+The release image uses `build/common/desktop.sh`, LightDM and Calamares; the text installer
 uses a tty login and `startx`, GPT, systemd-boot on UEFI and GRUB on BIOS.
 
 ## Design and performance

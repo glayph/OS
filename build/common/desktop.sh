@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Meow OS desktop itself, shared by the Ubuntu and Arch images so that only the base differs.
-# Sourced by the build scripts, which set SRC, D, R, WORK, HERE_UBUNTU and in_root().
+# Sourced by the build scripts, which set SRC, D, R, WORK, SHARED and in_root().
 
 meowos_session_defaults() {
 # The stock failsafe session starts xfce4-panel and xfdesktop, which this image replaces and does not ship.
@@ -115,10 +115,9 @@ install -Dm644 "$D/shell/meowos-wallpaper.desktop" "$R/usr/share/applications/me
 install -Dm644 "$D/shell/meowos-customize.desktop" "$R/usr/share/applications/meowos-customize.desktop"
 cp -R "$D/wallpapers/." "$R/usr/share/backgrounds/meowos/"
 rm "$R/usr/share/backgrounds/meowos/generate.py"
-install -Dm644 "$HERE_UBUNTU/lightdm-gtk-greeter.conf" "$R/etc/lightdm/lightdm-gtk-greeter.conf"
+install -Dm644 "$SHARED/lightdm-gtk-greeter.conf" "$R/etc/lightdm/lightdm-gtk-greeter.conf"
 install -Dm755 "$D/shell/meowos-settings" "$R/usr/local/bin/meowos-settings"
 install -Dm644 "$D/shell/meowos-settings.desktop" "$R/usr/share/applications/meowos-settings.desktop"
-install -Dm644 "$D/shell/meowos-get-apps.desktop" "$R/usr/share/applications/meowos-get-apps.desktop"
 install -Dm755 "$D/update/meowos-update-helper" "$R/usr/local/libexec/meowos-update-helper"
 install -Dm755 "$D/update/meowos-update-notify" "$R/usr/local/bin/meowos-update-notify"
 install -Dm644 "$D/update/meowos_updates.py" "$R/usr/local/lib/meowos/meowos_updates.py"
@@ -165,7 +164,7 @@ PICOM_VER=v12.5
 curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$WORK/dl/picom.tar.gz" "https://codeload.github.com/yshui/picom/tar.gz/refs/tags/$PICOM_VER"
 echo "627fa5d7c590df3ba8d2c41eb35d3859f7826bd28fa49e92a0e04fb60ed77904  $WORK/dl/picom.tar.gz" | sha256sum -c
 mkdir -p "$WORK/picom" && tar -xf "$WORK/dl/picom.tar.gz" -C "$WORK/picom" --strip-components=1
-patch -d "$WORK/picom" -p1 <"$HERE_UBUNTU/picom-shadow-strength.patch"
+patch -d "$WORK/picom" -p1 <"$SHARED/picom-shadow-strength.patch"
 meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"

@@ -66,9 +66,7 @@ assert 'glxinfo -B' in profile
 for software in ('llvmpipe', 'softpipe', 'swrast'):
     assert software in profile
 assert 'python-xlib' in (ROOT / 'build/arch/packages.txt').read_text(encoding='utf-8')
-assert 'python3-xlib' in (ROOT / 'build/ubuntu/packages.txt').read_text(encoding='utf-8')
 assert 'mesa-utils' in (ROOT / 'build/arch/packages.txt').read_text(encoding='utf-8')
-assert 'mesa-utils' in (ROOT / 'build/ubuntu/packages.txt').read_text(encoding='utf-8')
 
 # Compact layout contracts are shared by both high-traffic applications.
 assert 'is_compact_layout(width)' in settings

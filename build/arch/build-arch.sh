@@ -8,7 +8,7 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$HERE/../.." && pwd)
-HERE_UBUNTU=$SRC/build/ubuntu
+SHARED=$SRC/build/common
 WORK=$(realpath -m "${1:-$SRC/work-arch}")
 R=$WORK/root
 D=$SRC/desktop
@@ -61,11 +61,11 @@ for module in partition mount unpackfs users initcpiocfg initcpio grubcfg bootlo
     [[ -d $R/usr/lib/calamares/modules/$module ]] || { echo "Calamares was built without the $module module" >&2; exit 1; }
 done
 install -d "$R/etc/calamares"
-cp -R "$HERE_UBUNTU/calamares/modules" "$HERE_UBUNTU/calamares/branding" "$R/etc/calamares/"
+cp -R "$SHARED/calamares/modules" "$SHARED/calamares/branding" "$R/etc/calamares/"
 cp -R "$HERE/calamares/settings.conf" "$HERE/calamares/modules" "$R/etc/calamares/"
 install -Dm755 "$HERE/calamares/meowos-finish-install" "$R/usr/local/sbin/meowos-finish-install"
-install -Dm755 "$HERE_UBUNTU/calamares/meowos-install" "$R/usr/local/bin/meowos-install"
-install -Dm644 "$HERE_UBUNTU/calamares/meowos-install.desktop" "$R/usr/share/applications/meowos-install.desktop"
+install -Dm755 "$SHARED/calamares/meowos-install" "$R/usr/local/bin/meowos-install"
+install -Dm644 "$SHARED/calamares/meowos-install.desktop" "$R/usr/share/applications/meowos-install.desktop"
 rsvg-convert -w 256 -h 256 "$D/icons/MeowOS-Icons/scalable/apps/meowos-install.svg" -o "$R/etc/calamares/branding/meowos/logo.png"
 rm -f "$R/usr/share/applications/calamares.desktop"
 
@@ -99,11 +99,11 @@ mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcomp
 # The same boot menu as the Ubuntu image, with Arch's kernel parameters.
 sed -e 's|linux /casper/vmlinuz boot=casper fsck.mode=skip|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=n|' \
     -e 's|initrd /casper/initrd|initrd /arch/boot/x86_64/initramfs-linux.img|' -e 's| ---$||' \
-    "$HERE_UBUNTU/grub/grub.cfg" >"$WORK/iso/boot/grub/grub.cfg"
+    "$SHARED/grub/grub.cfg" >"$WORK/iso/boot/grub/grub.cfg"
 theme=$WORK/iso/boot/grub/themes/meowos
-cp "$HERE_UBUNTU/grub/theme.txt" "$theme/"
+cp "$SHARED/grub/theme.txt" "$theme/"
 rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$theme/background.png"
-rsvg-convert -w 16 -h 16 "$HERE_UBUNTU/grub/select.svg" -o "$theme/select_c.png"
+rsvg-convert -w 16 -h 16 "$SHARED/grub/select.svg" -o "$theme/select_c.png"
 for size in 16 20 36; do
     grub-mkfont -s "$size" -n "Meow OS $size" -o "$theme/sans$size.pf2" /usr/share/fonts/TTF/DejaVuSans.ttf
 done

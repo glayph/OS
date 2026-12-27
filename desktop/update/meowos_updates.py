@@ -55,7 +55,7 @@ FIRMWARE = {'0x10de': ('linux-firmware-nvidia-graphics', 'Firmware for NVIDIA gr
 
 
 # Everyday programs left out of the image to keep it small: "Set up this PC" downloads them.
-BASICS = {'chromium': 'Web browser', 'mpv': 'Video and music player'}
+BASICS = {'mpv': 'Video and music player'}
 
 
 def wanted(found, cpu, bluetooth):
