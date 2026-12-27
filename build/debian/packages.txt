@@ -7,7 +7,7 @@ systemd-sysv dbus-user-session sudo systemd-zram-generator
 power-profiles-daemon network-manager wpasupplicant wireless-regdb
 xserver-xorg xserver-xorg-input-libinput xserver-xorg-video-all xinit x11-xserver-utils
 lightdm
-xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui-utils thunar gvfs
+xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui-utils gvfs
 xfce4-terminal xarchiver zip unzip p7zip-full
 # Loaded at run time by RustFiles
 libx11-xcb1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrender1 libgl1 libegl1 libglx-mesa0 libegl-mesa0 libgl1-mesa-dri

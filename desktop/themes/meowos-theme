@@ -133,9 +133,6 @@ if [[ $now == dark ]]; then
     term_bg='#121212'
     term_fg='#e0e0e0'
     term_palette='#2c2c2c;#ff5252;#4caf50;#ffc107;#4a9eff;#b388ff;#35c3da;#bdbdbd;#616161;#ff7b7b;#80c883;#ffd54f;#6bb3ff;#d1b3ff;#6fd8e8;#ffffff'
-    root_bg='#18181b'
-    root_fg='#d4d4d8'
-    root_bd='#52525b'
 else
     gtk=adw-gtk3
     prefer_dark=0
@@ -158,16 +155,13 @@ else
     term_bg='#f8f9ff'
     term_fg='#1b1e36'
     term_palette='#1b1e36;#b81d4a;#0f6b4e;#854d0e;#1d4ed8;#6d28d9;#0e6273;#4b5070;#4c5070;#a61c42;#115e46;#78450b;#1e40af;#5b21b6;#155e75;#2b2e4a'
-    root_bg='#f4f4f5'
-    root_fg='#27272a'
-    root_bd='#a1a1aa'
 fi
 
 # The JSON file is the palette owner; the helper exposes only its stable GTK aliases.
 if [[ -r $colors_helper ]]; then
     while IFS=$'\t' read -r key value; do
         case $key in
-            bg_base|bg_surface|bg_sidebar|bg_elevated|bg_panel|bg_hover|bg_active|border|border_subtle|fg|fg_sec|fg_muted|term_bg|term_fg|root_bg|root_fg|root_bd|accent)
+            bg_base|bg_surface|bg_sidebar|bg_elevated|bg_panel|bg_hover|bg_active|border|border_subtle|fg|fg_sec|fg_muted|term_bg|term_fg|accent)
                 printf -v "$key" '%s' "$value" ;;
         esac
     done < <(python3 "$colors_helper" palette "$now" 2>/dev/null)
@@ -390,41 +384,6 @@ menu menuitem:hover { background-color: $bg_hover; }
 }
 #whiskermenu-window .frame { border: none; }
 
-/* Thunar File Manager (ultra-clean monochrome surfaces) */
-.thunar window,
-.thunar .standard-view { background-color: $bg_surface; color: $fg; }
-.thunar toolbar,
-.thunar .location-bar {
-  background-color: $bg_base;
-  border-bottom: 1px solid $border_subtle;
-  padding: 4px 8px;
-}
-.thunar .shortcuts-pane,
-.thunar .side-pane treeview {
-  background-color: $bg_sidebar;
-  color: $fg_sec;
-  border-right: 1px solid $border_subtle;
-}
-.thunar .shortcuts-pane treeview:selected,
-.thunar .side-pane treeview:selected {
-  background-color: alpha($accent, 0.12);
-  color: $fg;
-  border-radius: 7px;
-  font-weight: 600;
-}
-.thunar statusbar {
-  background-color: $bg_base;
-  border-top: 1px solid $border_subtle;
-  color: $fg_muted;
-  padding: 2px 10px;
-}
-.thunar infobar.warning {
-  background-color: $root_bg;
-  color: $root_fg;
-  border-bottom: 1px solid alpha($root_bd, 0.35);
-  padding: 2px 10px;
-  font-size: 0.88em;
-}
 
 /* Floating notification toast cards */
 #XfceNotifyWindow {
@@ -515,7 +474,7 @@ button.suggested-action, switch:checked, progressbar progress, scale highlight {
 /* App layouts: roomy rows, pill tabs, floating side panes */
 toolbar, .primary-toolbar { padding: 8px 12px; }
 toolbar button { min-height: 30px; min-width: 30px; }
-.sidebar treeview.view, .thunar .shortcuts-pane treeview.view { padding: 6px 8px; background-color: $bg_sidebar; }
+.sidebar treeview.view { padding: 6px 8px; background-color: $bg_sidebar; }
 treeview.view { padding: 5px 4px; }
 treeview.view:selected, iconview:selected, .view:selected { border-radius: 10px; background-color: alpha($accent, 0.18); color: $fg; }
 notebook > header { background: $bg_sidebar; border: none; padding: 6px; }
@@ -567,7 +526,6 @@ strip_gtk3_for_gtk4() {
         -e 's/menu menuitem,[[:space:]]*//g' \
         -e 's/,[[:space:]]*menu menuitem//g' \
         -e 's/,[[:space:]]*\.xfce4-panel button//g' \
-        -e 's/,[[:space:]]*\.thunar \.shortcuts-pane treeview\.view//g' \
         "$src" | awk '
         BEGIN { skip=0; depth=0 }
         skip {
@@ -578,7 +536,7 @@ strip_gtk3_for_gtk4() {
             }
             next
         }
-        /^[[:space:]]*(menu menuitem|vte-terminal|\.xfce4-panel|#whiskermenu-window|\.thunar|#XfceNotifyWindow)/ {
+        /^[[:space:]]*(menu menuitem|vte-terminal|\.xfce4-panel|#whiskermenu-window|#XfceNotifyWindow)/ {
             depth=0
             for (i=1; i<=length($0); i++) {
                 c=substr($0, i, 1)

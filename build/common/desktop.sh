@@ -14,7 +14,7 @@ for n in range(int(safe.find("./property[@name='Count']").get('value'))):
     group = [safe.find(f"./property[@name='Client{n}_{k}']") for k in ('Command', 'Priority', 'PerScreen')]
     for item in group:
         safe.remove(item)
-    if group[0][0].get('value') not in ('xfce4-panel', 'xfdesktop'):
+    if group[0][0].get('value') not in ('xfce4-panel', 'xfdesktop', 'Thunar', 'thunar'):
         keep.append(group)
 for n, group in enumerate(keep):
     for item in group:
@@ -34,6 +34,8 @@ for parent in tree.iter('property'):
 replacements = {'xfce4-screenshooter': 'meowos-dock --screenshot', 'xfce4-appfinder': 'meowos-dock --menu',
                 'xfce4-popup-applicationsmenu': 'meowos-dock --menu', 'xfce4-taskmanager': 'meowos-tasks'}
 for item in tree.iter('property'):
+    if item.get('value') == 'exo-open --launch FileManager':
+        item.set('value', 'rustfiles')
     words = (item.get('value') or '').split()
     if item.get('type') == 'string' and words and words[0] in replacements:
         item.set('value', replacements[words[0]])

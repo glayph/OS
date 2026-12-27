@@ -11,7 +11,7 @@ PREFIX = 'meowos-appimage-'
 
 # Removing any of these (or anything that drags one of them out) would break the desktop.
 PROTECTED = re.compile(
-    r'^(thunar|gvfs.*|xfce4(-session|-settings)?|xfwm4|xfconf|lightdm.*|xorg|xserver-xorg.*|xorg-server|picom|network-?manager'
+    r'^(gvfs.*|xfce4(-session|-settings)?|xfwm4|xfconf|lightdm.*|xorg|xserver-xorg.*|xorg-server|picom|network-?manager'
     r'|systemd.*|sudo|pkexec|polkitd?|lxpolkit|polkit-gnome|apt|dpkg|pacman|base|bash|coreutils|python3?'
     r'|python3?-(gi|gobject|xlib)|gir1\.2-.*|gtk3|libgtk-3.*|linux(-image.*|-firmware.*)?|grub.*|calamares|plymouth.*)$')
 

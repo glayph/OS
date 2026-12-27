@@ -59,21 +59,21 @@ from meowos_flyout import WIDTH as FLYOUT_WIDTH, DateFlyout  # noqa: E402
 CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 PINS = os.path.join(CONF, 'dock.json')
 INSTALLER = 'meowos-install.desktop'
-DEFAULT_PINS = ['chromium.desktop', 'meowos-files.desktop', 'meowos-terminal.desktop']
+DEFAULT_PINS = ['chromium.desktop', 'rustfiles.desktop', 'meowos-terminal.desktop']
 SIZES = {'compact': (20, 44), 'medium': (24, 50), 'large': (32, 58)}   # icon, reserved height
 ICON, BAR = SIZES['compact']   # BAR stays fixed per size so maximized windows never jump
 MARGIN = 8         # the one gap used between surfaces and screen edges
 # Settings dialogs and helpers stay out of the start menu until searched for.
 MENU_KEEP = {'meowos-settings.desktop'}
 MENU_HIDE = {'xfce-settings-manager.desktop', 'xfce4-about.desktop', 'xfce4-appfinder.desktop',
-             'thunar-bulk-rename.desktop', 'xfce4-file-manager.desktop', 'thunar.desktop',
+             'xfce4-file-manager.desktop',
              'xfce4-terminal.desktop', 'xfce4-terminal-emulator.desktop',
              'org.xfce.mousepad.desktop', 'org.xfce.ristretto.desktop',
              'xfce4-mail-reader.desktop', 'xfce4-web-browser.desktop',
              'xfce4-session-logout.desktop', 'picom.desktop', 'compton.desktop',
              'mpv.desktop', 'umpv.desktop', 'xfce4-run.desktop', 'display-im6.q16.desktop'}
 # Short, plain names instead of program names.
-NAMES = {'thunar.desktop': 'Files', 'xfce4-terminal.desktop': 'Terminal', 'org.xfce.mousepad.desktop': 'Editor',
+NAMES = {'xfce4-terminal.desktop': 'Terminal', 'org.xfce.mousepad.desktop': 'Editor',
          'org.xfce.ristretto.desktop': 'Photos', 'xfce-settings-manager.desktop': 'Settings',
          'xarchiver.desktop': 'Archives'}
 
@@ -2841,7 +2841,7 @@ class Desktop:
         box.add(quick)
         for icon, tip, action in (('folder-new-symbolic', 'New folder', self.new_folder),
                                   ('utilities-terminal-symbolic', 'Terminal', start('xfce4-terminal', '--working-directory', home)),
-                                  ('system-file-manager-symbolic', 'Files', start('thunar', home)),
+                                  ('system-file-manager-symbolic', 'Files', start('rustfiles', home)),
                                   ('view-refresh-symbolic', 'Refresh', self.refresh)):
             button(icon, '', action, quick).set_tooltip_text(tip)
         box.add(Gtk.Separator())
@@ -2893,7 +2893,7 @@ class Desktop:
         while os.path.exists(path):
             path, number = f'{base} {number}', number + 1
         os.mkdir(path)
-        spawn(['thunar', os.path.expanduser('~')])
+        spawn(['rustfiles', os.path.expanduser('~')])
 
     def refresh(self):
         self._wallpaper_path = self.path()

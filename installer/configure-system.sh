@@ -25,7 +25,7 @@ install_files() {
     run install -Dm644 "$d/apps/90_meowos.gschema.override" "$t/usr/share/glib-2.0/schemas/90_meowos.gschema.override"
     run install -Dm755 "$d/apps/meowos-app" "$t/usr/local/bin/meowos-app"
     run bash "$SRC/system/rustfiles/install.sh" "$t"
-    run cp "$d/apps/meowos-files.desktop" "$d/apps/meowos-editor.desktop" "$d/apps/meowos-photos.desktop" "$d/apps/meowos-terminal.desktop" "$t/usr/share/applications/"
+    run cp "$d/apps/meowos-editor.desktop" "$d/apps/meowos-photos.desktop" "$d/apps/meowos-terminal.desktop" "$t/usr/share/applications/"
     run install -Dm755 "$d/themes/meowos-theme" "$t/usr/local/bin/meowos-theme"
     run install -Dm755 "$d/animations/meowos-profile" "$t/usr/local/bin/meowos-profile"
     run install -Dm755 "$d/xfce-session/meowos-session" "$t/usr/local/bin/meowos-session"

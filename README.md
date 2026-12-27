@@ -12,7 +12,7 @@ The desktop is built into two live images with an installer: Debian 13 and Arch.
 | ![Settings](docs/screenshots/settings-home.png) Settings | ![Date flyout](docs/screenshots/date-flyout.png) Date flyout |
 | ![Desktop](docs/screenshots/desktop.png) Desktop | ![Alt+Tab](docs/screenshots/alt-tab.png) Alt+Tab |
 | ![Control centre](docs/screenshots/control-center.png) Control centre | ![Dock preview](docs/screenshots/dock-preview.png) Window preview |
-| ![Files](docs/screenshots/files.png) Files | ![Task view](docs/screenshots/task-view.png) Task view |
+| | ![Task view](docs/screenshots/task-view.png) Task view |
 
 ## Features
 
