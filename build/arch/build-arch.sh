@@ -20,7 +20,11 @@ in_root() { arch-chroot "$R" "$@"; }
 
 echo "== base system and packages"
 mapfile -t packages < <(grep -v '^#' "$HERE/packages.txt" | tr -s ' ' '\n' | grep .)
-pacstrap -K "$R" "${packages[@]}"
+# The archlinux container's pacman.conf has NoExtract rules, one of them for /etc/pacman.conf itself,
+# and pacstrap applies them: the image came out unable to install or update anything.
+sed '/^[[:space:]]*NoExtract/d' /etc/pacman.conf >"$WORK/pacman.conf"
+pacstrap -C "$WORK/pacman.conf" -K "$R" "${packages[@]}"
+[[ -s $R/etc/pacman.conf ]] || { echo "The image has no /etc/pacman.conf." >&2; exit 1; }
 rm -f "$R/etc/xdg/autostart/picom.desktop"
 
 . "$SRC/build/common/desktop.sh"
@@ -92,7 +96,7 @@ in_root mkinitcpio -k "$version" -g /boot/initramfs-live.img
 echo "== ISO"
 cp "$R/usr/lib/modules/$version/vmlinuz" "$WORK/iso/arch/boot/x86_64/vmlinuz-linux"
 mv "$R/boot/initramfs-live.img" "$WORK/iso/arch/boot/x86_64/initramfs-linux.img"
-rm -rf "$R"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/share/{doc,man,info,gtk-doc}/*
+rm -rf "$R"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/share/{doc,man,info,gtk-doc,help}/*
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 : >"$R/etc/machine-id"
 mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/*'
