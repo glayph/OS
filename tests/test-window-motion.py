@@ -53,7 +53,7 @@ windows = (ROOT / "desktop/shell/meowos_windows.py").read_text(encoding="utf-8")
 assert windows.count("seat.grab(win.get_window()") == 1 and windows.count("grab_when_free(") == 3
 
 motion = design["motion"]
-assert motion["open_duration_s"] == 0.20
+assert motion["open_duration_s"] == 0.12
 assert motion["close_duration_s"] == 0.16
 assert motion["minimize_duration_s"] == 0.30
 assert motion["restore_duration_s"] == 0.28

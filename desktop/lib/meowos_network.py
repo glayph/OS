@@ -4,8 +4,6 @@ No DNS resolver is hard-coded, preserving DHCP and VPN DNS.
 """
 import socket
 import subprocess
-import urllib.error
-import urllib.request
 from urllib.parse import urlsplit
 
 def _run(command, timeout=4):
@@ -16,6 +14,8 @@ def _run(command, timeout=4):
         return 127, "", str(error)
 
 def check_connectivity():
+    import urllib.error          # here, not at the top: it is slow to load and every app start paid for it
+    import urllib.request
     route, route_error = "", ""
     for command in (["ip", "-4", "route", "show", "default"], ["ip", "-6", "route", "show", "default"]):
         code, output, error = _run(command, 3)

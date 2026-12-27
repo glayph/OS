@@ -34,3 +34,10 @@ systemctl --user is-active -q meowos-auto.timer ||
 # Offer updates and drivers shortly after login, then every few hours.
 command -v meowos-update-notify >/dev/null && ! systemctl --user is-active -q meowos-updates.timer &&
     systemd-run --user -q --unit=meowos-updates --on-active=90 --on-unit-active=6h /usr/local/bin/meowos-update-notify
+
+# Opening the browser is mostly reading it from disk: do that quietly after login. It only fills the
+# file cache, which the system takes back whenever something else needs the memory.
+if (($(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo) > 3500)) &&
+    ! grep -qsx eco "${XDG_CONFIG_HOME:-$HOME/.config}/meowos/profile"; then
+    (sleep 20; nice ionice -c3 cat /usr/lib/chromium/chromium /usr/lib/chromium/*.pak >/dev/null 2>&1) &
+fi

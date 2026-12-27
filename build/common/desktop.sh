@@ -131,6 +131,8 @@ install -Dm755 "$D/apps/meowos-app" "$R/usr/local/bin/meowos-app"
 install -Dm644 -t "$R/usr/share/gtksourceview-4/styles" "$D"/apps/styles/*.xml
 install -Dm644 -t "$R/usr/share/applications" "$D"/apps/meowos-*.desktop
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
+# Users cannot write here, so without this every app start recompiles the libraries.
+in_root python3 -m compileall -q /usr/local/lib/meowos
 echo meowos >"$R/etc/hostname"
 meowos_browser_defaults
 

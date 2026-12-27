@@ -53,7 +53,7 @@
     "slow_ms": 240,
     "easing": "cubic-bezier(0.22, 1.0, 0.36, 1.0)",
     "fade_delta_ms": 4,
-    "open_duration_s": 0.2,
+    "open_duration_s": 0.12,
     "close_duration_s": 0.16,
     "geometry_duration_s": 0,
     "menu_duration_s": 0.14,
