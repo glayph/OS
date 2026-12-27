@@ -56,7 +56,7 @@ jobs:
       matrix:
         include:
           - {arch: x86_64, runner: ubuntu-24.04, grub: grub-pc-bin grub-efi-amd64-bin}
-          - {arch: arm64, runner: ubuntu-24.04-arm, grub: grub-efi-arm64-bin}
+          # arm64 is paused: the RustFiles file manager has no arm64 build.
     runs-on: ${{ matrix.runner }}
     container:
       image: debian:trixie
