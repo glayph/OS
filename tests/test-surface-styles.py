@@ -65,5 +65,5 @@ assert 'gtk-application-prefer-dark-theme' in greeter
 assert 'css = css.replace(' not in greeter
 assert 'palette_for' in dock and 'best_foreground' in dock
 assert 'palette_for' in settings and 'best_foreground' in settings
-assert 'background: {color}; color: {best_foreground(color)}' in settings
+assert 'label.avatar {{ color: {accent_fg}; }}' in settings
 print('hybrid surface-style contract: PASS')

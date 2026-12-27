@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Meow OS Settings: a sidebar with coloured icons, grouped rows on the right.
+"""Meow OS Settings: a plain sidebar and short pages; rarely used options fold away until opened.
 
 meowos-settings [home|system|display|sound|network|personalize|taskbar|apps|update]
 """
@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 import meowos_network as netctl  # noqa: E402
@@ -130,91 +130,78 @@ def styled(widget, *names):
 def css(dark):
     surface = read('surface-style', 'glass-hybrid')
     palette = palette_for('dark' if dark else 'light')
-    bg, side, card, fg = (palette['bg_base'], palette['bg_sidebar'],
-                          palette['bg_elevated'], palette['fg'])
+    fg = palette['fg']
+    # Classic neutral greys: the accent is kept for selection and controls only.
+    bg, side, card, control = (('#202020', '#272727', '#2b2b2b', '#353535') if dark else
+                               ('#f3f3f3', '#eaeaea', '#ffffff', '#fbfbfb'))
     accent = read('accent')
     if not re.fullmatch(r'#[0-9a-fA-F]{6}', accent):
         accent = palette['accent']
     accent_fg = best_foreground(accent)
-    tiles = ''.join(
-        f'.cs .tile-{name} {{ background: {color}; color: {best_foreground(color)}; }}\n'
-        f'.cs .tile-{name} image {{ color: {best_foreground(color)}; }}\n'
-        for name, color in (
-        ('home', '#6366f1'), ('system', '#6b7280'), ('display', '#0ea5e9'), ('sound', '#ec4899'), ('network', '#3b82f6'),
-        ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b'), ('update', '#22c55e')))
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
     css_text = f"""
     .cs {{ background: {bg}; color: {fg}; font-family: Inter, sans-serif; font-size: 9pt; }}
-    .cs label {{ color: {fg}; }}
-    .cs .side {{ background: {side}; padding: 6px; }}
-    .cs .side.subside {{ border-radius: 8px; padding: 4px; }}
-    .cs .subside row {{ padding: 3px 8px; }}
-    .cs .side list, .cs scrolledwindow, .cs viewport {{ background: transparent; }}
-    .cs .side row {{ border-radius: 6px; padding: 2px 4px; margin: 0; background: transparent; outline: none; }}
+    .cs label, .cs image {{ color: {fg}; }}
+    .cs .side {{ background: {side}; border-right: 1px solid alpha({fg}, 0.09); }}
+    .cs .side list {{ padding: 4px; }}
+    .cs .side list, .cs list, .cs scrolledwindow, .cs viewport {{ background: transparent; }}
+    .cs scrolledwindow, .cs scrolledwindow > border, .cs list, .cs frame > border {{ border: none; box-shadow: none; }}
+    .cs .side row {{ border-radius: 4px; padding: 4px 8px; background: transparent; outline: none; }}
     .cs .side row:hover {{ background: alpha({fg}, 0.06); }}
-    .cs .side row:selected {{ background: {accent}; }}
-    .cs .side row:selected label {{ color: {accent_fg}; }}
-    .cs .tile {{ border-radius: 5px; min-width: 20px; min-height: 20px; }}
-    .cs .tile image {{ color: #ffffff; }}
-    {tiles}
-    .cs .avatar {{ min-width: 38px; min-height: 38px; border-radius: 19px; background: {accent}; color: {accent_fg};
-                  font-weight: 700; font-size: 13pt; }}
-    .cs .avatar label, .cs label.avatar {{ color: {accent_fg}; }}
-    .cs scrolledwindow, .cs scrolledwindow > border, .cs viewport, .cs .side list, .cs frame > border {{
-        border: none; box-shadow: none; }}
-    .cs .hero .avatar {{ border-radius: 24px; font-size: 16pt; }}
-    .cs .title {{ font-size: 11pt; font-weight: 700; }}
-    .cs .hero {{ border-radius: 8px; padding: 8px 10px; border: none;
-                background-image: linear-gradient(135deg, alpha({accent}, 0.30), alpha({accent}, 0.06)); }}
-    .cs .hero-name {{ font-size: 11pt; font-weight: 700; }}
-    .cs .stat {{ padding: 6px 10px; }}
-    .cs .stat-value {{ font-weight: 600; }}
-    .cs levelbar trough {{ min-height: 6px; border: none; border-radius: 3px; background: alpha({fg}, 0.12); }}
-    .cs levelbar block.filled {{ min-height: 6px; border: none; border-radius: 3px; background: {accent}; }}
-    .cs levelbar block.empty {{ background: transparent; border: none; }}
-    .cs button.profile {{ background: transparent; border: none; box-shadow: none; padding: 4px 6px; }}
-    .cs button.shortcut {{ padding: 4px; border-radius: 7px; background: {card}; border: none; }}
-    .cs .section {{ font-size: 8.5pt; font-weight: 600; color: {palette['fg_muted']}; }}
-    .cs .group {{ background: {card}; border-radius: 8px; border: none; box-shadow: none; }}
-    .cs .side, .cs list {{ border: none; box-shadow: none; }}
-    .cs .item {{ padding: 3px 10px; min-height: 24px; }}
-    .cs .topbar {{ padding: 4px 8px; border-bottom: 1px solid alpha({fg}, 0.08); }}
-    .cs .item.divided {{ border-top: 1px solid alpha({fg}, 0.07); }}
-    .cs .note, .cs .value {{ color: {palette['fg_muted']}; }}
+    .cs .side row:selected {{ background: alpha({fg}, 0.10); box-shadow: inset 3px 0 {accent}; }}
+    .cs .avatar {{ min-width: 24px; min-height: 24px; border-radius: 19px; background: {accent}; font-weight: 700; }}
+    .cs label.avatar {{ color: {accent_fg}; }}
+    .cs .title {{ font-size: 10pt; font-weight: 600; }}
+    .cs .topbar {{ padding: 0 6px; border-bottom: 1px solid alpha({fg}, 0.09); }}
+    .cs .section {{ font-size: 8.5pt; font-weight: 600; color: alpha({fg}, 0.65); }}
+    .cs .group {{ background: {card}; border-radius: 5px; border: 1px solid alpha({fg}, 0.11); box-shadow: none; }}
+    .cs .item {{ padding: 2px 10px; min-height: 26px; }}
+    .cs .divided {{ border-top: 1px solid alpha({fg}, 0.08); }}
+    .cs .sub {{ padding-left: 24px; border-top: 1px solid alpha({fg}, 0.06); background: alpha({fg}, 0.025); }}
+    .cs button.disclosure {{ background: transparent; border: none; border-radius: 0; padding: 0; }}
+    .cs button.disclosure:hover {{ background: alpha({fg}, 0.05); }}
+    .cs button.disclosure label {{ font-weight: 400; }}
+    .cs .note, .cs .value {{ color: alpha({fg}, 0.62); }}
     .cs .note {{ font-size: 8.5pt; }}
-    .cs button {{ background: alpha({fg}, 0.07); color: {fg}; border: none; box-shadow: none; text-shadow: none;
-                 border-radius: 6px; padding: 0 8px; min-height: 22px; }}
-    .cs button:hover {{ background: alpha({fg}, 0.13); }}
-    .cs entry {{ background: alpha({fg}, 0.06); color: {fg}; border: 1px solid transparent; box-shadow: none;
-                border-radius: 6px; min-height: 22px; }}
+    .cs levelbar trough {{ min-height: 4px; border: none; border-radius: 2px; background: alpha({fg}, 0.12); padding: 0; }}
+    .cs levelbar block.filled {{ min-height: 4px; border: none; border-radius: 2px; background: {accent}; }}
+    .cs levelbar block.empty {{ background: transparent; border: none; }}
+    .cs button {{ background: {control}; color: {fg}; border: 1px solid alpha({fg}, 0.14); box-shadow: none;
+                 text-shadow: none; border-radius: 4px; padding: 0 9px; min-height: 20px; }}
+    .cs button:hover {{ background: alpha({fg}, 0.10); }}
+    .cs button.flat {{ background: transparent; border-color: transparent; padding: 0 4px; }}
+    .cs button.flat:hover, .cs button.flat:checked {{ background: alpha({fg}, 0.09); }}
+    .cs combobox button {{ padding: 0 6px; min-height: 20px; }}
+    .cs entry {{ background: {control}; color: {fg}; border: 1px solid alpha({fg}, 0.14); box-shadow: none;
+                border-radius: 4px; min-height: 20px; }}
     .cs entry:focus {{ border-color: {accent}; }}
-    .cs switch {{ border-radius: 12px; border: none; background: alpha({fg}, 0.18); box-shadow: none; }}
+    .cs switch {{ border-radius: 12px; border: none; background: alpha({fg}, 0.22); box-shadow: none; }}
     .cs switch:checked {{ background: {accent}; }}
     .cs switch slider {{ border-radius: 10px; min-width: 14px; min-height: 14px; margin: 2px; border: none;
-                        background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }}
+                        background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.3); }}
     .cs switch image {{ color: transparent; }}
     .cs .segments button {{ border-radius: 0; margin: 0; }}
-    .cs .segments button + button {{ border-left: 1px solid alpha({fg}, 0.12); }}
-    .cs .segments button:first-child {{ border-radius: 8px 0 0 8px; }}
-    .cs .segments button:last-child {{ border-radius: 0 8px 8px 0; }}
-    .cs .segments button:checked {{ background: {accent}; }}
+    .cs .segments button + button {{ border-left-width: 0; }}
+    .cs .segments button:first-child {{ border-radius: 4px 0 0 4px; }}
+    .cs .segments button:last-child {{ border-radius: 0 4px 4px 0; }}
+    .cs .segments button:checked {{ background: {accent}; border-color: {accent}; }}
     .cs .segments button:checked label {{ color: {accent_fg}; }}
-    .cs button.dot {{ min-width: 16px; min-height: 16px; padding: 0; border-radius: 9px; border: 2px solid transparent; }}
+    .cs button.dot {{ min-width: 14px; min-height: 14px; padding: 0; border-radius: 9px; border: 2px solid transparent; }}
     .cs button.dot.chosen {{ border-color: {fg}; }}
     {dots}
-    .cs scale trough {{ min-height: 6px; border-radius: 3px; border: none; background: alpha({fg}, 0.12); }}
-    .cs scale highlight {{ min-height: 6px; border-radius: 3px; border: none; background: {accent}; }}
-    .cs scale slider {{ min-width: 14px; min-height: 14px; margin: -4px; border-radius: 9px; border: none;
-                       background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }}
+    .cs scale trough {{ min-height: 4px; border-radius: 2px; border: none; background: alpha({fg}, 0.14); }}
+    .cs scale highlight {{ min-height: 4px; border-radius: 2px; border: none; background: {accent}; }}
+    .cs scale slider {{ min-width: 14px; min-height: 14px; margin: -5px; border-radius: 9px; border: none;
+                       background: {accent}; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }}
     """
-    # Surface styles change depth only. No outlines or white highlights: they read as glitches in dark mode.
+    # Surface styles change depth only. No white highlights: they read as glitches in dark mode.
     if surface == 'glass-hybrid':
         css_text += f"""
-        .cs .group {{ background-image: linear-gradient(145deg, alpha({card},0.96), alpha({card},0.86)); }}
+        .cs .group {{ background-image: linear-gradient(145deg, alpha({card},0.98), alpha({card},0.90)); }}
         """
     else:
         css_text += f"""
-        .cs .group, .cs button.shortcut {{ box-shadow: 0 2px 7px rgba(0,0,0,0.14); }}
+        .cs .group {{ box-shadow: 0 2px 6px rgba(0,0,0,0.14); }}
         .cs entry, .cs button:active {{ box-shadow: inset 1px 1px 3px rgba(0,0,0,0.16); }}
         """
     return css_text.encode()
@@ -248,6 +235,66 @@ def group(*rows, heading=''):
     return outer
 
 
+def chevron(open_):
+    return 'pan-down-symbolic' if open_ else 'pan-end-symbolic'
+
+
+def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=None, opened=False):
+    """A row that hides further rows until clicked. A page search looks inside it too."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    head = row(title, note=note)
+    if icon:
+        head.pack_start(icon, False, False, 0)
+        head.reorder_child(icon, 0)
+    arrow = Gtk.Image.new_from_icon_name(chevron(opened), Gtk.IconSize.MENU)
+    head.pack_end(arrow, False, False, 0)
+    button = styled(Gtk.Button(), 'disclosure')
+    button.add(head)
+    animate = saved().get('animations', True)
+    revealer = Gtk.Revealer(transition_duration=120 if animate else 0, reveal_child=opened,
+                            transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN if animate
+                            else Gtk.RevealerTransitionType.NONE)
+    inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    for item in rows:
+        inner.add(styled(item, 'sub'))
+    revealer.add(inner)
+    box.add(button)
+    box.add(revealer)
+    box.title, box.opened = title, opened
+    box.search_text = ' '.join([head.search_text] + [item.search_text for item in rows])
+
+    def show(open_):
+        revealer.set_reveal_child(open_)
+        arrow.set_from_icon_name(chevron(open_), Gtk.IconSize.MENU)
+
+    def set_open(open_):
+        box.opened = open_
+        show(open_)
+        if toggled:
+            toggled(open_)
+
+    def search(query):
+        inside = bool(query) and opens_on_search and query not in head.search_text
+        for item in rows:
+            item.set_visible(not inside or query in item.search_text)
+        show(box.opened or inside)
+
+    button.connect('clicked', lambda *_: set_open(not revealer.get_reveal_child()))
+    box.set_open, box.search = set_open, search
+    return box
+
+
+def dropdown(choices, active, action):
+    widget = Gtk.ComboBoxText()
+    for key, label in choices:
+        widget.append(key, label)
+    widget.set_active_id(active)
+    widget.connect('changed', lambda w: action(w.get_active_id()))
+    # The wheel scrolls the page; it must not change a setting on the way past.
+    widget.connect('scroll-event', lambda w, _e: GObject.signal_stop_emission_by_name(w, 'scroll-event'))
+    return widget
+
+
 def find_groups(widget):
     if hasattr(widget, 'rows'):
         yield widget
@@ -256,17 +303,17 @@ def find_groups(widget):
             yield from find_groups(child)
 
 
-def filter_page(page, query, section=''):
-    """Show the rows matching the query; with no query, the chosen section (or all)."""
+def filter_page(page, query):
+    """Show only the rows matching the query (all of them when it is empty)."""
     for card in find_groups(page):
         shown = 0
         for item in card.rows:
             match = query in item.search_text
             item.set_visible(match)
             shown += match
-        card.set_visible(bool(shown) and (bool(query) or not section or card.section == section))
-    for extra in getattr(page, 'extras', ()):       # pictures and tiles are not settings
-        extra.set_visible(not query)
+            if hasattr(item, 'search'):
+                item.search(query)
+        card.set_visible(bool(shown))
 
 
 def value(text):
@@ -357,15 +404,16 @@ def tell(parent, message):
     dialog.destroy()
 
 
-def meter(title, fraction, text):
-    card = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), 'group', 'stat')
-    card.add(styled(Gtk.Label(label=title, xalign=0), 'note'))
-    card.add(styled(Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END), 'stat-value'))
+def usage_row(title, fraction, text):
     bar = Gtk.LevelBar(value=max(0.0, min(fraction, 1.0)))
+    bar.set_size_request(90, -1)
     for offset in ('low', 'high', 'full'):
         bar.remove_offset_value(offset)
-    card.add(bar)
-    return card
+    control = Gtk.Box(spacing=8)
+    control.add(value(text))
+    bar.set_valign(Gtk.Align.CENTER)
+    control.add(bar)
+    return row(title, control)
 
 
 def memory_use():
@@ -405,32 +453,34 @@ def is_administrator():
 
 
 def home():
-    hero = styled(Gtk.Box(spacing=10), 'hero')
-    picture = Gtk.Box(halign=Gtk.Align.CENTER)
-    picture.add(avatar_widget(48))
-    hero.add(picture)
-    name = styled(Gtk.Label(label=real_name(), ellipsize=Pango.EllipsizeMode.END), 'hero-name')
-    hero.add(name)
+    picture = Gtk.Box()
+    picture.add(avatar_widget(40))
+    actions = Gtk.Box(spacing=6)
+    actions.add(button('Lock', 'xflock4'))
+    actions.add(button('Sign out…', 'meowos-power'))
     role = 'Administrator' if is_administrator() else 'Standard user'
-    hero.add(styled(Gtk.Label(label=f'{GLib.get_user_name()}@{platform.node()} · {role}',
-                              ellipsize=Pango.EllipsizeMode.END), 'note'))
+    who = row(real_name(), actions, f'{GLib.get_user_name()} · {role}')
+    who.search_text += ' lock screen sign out or shut down'
+    who.pack_start(picture, False, False, 0)
+    who.reorder_child(picture, 0)
+    name = who.get_children()[1].get_children()[0]
 
     def refresh_identity():
         for child in picture.get_children():
             child.destroy()
-        picture.add(avatar_widget(48))
+        picture.add(avatar_widget(40))
         picture.show_all()
         name.set_text(real_name())
-        hero.get_toplevel().refresh_profile()
+        who.get_toplevel().refresh_profile()
 
-    def change_photo(_button):
-        source = choose_file(hero.get_toplevel(), 'Choose a photo', Gtk.FileChooserAction.OPEN,
+    def change_photo(widget):
+        source = choose_file(widget.get_toplevel(), 'Choose a photo', Gtk.FileChooserAction.OPEN,
                              ('*.png', '*.jpg', '*.jpeg', '*.webp', '*.PNG', '*.JPG', '*.JPEG'))
         if source:
             try:
                 save_photo(source)
             except (GLib.Error, OSError):
-                tell(hero.get_toplevel(), 'That picture could not be used.')
+                tell(widget.get_toplevel(), 'That picture could not be used.')
             refresh_identity()
 
     def remove_photo(_button):
@@ -440,13 +490,11 @@ def home():
             pass
         refresh_identity()
 
-    photo_buttons = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
-    for label, action in (('Change photo', change_photo), ('Remove photo', remove_photo)):
+    photo = Gtk.Box(spacing=6)
+    for label, action in (('Change…', change_photo), ('Remove', remove_photo)):
         item = Gtk.Button(label=label)
         item.connect('clicked', action)
-        photo_buttons.add(item)
-    photo_buttons.set_valign(Gtk.Align.CENTER)
-    hero.add(photo_buttons)
+        photo.add(item)
 
     rename = Gtk.Box(spacing=6)
     entry = Gtk.Entry(text=real_name(), width_chars=18, max_length=48)
@@ -461,70 +509,66 @@ def home():
     rename.add(entry)
     rename.add(apply)
 
-    stats = Gtk.Box(spacing=10, homogeneous=True)
-    stats.add(meter('Storage', *storage_use()))
-    stats.add(meter('Memory', *memory_use()))
-    up = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), 'group', 'stat')
-    up.add(styled(Gtk.Label(label='Up time', xalign=0), 'note'))
-    up.add(styled(Gtk.Label(label=uptime_text(), xalign=0), 'stat-value'))
-    stats.add(up)
+    return [group(who,
+                  expander('Account options',
+                           row('Display name', rename),
+                           row('Photo', photo),
+                           row('Password', button('Change…', 'xfce4-terminal', '--title=Change password',
+                                                  '-e', 'passwd')))),
+            group(usage_row('Storage', *storage_use()),
+                  usage_row('Memory', *memory_use()),
+                  row('Up time', value(uptime_text())),
+                  heading='This PC')]
 
-    shortcuts = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
-                            column_spacing=8, row_spacing=8, min_children_per_line=2, max_children_per_line=5)
-    for key, label, icon in (('personalize', 'Appearance', 'preferences-desktop-wallpaper-symbolic'),
-                             ('taskbar', 'Dock & Bar', 'view-app-grid-symbolic'),
-                             ('display', 'Display', 'video-display-symbolic'),
-                             ('network', 'Network', 'network-wireless-symbolic'),
-                             ('update', 'Updates', 'software-update-available-symbolic')):
-        tile = styled(Gtk.Button(), 'shortcut')
-        content = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
-        content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
-        content.add(Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END))
-        tile.add(content)
-        tile.connect('clicked', lambda button, k=key: button.get_toplevel().select(k))
-        shortcuts.add(tile)
 
-    stats.extra = shortcuts.extra = hero.extra = True
-    return [hero, stats, shortcuts,
-            group(row('Display name', rename, 'Shown in Settings and the Start menu'),
-                  row('Password', button('Change…', 'xfce4-terminal', '--title=Change password', '-e', 'passwd')),
-                  row('Lock screen', button('Lock', 'xflock4')),
-                  row('Sign out or shut down', button('Open', 'meowos-power')),
-                  heading='Your account')]
+def system_name():
+    try:
+        with open('/etc/os-release') as f:
+            for line in f:
+                if line.startswith('PRETTY_NAME='):
+                    return line.split('=', 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return 'Meow OS'
+
+
+def processor_name():
+    try:
+        with open('/proc/cpuinfo') as f:
+            for line in f:
+                if line.startswith('model name'):
+                    return line.split(':', 1)[1].strip()
+    except (OSError, IndexError):
+        pass
+    return platform.machine()
 
 
 def system():
-    mem_text = 'Unavailable'
-    try:
-        info = {}
-        with open('/proc/meminfo') as f:
-            for line in f:
-                parts = line.split()
-                if len(parts) >= 2:
-                    info[parts[0].rstrip(':')] = int(parts[1])
-        total = info.get('MemTotal', 0)
-        avail = info.get('MemAvailable', 0)
-        if total > 0:
-            used = 1 - avail / total
-            mem_text = f"{total / 1048576:.1f} GB · {used:.0%} in use"
-    except (OSError, ValueError):
-        pass
+    fraction, memory = memory_use()
     try:
         disk = shutil.disk_usage('/')
         disk_text = f'{disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB'
     except OSError:
         disk_text = 'Unavailable'
+    processor = value(processor_name())
+    processor.set_ellipsize(Pango.EllipsizeMode.END)
+    processor.set_max_width_chars(36)
     return [group(row('Device name', value(platform.node())),
-                  row('Kernel', value(platform.release())), heading='About'),
-            group(row('Memory', value(mem_text)),
-                  row('Storage', value(disk_text)),
-                  heading='Hardware'),
+                  row('Operating system', value(system_name())),
+                  expander('Hardware and kernel',
+                           row('Processor', processor),
+                           row('Memory', value(memory)),
+                           row('Storage', value(disk_text)),
+                           row('Kernel', value(platform.release())))),
             group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'))]
 
 
 def display():
     return [group(row('Night light', switch(saved().get('night', False), lambda v: save('night', v)),
                       'Warmer colours in the evening'),
+                  row('Interface scale', dropdown([('auto', 'Automatic'), ('100', '100%'), ('125', '125%'),
+                                                   ('150', '150%'), ('200', '200%')], read('scale', 'auto'),
+                                                  lambda v: retheme('tune', 'scale', v))),
                   row('Resolution and monitors', button('Open', 'xfce4-display-settings')))]
 
 
@@ -616,6 +660,7 @@ def signal_icon(network):
 class WifiPanel(Gtk.Box):
     """Networks in range: connect, disconnect, forget and join hidden ones. Refreshes itself."""
     LIMIT = 20
+    SHOWN = 4
 
     def __init__(self, changed):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -625,6 +670,7 @@ class WifiPanel(Gtk.Box):
         self.state = None
         self.shown = None
         self.expanded = None            # network whose password field is open
+        self.more = False               # the further networks are unfolded
         self.busy = None                # network being connected
         self.messages = {}
         self.probing = self.setting = self.again = False
@@ -720,10 +766,16 @@ class WifiPanel(Gtk.Box):
             child.destroy()
         if not (state['available'] and state['enabled']):
             return
-        rows = [self.network_row(n) for n in state['networks'][:self.LIMIT]]
+        # The connected and remembered networks, then the strongest; the rest fold away.
+        found = sorted(state['networks'], key=lambda n: (not n['active'], n['ssid'] not in state['saved']))
+        found = found[:self.LIMIT]
+        rows = [self.network_row(n) for n in found[:self.SHOWN]]
         if not rows:
             rows = [row('No networks in range', note=state['error'] or 'Press Scan to look again.')]
-        rows.append(self.hidden_row())
+        rest = [self.network_row(n) for n in found[self.SHOWN:]] + [self.hidden_row()]
+        opened = self.more or self.expanded in [''] + [n['ssid'] for n in found[self.SHOWN:]]
+        label = f'More networks ({len(rest) - 1})' if len(rest) > 1 else 'Other network'
+        rows.append(expander(label, *rest, opened=opened, toggled=lambda v: setattr(self, 'more', v)))
         self.listing.add(group(*rows, heading='Networks'))
         self.listing.show_all()
 
@@ -748,7 +800,10 @@ class WifiPanel(Gtk.Box):
             else:
                 controls.add(self.action('Connect', lambda: self.expand(ssid)))
         if profile and self.busy != ssid:
-            controls.add(self.action('Forget', lambda: self.run_nmcli(ssid, 'connection', 'delete', 'uuid', profile)))
+            forget = self.action('', lambda: self.run_nmcli(ssid, 'connection', 'delete', 'uuid', profile))
+            forget.set_image(Gtk.Image.new_from_icon_name('user-trash-symbolic', Gtk.IconSize.MENU))
+            forget.set_tooltip_text('Forget this network')
+            controls.add(styled(forget, 'flat'))
         kind = 'Enterprise' if enterprise else 'Secured' if network['security'] else 'Open'
         note = ('Connecting\u2026' if self.busy == ssid else
                 self.messages.get(ssid) or ' \u00b7 '.join(
@@ -760,10 +815,13 @@ class WifiPanel(Gtk.Box):
         if self.expanded != ssid:
             return line
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        line.get_style_context().remove_class('item')
-        styled(box, 'item')
         box.add(line)
-        box.add(self.password_form(ssid, profile))
+        form = self.password_form(ssid, profile)
+        form.set_margin_start(10)
+        form.set_margin_end(10)
+        form.set_margin_bottom(6)
+        box.add(form)
+        box.search_text = line.search_text
         return box
 
     def password_form(self, ssid, profile):
@@ -795,6 +853,7 @@ class WifiPanel(Gtk.Box):
         secret.connect('activate', lambda *_: submit())
         for widget in (name, secret, self.action('Join', submit), self.action('Cancel', lambda: self.expand(None))):
             form.add(widget)
+        form.search_text = 'hidden network'
         return styled(form, 'item')
 
     def action(self, label, callback):
@@ -884,7 +943,7 @@ def network():
             group(row('Advanced network settings', advanced, 'Wired, VPN, static addresses and DNS'))]
 
 
-def backup_group():
+def backup_rows():
     def forget_applied():
         try:
             os.unlink(os.path.join(CONF, 'applied'))
@@ -934,11 +993,11 @@ def backup_group():
         item = Gtk.Button(label=label)
         item.connect('clicked', action)
         rows.append(row(title, item))
-    return group(*rows, heading='Backup')
+    return rows
 
 
 def personalize():
-    swatches = Gtk.Box(spacing=8)
+    swatches = Gtk.Box(spacing=5)
     current = read('accent') or 'none'
     dots = []
 
@@ -967,89 +1026,64 @@ def personalize():
         dot.connect('clicked', choose, colour)
         dots.append(dot)
         swatches.add(dot)
-    sections = [group(row('Appearance', segments([('light', 'Light'), ('dark', 'Dark'), ('auto', 'Auto')],
-                                             read('mode', 'dark'), lambda v: spawn('meowos-theme', v))),
-                  row('Surface style', segments([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid')],
-                                                read('surface-style', 'glass-hybrid'),
-                                                lambda v: spawn('meowos-theme', 'style', 'glass' if v == 'glass-hybrid' else 'neu'))),
-                  row('Accent colour', swatches),
-                  row('Custom colour', picker),
-                  heading='Theme'),
-            group(row('Corners', segments([('round', 'Round'), ('soft', 'Soft'), ('square', 'Square')],
-                                          saved()['corners'], lambda v: save('corners', v)), 'Dock, menus and panels'),
-                  row('Panel opacity', segments([('70', '70%'), ('85', '85%'), ('100', '100%')],
-                                                saved()['opacity'], lambda v: save('opacity', v))),
-                  row('Interface scale', segments([('auto', 'Auto'), ('100', '100%'), ('125', '125%'),
-                                                   ('150', '150%'), ('200', '200%')], read('scale', 'auto'), lambda v: retheme('tune', 'scale', v))),
-                  row('Pointer size', segments([('24', 'Small'), ('32', 'Medium'), ('48', 'Large')],
-                                               read('cursor-size', '24'),
-                                               lambda v: retheme('tune', 'cursor-size', v))),
-                  row('Window buttons', segments([('left', 'Left'), ('right', 'Right')],
-                                                 read('window-buttons', 'left'),
-                                                 lambda v: retheme('tune', 'window-buttons', v))),
-                  heading='Shape and size'),
-            group(row('Wallpaper', button('Choose…', 'meowos-wallpaper')), heading='Wallpaper'),
-            group(row('Power mode', segments([('eco', 'Power saver'), ('balanced', 'Balanced'), ('smooth', 'Performance'),
-                                           ('auto', 'Auto')], read('profile', 'auto'),
-                                          lambda v: spawn('meowos-profile', v)),
-                      'Sets processor speed and visual effects'), heading='Power and effects'),
-            *taskbar(),
-            group(row('Control center tiles', button('Edit…', 'meowos-dock', '--customize'),
-                      'Reorder, resize, add or remove'), heading='Control center'),
-            backup_group()]
-    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    menu = Gtk.ListBox(valign=Gtk.Align.START)
-    for name in ['All'] + [card.section for card in sections]:
-        entry = Gtk.ListBoxRow()
-        entry.section = '' if name == 'All' else name
-        entry.add(Gtk.Label(label=name, xalign=0))
-        menu.add(entry)
-    for card in sections:
-        content.add(card)
-    side = styled(Gtk.Box(), 'side', 'subside')
-    side.add(menu)
-    side.set_valign(Gtk.Align.START)
-    box = Gtk.Box(spacing=8)
-    box.pack_start(side, False, False, 0)
-    box.pack_start(content, True, True, 0)
-    box.menu = menu
 
-    def pick(_menu, entry):
-        if entry:
-            filter_page(content, '', entry.section)
-    menu.connect('row-selected', pick)
-    return [box]
-
-
-def taskbar():
     data = saved()
 
     def choice(key, choices):
-        return segments(choices, data[key], lambda v: save(key, v))
+        return dropdown(choices, data[key], lambda v: save(key, v))
 
     def toggle(key):
         return switch(data[key], lambda v: save(key, v))
 
-    return [group(row('Height', choice('bar_height', [('compact', 'Compact'), ('normal', 'Normal'),
-                                                     ('large', 'Large')])),
-                  row('Date and clock position', choice('clock_position', [('left', 'Left'), ('center', 'Centre'),
-                                                                          ('right', 'Right')])),
-                  heading='Top bar'),
-            group(row('Show date', toggle('show_date')),
-                  row('24-hour clock', toggle('clock24')),
-                  row('Show seconds', toggle('show_seconds')),
-                  row('Week starts on', choice('week_start', [('sunday', 'Sunday'), ('monday', 'Monday')])),
-                  heading='Date and time'),
-            group(row('Dock size', choice('size', [('compact', 'Compact'), ('medium', 'Medium'), ('large', 'Large')])),
-                  row('Alignment', choice('dock_align', [('left', 'Left'), ('center', 'Centre')])),
-                  row('Floating dock', toggle('float')),
-                  row('Animations', toggle('animations')),
-                  heading='Dock')]
+    top_bar = expander(
+        'Top bar and clock',
+        row('Height', choice('bar_height', [('compact', 'Compact'), ('normal', 'Normal'), ('large', 'Large')])),
+        row('Date and clock position', choice('clock_position', [('left', 'Left'), ('center', 'Centre'),
+                                                                ('right', 'Right')])),
+        row('Show date', toggle('show_date')),
+        row('24-hour clock', toggle('clock24')),
+        row('Show seconds', toggle('show_seconds')),
+        row('Week starts on', choice('week_start', [('sunday', 'Sunday'), ('monday', 'Monday')])))
+    dock = expander(
+        'Dock',
+        row('Dock size', choice('size', [('compact', 'Compact'), ('medium', 'Medium'), ('large', 'Large')])),
+        row('Alignment', choice('dock_align', [('left', 'Left'), ('center', 'Centre')])),
+        row('Floating dock', toggle('float')),
+        row('Animations', toggle('animations')))
+    look = expander(
+        'Style',
+        row('Surface style', dropdown([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid')],
+                                      read('surface-style', 'glass-hybrid'),
+                                      lambda v: spawn('meowos-theme', 'style',
+                                                      'glass' if v == 'glass-hybrid' else 'neu'))),
+        row('Custom colour', picker),
+        row('Corners', choice('corners', [('round', 'Round'), ('soft', 'Soft'), ('square', 'Square')])),
+        row('Panel opacity', choice('opacity', [('70', '70%'), ('85', '85%'), ('100', '100%')])))
+    windows = expander(
+        'Windows and pointer',
+        row('Pointer size', dropdown([('24', 'Small'), ('32', 'Medium'), ('48', 'Large')], read('cursor-size', '24'),
+                                     lambda v: retheme('tune', 'cursor-size', v))),
+        row('Window buttons', dropdown([('left', 'Left'), ('right', 'Right')], read('window-buttons', 'left'),
+                                       lambda v: retheme('tune', 'window-buttons', v))))
+
+    main = group(row('Theme', segments([('light', 'Light'), ('dark', 'Dark'), ('auto', 'Auto')],
+                                       read('mode', 'dark'), lambda v: spawn('meowos-theme', v))),
+                 row('Accent colour', swatches),
+                 row('Wallpaper', button('Choose…', 'meowos-wallpaper')),
+                 row('Power mode', dropdown([('eco', 'Power saver'), ('balanced', 'Balanced'),
+                                             ('smooth', 'Performance'), ('auto', 'Automatic')],
+                                            read('profile', 'auto'), lambda v: spawn('meowos-profile', v)),
+                     'Processor speed and visual effects'))
+    desktop = group(look, windows, top_bar, dock,
+                    row('Control center tiles', button('Edit…', 'meowos-dock', '--customize')),
+                    heading='Desktop')
+    backup = group(expander('Backup and reset', *backup_rows()))
+    return [main, desktop, backup]
 
 
 def apps():
     import meowos_apps
-    import meowos_updates
+    meowos_updates = _load_updates()
 
     def launch_app(info):
         try:
@@ -1124,12 +1158,14 @@ def apps():
         open_button = Gtk.Button(label='Open')
         open_button.connect('clicked', lambda _b, i=info: launch_app(i))
         actions.add(open_button)
-        item = row(name, actions, info.get_description() or '')
+        about = info.get_description() or ''
+        detail = row('', actions, about or 'No description')
+        detail.get_children()[0].get_children()[0].set_no_show_all(True)
+        detail.search_text = f'{name} {about}'.lower()
         icon = Gtk.Image.new_from_gicon(info.get_icon() or Gio.ThemedIcon.new('application-x-executable'),
-                                        Gtk.IconSize.DND)
-        icon.set_pixel_size(28)
-        item.pack_start(icon, False, False, 0)
-        item.reorder_child(icon, 0)
+                                        Gtk.IconSize.LARGE_TOOLBAR)
+        icon.set_pixel_size(20)
+        item = expander(name, detail, icon=icon, opens_on_search=False)
         rows.append(item)
         entry = info.get_filename() if hasattr(info, 'get_filename') else ''
         pending.append((entry or '', name, item, actions))
@@ -1166,13 +1202,15 @@ class UpdatePage(Gtk.Box):
         self.check.connect('clicked', lambda *_: self.run('Checking for updates…', 'check'))
         self.setup = Gtk.Button(label='Set up this PC')
         self.setup.connect('clicked', lambda *_: self.run('Setting up: downloading what this PC needs…', 'setup'))
-        self.status = Gtk.Label(label='Looking at this PC…', xalign=0, wrap=True, max_width_chars=60,
-                                margin_start=10)
+        software = row('Software updates', self.check, 'Looking at this PC…')
+        self.status = software.get_children()[0].get_children()[1]
         self.progress = Gtk.ProgressBar(no_show_all=True, margin_start=10, margin_end=10)
         self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        for widget in (group(row('Complete setup', self.setup, 'Video player, drivers and updates'),
-                             row('Software updates', self.check, 'From the signed system repositories')),
-                       self.status, self.progress, self.lists):
+        self.secure_boot = value('Checking…')
+        advanced = group(expander('Advanced',
+                                  row('Complete setup', self.setup, 'Video player, drivers and updates'),
+                                  row('Secure Boot', self.secure_boot)))
+        for widget in (group(software), self.progress, self.lists, advanced):
             self.add(widget)
         self.refresh('Press “Check for updates” to get the newest list.')
 
@@ -1198,6 +1236,7 @@ class UpdatePage(Gtk.Box):
         if restart:
             message += ' Restart your PC to finish.'
         self.status.set_text(message)
+        self.secure_boot.set_text(secure_boot_state)
         if drivers:
             rows, boxes = [], {}
             for package, reason in drivers:
@@ -1213,16 +1252,15 @@ class UpdatePage(Gtk.Box):
             self.lists.add(group(*rows, heading='Recommended for this PC'))
             self.lists.add(install)
         if upgrades:
-            install = Gtk.Button(label=f'Install all ({len(upgrades)})', halign=Gtk.Align.END)
+            install = Gtk.Button(label='Install all')
             install.connect('clicked', lambda *_: self.run('Installing updates…', 'upgrade'))
             rows = [row(name, value(version[:28])) for name, version in upgrades[:100]]
             if len(upgrades) > 100:
                 rows.append(row(f'and {len(upgrades) - 100} more'))
-            self.lists.add(group(*rows, heading='Updates'))
-            self.lists.add(install)
+            self.lists.add(group(row(f'{len(upgrades)} updates', install),
+                                 expander('Show the list', *rows)))
         if unsupported:
             self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
-        self.lists.add(group(row('Secure Boot', value(secure_boot_state)), heading='Security'))
         self.lists.show_all()
 
     def run(self, message, *arguments):
@@ -1292,7 +1330,7 @@ class UpdatePage(Gtk.Box):
         return False
 
 
-PAGES = [('home', 'Home', 'user-home-symbolic', home),
+PAGES = [('home', 'Account', 'avatar-default-symbolic', home),
          ('system', 'System', 'computer-symbolic', system),
          ('display', 'Display', 'video-display-symbolic', display),
          ('sound', 'Sound', 'audio-volume-high-symbolic', sound),
@@ -1304,22 +1342,23 @@ PAGES = [('home', 'Home', 'user-home-symbolic', home),
 
 # Every setting, for the sidebar search: page -> what can be changed or done there.
 INDEX = {
-    'home': ['Display name', 'Password', 'Lock screen', 'Sign out or shut down', 'Change photo'],
-    'system': ['Operating system', 'Kernel', 'Processor', 'Memory', 'Storage'],
-    'display': ['Resolution', 'Brightness', 'Night light', 'Scale'],
+    'home': ['Display name', 'Photo', 'Password', 'Lock screen', 'Sign out or shut down', 'Up time'],
+    'system': ['Device name', 'Operating system', 'Processor', 'Memory', 'Storage', 'Kernel', 'Power and battery'],
+    'display': ['Night light', 'Interface scale', 'Resolution and monitors'],
     'sound': ['Output volume', 'Mute'],
-    'network': ['Wi-Fi', 'Internet'],
-    'personalize': ['Appearance', 'Surface style', 'Accent colour', 'Custom colour', 'Corners', 'Panel opacity',
-                    'Interface scale', 'Pointer size', 'Window buttons', 'Wallpaper', 'Power mode', 'Height',
-                    'Date and clock position', 'Show date', '24-hour clock', 'Show seconds', 'Week starts on',
-                    'Dock size', 'Alignment', 'Floating dock', 'Animations', 'Control center tiles',
-                    'Export your setup', 'Import a setup', 'Reset to defaults'],
+    'network': ['Wi-Fi', 'Internet', 'Advanced network settings'],
+    'personalize': ['Theme', 'Accent colour', 'Wallpaper', 'Power mode', 'Surface style', 'Custom colour', 'Corners',
+                    'Panel opacity', 'Pointer size', 'Window buttons', 'Height', 'Date and clock position',
+                    'Show date', '24-hour clock', 'Show seconds', 'Week starts on', 'Dock size', 'Alignment',
+                    'Floating dock', 'Animations', 'Control center tiles', 'Export your setup', 'Import a setup',
+                    'Reset to defaults'],
     'apps': ['Uninstall apps'],
     'update': ['Complete setup', 'Software updates', 'Secure Boot'],
 }
 # The top bar's own button on each page: (label, command); no command means reload the page.
 PAGE_ACTIONS = {'system': ('Task Manager', ('meowos-tasks',)), 'network': ('Refresh', ()), 'sound': ('Refresh', ()),
-                'apps': ('Refresh', ()), 'personalize': ('Wallpaper…', ('meowos-wallpaper',))}
+                'apps': ('Refresh', ())}
+HEADER_HEIGHT = 34
 SIDEBAR_STATE = os.path.join(CONF, 'settings-sidebar')
 
 
@@ -1337,7 +1376,11 @@ class Window(Gtk.ApplicationWindow):
         self.scrollers = {}
         styled(self, 'cs')
         body = Gtk.Box()
-        side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), 'side')
+        side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), 'side')
+        # The sidebar header and the page header share one height, so their lines meet.
+        header = styled(Gtk.Box(), 'topbar')
+        header.set_size_request(-1, HEADER_HEIGHT)
+        side.add(header)
         self.sidebar = side
         self.collapsed = False
         try:
@@ -1345,20 +1388,20 @@ class Window(Gtk.ApplicationWindow):
                 self.collapsed = handle.read().strip() == 'collapsed'
         except OSError:
             pass
-        head = Gtk.Box(spacing=4)
         self.toggle = Gtk.Button.new_from_icon_name('open-menu-symbolic', Gtk.IconSize.MENU)
         self.toggle.set_tooltip_text('Collapse or expand the sidebar')
+        styled(self.toggle, 'flat')
         self.toggle.connect('clicked', lambda *_: self.set_collapsed(not self.collapsed))
-        head.add(self.toggle)
         self.search = Gtk.SearchEntry(placeholder_text='All settings', width_chars=10, no_show_all=True)
         self.search.connect('search-changed', lambda *_: self.search_all())
-        head.pack_start(self.search, True, True, 0)
-        side.add(head)
+        self.search.set_valign(Gtk.Align.CENTER)
+        header.pack_start(self.search, True, True, 0)
         self.find_button = Gtk.Button.new_from_icon_name('edit-find-symbolic', Gtk.IconSize.MENU)
         self.find_button.set_tooltip_text('Search all settings')
         self.find_button.set_no_show_all(True)
         self.find_button.connect('clicked', lambda *_: (self.set_collapsed(False), self.search.grab_focus()))
-        side.add(self.find_button)
+        styled(self.find_button, 'flat').set_valign(Gtk.Align.CENTER)
+        header.set_center_widget(self.find_button)
         self.results = Gtk.ListBox(no_show_all=True)
         self.results.connect('row-activated', self.open_result)
         side.add(self.results)
@@ -1372,13 +1415,15 @@ class Window(Gtk.ApplicationWindow):
         for key, label, icon, _build in PAGES:
             item = Gtk.ListBoxRow()
             item.key, item.label = key, label
-            content = Gtk.Box(spacing=10)
-            tile = styled(Gtk.Box(), 'tile', f'tile-{key}')
-            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU)
-            image.set_halign(Gtk.Align.CENTER)
-            tile.set_center_widget(image)
-            content.add(tile)
-            text = Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END)
+            content = Gtk.Box(spacing=9)
+            if key == 'home':       # the account row: photo and name, filled by refresh_profile
+                image = self.profile_picture = Gtk.Box(halign=Gtk.Align.CENTER)
+                text = self.profile_name = Gtk.Label(ellipsize=Pango.EllipsizeMode.END, xalign=0)
+            else:
+                image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU)
+                image.set_size_request(24, -1)
+                text = Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END, xalign=0)
+            content.add(image)
             content.add(text)
             item.add(content)
             self.side.add(item)
@@ -1398,13 +1443,20 @@ class Window(Gtk.ApplicationWindow):
         body.add(side)
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         top = styled(Gtk.Box(spacing=6), 'topbar')
+        top.set_size_request(-1, HEADER_HEIGHT)
+        self.toggle.set_valign(Gtk.Align.CENTER)
+        top.pack_start(self.toggle, False, False, 0)
         self.heading = styled(Gtk.Label(xalign=0), 'title')
         top.pack_start(self.heading, True, True, 0)
-        self.profile = styled(Gtk.Button(tooltip_text='Your account', valign=Gtk.Align.CENTER), 'profile')
-        self.profile.connect('clicked', lambda *_: self.select('home'))
-        top.pack_end(self.profile, False, False, 0)
-        self.page_search = Gtk.SearchEntry(placeholder_text='Search this page', width_chars=16, no_show_all=True, valign=Gtk.Align.CENTER)
+        self.find = styled(Gtk.ToggleButton(no_show_all=True, valign=Gtk.Align.CENTER,
+                                            tooltip_text='Search this page'), 'flat')
+        self.find.set_image(Gtk.Image.new_from_icon_name('edit-find-symbolic', Gtk.IconSize.MENU))
+        self.find.connect('toggled', lambda *_: self.toggle_page_search())
+        top.pack_end(self.find, False, False, 0)
+        self.page_search = Gtk.SearchEntry(placeholder_text='Search this page', width_chars=16, no_show_all=True,
+                                           valign=Gtk.Align.CENTER)
         self.page_search.connect('search-changed', lambda *_: self.search_page())
+        self.page_search.connect('stop-search', lambda *_: self.find.set_active(False))
         top.pack_end(self.page_search, False, False, 0)
         self.action = Gtk.Button(no_show_all=True, valign=Gtk.Align.CENTER)
         self.action.connect('clicked', lambda *_: self.page_action())
@@ -1437,13 +1489,20 @@ class Window(Gtk.ApplicationWindow):
         self._apps_timer = GLib.timeout_add(700, reload)     # installers write several files
 
     def refresh_profile(self):
-        for child in self.profile.get_children():
+        for child in self.profile_picture.get_children():
             child.destroy()
-        content = Gtk.Box(spacing=6)
-        content.add(avatar_widget(20))
-        content.add(Gtk.Label(label=real_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14))
-        self.profile.add(content)
-        content.show_all()
+        self.profile_picture.add(avatar_widget(24))
+        self.profile_picture.show_all()
+        self.profile_name.set_text(real_name())
+        self.navigation[0].set_tooltip_text(real_name())
+
+    def toggle_page_search(self):
+        opened = self.find.get_active()
+        self.page_search.set_visible(opened)
+        if opened:
+            self.page_search.grab_focus()
+        else:
+            self.page_search.set_text('')
 
     def rebuild(self):
         """Throw the built pages away so they read the settings again."""
@@ -1467,8 +1526,8 @@ class Window(Gtk.ApplicationWindow):
         self.get_style_context().remove_class('compact')
         if compact:
             self.get_style_context().add_class('compact')
-        self.profile.set_tooltip_text(real_name())
-        self.show_sidebar()
+        # Resizing from inside size-allocate is ignored by GTK, so do it just after.
+        GLib.idle_add(lambda: not self._destroyed and self.show_sidebar() and False)
 
     def set_collapsed(self, collapsed):
         self.collapsed = collapsed
@@ -1482,8 +1541,9 @@ class Window(Gtk.ApplicationWindow):
         """Full names, or icons only (also forced when the window is narrow)."""
         small = self.collapsed or bool(self.compact)
         width = self.get_allocated_width() or 780
-        self.sidebar.set_size_request(48 if small else min(172, sidebar_width(width)), -1)
+        self.sidebar.set_size_request(48 if small else min(184, sidebar_width(width)), -1)
         self.search.set_visible(not small)
+        self.toggle.set_visible(not self.compact)     # a narrow window has no room to expand
         self.find_button.set_visible(small and not self.compact)
         if small:
             self.search.set_text('')
@@ -1514,17 +1574,20 @@ class Window(Gtk.ApplicationWindow):
         self.select(key)
         page = self.pages.get(key)
         known = page and any(name.lower() in item.search_text for card in find_groups(page) for item in card.rows)
-        if known and self.page_search.get_visible():
+        if known and self.find.get_visible():
+            self.find.set_active(True)
             self.page_search.set_text(name)
+        elif known:                 # no search on this page: unfold the panel holding the setting
+            for card in find_groups(page):
+                for panel in card.rows:
+                    if hasattr(panel, 'set_open') and name.lower() in panel.search_text:
+                        panel.set_open(True)
 
     def search_page(self):
         page = self.pages.get(self.stack.get_visible_child_name())
         if page is None:
             return
-        query = self.page_search.get_text().strip().lower()
-        menu = next((c.menu for c in page.get_children() if hasattr(c, 'menu')), None)
-        chosen = menu and menu.get_selected_row()
-        filter_page(page, query, chosen.section if chosen else '')
+        filter_page(page, self.page_search.get_text().strip().lower())
 
     def page_action(self):
         key = self.stack.get_visible_child_name()
@@ -1542,8 +1605,10 @@ class Window(Gtk.ApplicationWindow):
         keys = [p[0] for p in PAGES]
         if key == 'taskbar':        # Dock & Bar now lives under Appearance
             self.select('personalize')
-            menu = next(c.menu for c in self.pages['personalize'].get_children() if hasattr(c, 'menu'))
-            menu.select_row(next(r for r in menu.get_children() if r.section == 'Top bar'))
+            for card in find_groups(self.pages['personalize']):
+                for item in card.rows:
+                    if getattr(item, 'title', '') in ('Top bar and clock', 'Dock'):
+                        item.set_open(True)
             return
         self.side.select_row(self.side.get_row_at_index(keys.index(key) if key in keys else 0))
 
@@ -1552,19 +1617,18 @@ class Window(Gtk.ApplicationWindow):
         label = next(p for p in PAGES if p[0] == key)[1]
         if key not in self.built:
             build = next(p for p in PAGES if p[0] == key)[3]
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=8)
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
             for item in build():
                 page.add(item)
-            page.extras = [c for c in page.get_children() if getattr(c, 'extra', False)]
             scroller.add(page)
             scroller.show_all()
             self.pages[key] = page
             self.built.add(key)
         self.stack.set_visible_child_name(key)
         self.heading.set_text(label)
-        self.page_search.set_text('')
+        self.find.set_active(False)
         # Only pages with enough settings to get lost in have their own search.
-        self.page_search.set_visible(key in ('home', 'system', 'network', 'personalize', 'apps', 'update'))
+        self.find.set_visible(key in ('network', 'personalize', 'apps'))
         self.action.set_visible(key in PAGE_ACTIONS)
         if key in PAGE_ACTIONS:
             self.action.set_label(PAGE_ACTIONS[key][0])
@@ -1605,6 +1669,9 @@ class App(Gtk.Application):
         arguments = line.get_arguments()[1:]
         self.window.select(arguments[0] if arguments else 'home')
         self.window.present()
+        selected = self.window.side.get_selected_row()
+        if selected:                # or the search box takes focus and hides its hint
+            selected.grab_focus()
         return 0
 
 
