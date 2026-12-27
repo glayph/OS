@@ -10,7 +10,7 @@ sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.re
                 os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'update')]
 import gi  # noqa: E402
 gi.require_version('Gtk', '3.0')
-from gi.repository import GLib, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 import meowos_apps as apps  # noqa: E402
 import meowos_updates as updates  # noqa: E402
@@ -56,8 +56,13 @@ class Installer(Gtk.Window):
         self.install_button = Gtk.Button(label='Install')
         self.install_button.get_style_context().add_class('suggested-action')
         self.install_button.connect('clicked', self.install)
+        self.open_button = Gtk.Button(label='Open', no_show_all=True)
+        self.open_button.get_style_context().add_class('suggested-action')
+        self.open_button.connect('clicked', self.open_app)
+        self.app = None
         actions.add(self.close_button)
         actions.add(self.install_button)
+        actions.add(self.open_button)
         box.add(actions)
         self.busy = False
         self.connect('delete-event', lambda *_: self.busy)
@@ -81,10 +86,10 @@ class Installer(Gtk.Window):
         threading.Thread(target=self.work, daemon=True).start()
 
     def work(self):
-        error = ''
+        error, entries = '', []
         try:
             if self.kind == 'appimage':
-                apps.install_appimage(self.path, *self.options)
+                entries = [apps.install_appimage(self.path, *self.options)]
                 code = 0
             else:
                 command = updates.helper_command('install-file', os.path.abspath(self.path))
@@ -93,20 +98,51 @@ class Installer(Gtk.Window):
                 error = next((line[6:] for line in result.stdout.splitlines() if line.startswith('error:')), '')
                 if code in (126, 127):
                     error = 'Permission was not given, so nothing changed.'
+                elif code == 0:
+                    entries = apps.package_entries(apps.describe(self.path)[0])
         except OSError as problem:
             code, error = 1, str(problem)
-        GLib.idle_add(self.finish, code, error)
+        GLib.idle_add(self.finish, code, error, entries)
 
-    def finish(self, code, error):
+    def finish(self, code, error, entries):
         self.busy = False
         GLib.source_remove(self.pulse)
         self.bar.hide()
         self.close_button.set_sensitive(True)
         self.close_button.set_label('Close')
-        self.status.set_text('Installed. Find it in the Start menu.' if code == 0
-                             else error or 'The installation failed.')
         self.install_button.set_sensitive(code != 0)
+        if code:
+            self.status.set_text(error or 'The installation failed.')
+            return False
+        self.app = first_app(entries)
+        self.install_button.hide()
+        if self.app:
+            self.status.set_text('Installed. It is also in the Start menu.')
+            self.open_button.show()
+            self.open_button.grab_focus()
+        else:
+            self.status.set_text('Installed. This package adds no app window to open.')
         return False
+
+    def open_app(self, *_):
+        try:
+            self.app.launch([], self.get_display().get_app_launch_context())
+        except GLib.Error as problem:
+            self.status.set_text(f'It could not be opened: {problem.message}')
+            return
+        self.destroy()
+
+
+def first_app(entries):
+    """The first menu entry that opens something a user would see."""
+    for path in entries:
+        try:
+            info = Gio.DesktopAppInfo.new_from_filename(path)
+        except TypeError:       # PyGObject raises this when the program it names is missing
+            continue
+        if info and info.should_show():
+            return info
+    return None
 
 
 def terminal_install(args):

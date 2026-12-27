@@ -181,11 +181,9 @@ def remove(package):
     apps = shared()
     if not re.fullmatch(r'[a-z0-9][a-z0-9@+._-]*', package) or not apps.removable(package):
         fail(1, 'This app is part of Meow OS and cannot be removed.')
-    _gone, refused = apps.removal_plan(package)
+    command, _gone, refused = apps.remove_command(package)
     if refused:
         fail(1, refused)
-    command = ['pacman', '-R', '--noconfirm', '--noprogressbar', package] if ARCH else \
-        ['apt-get', '-o', 'DPkg::Lock::Timeout=120', '-y', 'remove', package]
     if stream(command)[0]:
         fail(1, 'The app could not be removed.')
 

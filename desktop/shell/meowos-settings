@@ -1473,15 +1473,25 @@ def personalize():
     return [preview, looks, main, desktop, backup]
 
 
+APP_FILTERS = (('all', 'All'), ('removable', 'Can uninstall'), ('system', 'System'), ('appimage', 'AppImage'))
+app_filter = 'all'      # kept while the page is rebuilt after an install or removal
+
+
 def apps():
     import meowos_apps
     meowos_updates = _load_updates()
 
-    def launch_app(info):
+    def launch_app(button, info):
         try:
-            info.launch([], None)
-        except GLib.Error:
-            pass
+            info.launch([], button.get_display().get_app_launch_context())
+        except GLib.Error as error:
+            tell(button.get_toplevel(), error.message)
+
+    def tell(window, problem):
+        note = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.ERROR,
+                                 buttons=Gtk.ButtonsType.CLOSE, text=problem)
+        note.run()
+        note.destroy()
 
     def ask(parent, title, detail):
         dialog = Gtk.MessageDialog(transient_for=parent, modal=True, message_type=Gtk.MessageType.QUESTION,
@@ -1492,93 +1502,136 @@ def apps():
         dialog.destroy()
         return answer == Gtk.ResponseType.OK
 
-    def uninstall(button, item, name, package, entry):
+    def uninstall(button, item, name, package, entry, kind):
         window = button.get_toplevel()
+
+        def reset():
+            button.set_sensitive(True)
+            item.note_label.set_text(item.about)
 
         def done(problem):
             if problem:
-                button.set_sensitive(True)
-                button.set_label('Uninstall')
-                item.set_tooltip_text(problem)
-                note = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.ERROR,
-                                         buttons=Gtk.ButtonsType.CLOSE, text=problem)
-                note.run()
-                note.destroy()
-            else:
-                item.set_sensitive(False)
-                button.set_label('Removed')
+                reset()
+                tell(window, problem)
+            elif item in box.rows:
+                box.rows.remove(item)
+                item.destroy()
 
         def work():
-            if not package:
-                try:
+            try:
+                if kind == 'appimage':
                     meowos_apps.remove_appimage(entry)
-                    return ''
-                except OSError as error:
-                    return str(error)
-            result = subprocess.run(meowos_updates.helper_command('remove', package),
-                                    capture_output=True, text=True, errors='replace')
-            if result.returncode in (126, 127):
-                return 'Permission was not given, so nothing changed.'
-            found = [line[6:] for line in result.stdout.splitlines() if line.startswith('error:')]
-            return '' if result.returncode == 0 else (found or ['The app could not be removed.'])[0]
+                elif kind == 'personal':
+                    os.remove(entry)
+                else:
+                    result = subprocess.run(meowos_updates.helper_command('remove', package),
+                                            capture_output=True, text=True, errors='replace')
+                    if result.returncode in (126, 127):
+                        return 'Permission was not given, so nothing changed.'
+                    if result.returncode:
+                        found = [line[6:] for line in result.stdout.splitlines() if line.startswith('error:')]
+                        return (found or ['The app could not be removed.'])[0]
+                # Here, not in done(): the page is rebuilt while packages are being removed.
+                meowos_apps.remove_leftovers(entry)
+            except OSError as error:
+                return str(error)
+            return ''
 
         def confirm(plan):
             gone, refused = plan
             if refused:
-                button.set_sensitive(True)
                 done(refused)
                 return
             extra = [p for p in gone if p != package]
-            detail = 'This also removes: ' + ', '.join(extra[:8]) if extra else 'Your own files are kept.'
-            if ask(window, f'Uninstall {name}?', detail):
-                button.set_label('Removing…')
-                later(work, done, owner=item)
+            if extra:
+                more = f' and {len(extra) - 8} more' if len(extra) > 8 else ''
+                detail = 'This also removes: ' + ', '.join(extra[:8]) + more
+            elif kind == 'personal':
+                detail = 'Removes it from the menu. The program files are not touched.'
             else:
-                button.set_sensitive(True)
+                detail = 'Your own documents are kept.'
+            if ask(window, f'Uninstall {name}?', detail):
+                item.note_label.set_text('Removing…')
+                later(work, done)
+            else:
+                reset()
 
         button.set_sensitive(False)
-        if package:
-            later(lambda: meowos_apps.removal_plan(package), confirm, owner=item)
+        if kind == 'package':
+            later(lambda: meowos_apps.removal_plan(package), confirm)
         else:
             confirm(([], ''))
 
-    rows, pending = [], []
-    animate = saved().get('animations', True)      # read once, not once per installed app
+    def allowed(item):
+        return (app_filter == 'all' or (app_filter == 'appimage' and item.kind == 'appimage')
+                or (app_filter == 'removable' and item.kind != 'system')
+                or (app_filter == 'system' and item.kind == 'system'))
+
+    def refilter(item, query):
+        item.query = query
+        item.set_visible(query in item.search_text and allowed(item))
+
+    def choose(key):
+        global app_filter
+        app_filter = key
+        for item in box.rows:
+            refilter(item, item.query)
+
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    box.section, box.rows = '', []
+    chips = segments(APP_FILTERS, app_filter, choose)
+    chips.set_halign(Gtk.Align.START)
+    box.add(chips)
+
+    pending = []
     for info in sorted((a for a in Gio.AppInfo.get_all() if a.should_show()),
                        key=lambda a: (a.get_display_name() or '').lower()):
         name = info.get_display_name() or 'Application'
         actions = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
         open_button = Gtk.Button(label='Open')
-        open_button.connect('clicked', lambda _b, i=info: launch_app(i))
+        open_button.connect('clicked', launch_app, info)
         actions.add(open_button)
+        remove = Gtk.Button(sensitive=False, tooltip_text='Part of Meow OS')
+        remove.add(themed_icon('user-trash-symbolic', 16))
+        remove.get_accessible().set_name(f'Uninstall {name}')
+        actions.add(remove)
         about = info.get_description() or ''
-        detail = row('', actions, about or 'No description', icon=False)
-        detail.title_label.set_no_show_all(True)
-        detail.search_text = f'{name} {about}'.lower()
+        item = styled(row(name, actions, about or 'No description', icon=False), 'card')
+        item.note_label.set_line_wrap(False)
+        item.note_label.set_ellipsize(Pango.EllipsizeMode.END)
+        item.about, item.query, item.kind = about or 'No description', '', 'system'
+        item.search_text = f'{name} {about}'.lower()
+        item.search = lambda query, item=item: refilter(item, query)
         icon = Gtk.Image.new_from_gicon(info.get_icon() or Gio.ThemedIcon.new('application-x-executable'),
                                         Gtk.IconSize.LARGE_TOOLBAR)
         icon.set_pixel_size(20)
-        item = expander(name, detail, icon=icon, opens_on_search=False, animate=animate)
-        rows.append(item)
+        item.pack_start(icon, False, False, 0)
+        item.reorder_child(icon, 0)
+        item.set_no_show_all(True)      # the filter, not show_all(), decides which rows appear
+        for child in item.get_children():
+            child.show_all()
+        item.set_visible(app_filter == 'all')
+        box.rows.append(item)
+        box.add(item)
         entry = info.get_filename() if hasattr(info, 'get_filename') else ''
-        pending.append((entry or '', name, item, actions))
-
-    def add_button(name, package, entry, item, actions):
-        remove = Gtk.Button(label='Uninstall')
-        remove.connect('clicked', uninstall, item, name, package, entry)
-        actions.add(remove)
-        remove.show()
+        pending.append((entry or '', name, item, remove))
 
     def mark(found):
-        for entry, name, item, actions in pending:
-            package = found.get(entry, '')
+        for entry, name, item, remove in pending:
+            package = found.get(meowos_apps.system_entry(entry), '')
             if meowos_apps.appimage_of(entry):
-                add_button(name, '', entry, item, actions)
+                item.kind = 'appimage'
             elif meowos_apps.removable(package):
-                add_button(name, package, entry, item, actions)
+                item.kind = 'package'
+            elif not package and meowos_apps.personal(entry):
+                item.kind = 'personal'
+            if item.kind != 'system':
+                remove.set_sensitive(True)
+                remove.set_tooltip_text('Uninstall')
+                remove.connect('clicked', uninstall, item, name, package, entry, item.kind)
+            refilter(item, item.query)
 
-    box = group(*rows)
-    later(lambda: meowos_apps.owners([p[0] for p in pending]), mark, owner=box)
+    later(lambda: meowos_apps.owners([meowos_apps.system_entry(p[0]) for p in pending]), mark, owner=box)
     return [box]
 
 

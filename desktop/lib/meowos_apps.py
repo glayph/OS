@@ -129,19 +129,84 @@ def removable(package):
     return bool(package) and not PROTECTED.match(package) and not package.startswith('meowos')
 
 
+def _simulate(arguments):
+    """Package names a dry run would remove, or None if it cannot be planned."""
+    if ARCH:
+        result = run('pacman', *arguments, '--print', '--print-format', '%n')
+        return None if result.returncode else result.stdout.split()
+    result = run('apt-get', '-s', *arguments)
+    # "remove" prints Remv lines, "purge" prints Purg lines.
+    return None if result.returncode else re.findall(r'^(?:Remv|Purg) (\S+)', result.stdout, re.M)
+
+
+def _blocked(names):
+    return [name for name in names if not removable(name.split(':')[0])]
+
+
+def remove_command(package):
+    """(command, packages that would go, reason it is refused).
+
+    First choice takes the app's settings in system folders and the parts only it used. If that would
+    touch something Meow OS needs, only the app itself is removed.
+    """
+    if ARCH:
+        for flag in ('-Rns', '-Rn'):
+            gone = _simulate([flag, package])
+            if gone is not None and not _blocked(gone):
+                return ['pacman', flag, '--noconfirm', '--noprogressbar', package], gone, ''
+    else:
+        deep = _simulate(['purge', '--auto-remove', package])
+        if deep is not None:
+            # Leave alone whatever was already unused before this removal.
+            # Each dry run takes seconds, so skip the ones that could not change the answer.
+            orphans = set(_simulate(['autoremove']) or ()) if len(deep) > 1 else set()
+            targets = [name for name in deep if name == package or name not in orphans] or [package]
+            gone = deep if targets == deep else _simulate(['purge', *targets])
+            if gone is not None and not _blocked(gone):
+                return ['apt-get', '-o', 'DPkg::Lock::Timeout=120', '-y', 'purge', *targets], gone, ''
+        gone = _simulate(['purge', package])
+        if gone is not None and not _blocked(gone):
+            return ['apt-get', '-o', 'DPkg::Lock::Timeout=120', '-y', 'purge', package], gone, ''
+    if gone is None:
+        return [], [], 'Other installed software needs it.' if ARCH else 'The system could not plan this removal.'
+    return [], gone, 'Meow OS needs ' + ', '.join(_blocked(gone)[:3]) + '.'
+
+
 def removal_plan(package):
     """(packages that would go, reason it is refused). The root helper runs this same check."""
-    if ARCH:
-        result = run('pacman', '-R', '--print', '--print-format', '%n', package)
-        if result.returncode:
-            return [], 'Other installed software needs it.'
-        gone = result.stdout.split()
-    else:
-        result = run('apt-get', '-s', 'remove', package)
-        if result.returncode:
-            return [], 'The system could not plan this removal.'
-        gone = re.findall(r'^Remv (\S+)', result.stdout, re.M)
-    blocked = [name for name in gone if not removable(name.split(':')[0])]
-    if blocked:
-        return gone, 'Meow OS needs ' + ', '.join(blocked[:3]) + '.'
-    return gone, ''
+    _command, gone, refused = remove_command(package)
+    return gone, refused
+
+
+SYSTEM_ENTRIES = '/usr/share/applications'
+
+
+def system_entry(entry):
+    """The packaged menu entry behind a personal copy of the same name, else the entry itself."""
+    packaged = os.path.join(SYSTEM_ENTRIES, os.path.basename(entry))
+    return packaged if entry and os.path.isfile(packaged) else entry
+
+
+def personal(entry):
+    """A menu entry in the user's own folder with no packaged app behind it."""
+    name = os.path.basename(entry or '')
+    return (bool(entry) and system_entry(entry) == entry and not name.startswith('meowos')
+            and os.path.dirname(os.path.abspath(entry)) == os.path.join(DATA, 'applications'))
+
+
+def remove_leftovers(entry):
+    """Personal copies and desktop shortcuts that outlive an uninstalled app."""
+    name = os.path.basename(entry or '')
+    if not name.endswith('.desktop') or os.path.isfile(os.path.join(SYSTEM_ENTRIES, name)):
+        return
+    for path in (os.path.join(DATA, 'applications', name), os.path.join(desktop_dir(), name)):
+        if os.path.lexists(path):
+            os.remove(path)
+
+
+def package_entries(package):
+    """Menu entries shipped by an installed package."""
+    if not package:
+        return []
+    listing = run('pacman', '-Qlq', package) if ARCH else run('dpkg', '-L', package)
+    return [line for line in listing.stdout.splitlines() if '/applications/' in line and line.endswith('.desktop')]
