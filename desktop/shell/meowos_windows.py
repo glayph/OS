@@ -79,6 +79,31 @@ def grab_when_free(owner, win, capabilities, give_up=None, owner_events=False):
         GLib.timeout_add(16, attempt)
 
 
+def fade(win, start, end, seconds, done=None):
+    """Ramps a panel's opacity; time based, so a slow machine takes no longer."""
+    began = GLib.get_monotonic_time()
+    win.set_opacity(start)
+
+    def frame():
+        t = min(1.0, (GLib.get_monotonic_time() - began) / (seconds * 1000000))
+        win.set_opacity(start + (end - start) * t)
+        if t < 1:
+            return True
+        if done:
+            done()
+        return False
+    return GLib.timeout_add(16, frame)
+
+
+def refresh_later(owner, win, windows):
+    """Cached pictures show at once; new ones are read after the panel has finished appearing."""
+    def run():
+        if owner.win is win:
+            owner.thumbs.refresh(windows, win.queue_draw)
+        return False
+    GLib.timeout_add(180, run)
+
+
 class Thumbnails:
     """Small cached pictures of windows, newest use first."""
 
@@ -468,6 +493,7 @@ class Preview:
 class Switcher:
     """Alt+Tab: a small panel of window previews on the monitor in use."""
     PAD, GAP, PER_ROW, CARD_W, CARD_H = 12, 8, 6, 184, 115
+    PAGE = 12                   # further windows are on the following pages
 
     def __init__(self, thumbs, is_dark, animations):
         self.thumbs = thumbs
@@ -488,16 +514,24 @@ class Switcher:
         if self.win is None:
             self.open(delta)
         else:
+            shown = self.page()
             self.index = (self.index + delta) % len(self.items)
+            if self.index not in shown:
+                self.glide = list(self.cell(self.index))
+                refresh_later(self, self.win, [self.items[i] for i in self.page()])
             self.win.queue_draw()
 
     def cell(self, index):
-        row, column = divmod(index, self.columns)
+        row, column = divmod(index % self.PAGE, self.columns)
         return (self.PAD + column * (self.card_w + self.GAP),
                 self.PAD + row * (self.card_h + TITLE_H + self.GAP))
 
+    def page(self):
+        start = self.index - self.index % self.PAGE
+        return range(start, min(start + self.PAGE, len(self.items)))
+
     def open(self, delta):
-        self.items = self.thumbs.mru()[:12]
+        self.items = self.thumbs.mru()
         monitor = pointer_monitor()
         if not self.items or monitor is None:
             self.items = []
@@ -506,9 +540,9 @@ class Switcher:
         self.index = (delta % len(self.items)) if active in self.items else 0
         area = monitor.get_geometry()
         self.columns, self.card_w, self.card_h = grid(
-            len(self.items), area.width * 9 // 10 - 2 * self.PAD, area.height * 8 // 10,
+            min(len(self.items), self.PAGE), area.width * 9 // 10 - 2 * self.PAD, area.height * 8 // 10,
             self.CARD_W, self.CARD_H, self.GAP, self.PER_ROW)
-        rows = math.ceil(len(self.items) / self.columns)
+        rows = math.ceil(min(len(self.items), self.PAGE) / self.columns)
         width = 2 * self.PAD + self.columns * (self.card_w + self.GAP) - self.GAP
         height = 2 * self.PAD + rows * (self.card_h + TITLE_H + self.GAP) - self.GAP
         self.glide = list(self.cell(0 if active in self.items else self.index))
@@ -528,7 +562,7 @@ class Switcher:
         win.show_all()
         place_panel(win, area, width, height)
         self.win = win
-        self.thumbs.refresh(self.items, win.queue_draw)
+        refresh_later(self, win, [self.items[i] for i in self.page()])
         # No time limit: releasing Alt always ends the switcher (see frame).
         grab_when_free(self, win, Gdk.SeatCapabilities.ALL)
         if self.frames:
@@ -575,19 +609,22 @@ class Switcher:
         cr.set_source_rgba(0.55, 0.50, 1.0, 0.95)
         cr.set_line_width(1.5)
         cr.stroke()
-        for index, window in enumerate(self.items):
+        for index in self.page():
+            window = self.items[index]
             draw_card(cr, widget, window, self.thumbs.cache.get(window.get_xid()), *self.cell(index), dark,
                       'Minimized' if window.is_minimized() else '', self.card_w, self.card_h)
         return True
 
     def index_at(self, x, y):
-        for index in range(len(self.items)):
+        for index in self.page():
             left, top = self.cell(index)
             if left <= x < left + self.card_w and top <= y < top + self.card_h + TITLE_H:
                 return index
         return -1
 
     def motion(self, _widget, event):
+        if self.win is None:            # fading out
+            return True
         if self.moved is None:
             self.moved = (event.x_root, event.y_root)
         elif (event.x_root, event.y_root) != self.moved:
@@ -642,11 +679,14 @@ class Switcher:
             GLib.source_remove(self.frames)
             self.frames = 0
         self.thumbs.cancel_refresh()
-        self.items = []
         if self.win is not None:
             Gdk.Display.get_default().get_default_seat().ungrab()
             win, self.win = self.win, None
-            win.destroy()
+            if self.animations() and win.get_opacity() > 0:
+                fade(win, win.get_opacity(), 0, 0.09, win.destroy)
+            else:
+                self.items = []
+                win.destroy()
 
 
 class TaskView:
@@ -658,9 +698,10 @@ class TaskView:
     PAD, GAP, PER_ROW, CARD_W, CARD_H = 14, 10, 5, THUMB_W, THUMB_H
     DESK_W, DESK_H, DESK_GAP = 104, 52, 8
 
-    def __init__(self, thumbs, is_dark):
+    def __init__(self, thumbs, is_dark, animations=lambda: True):
         self.thumbs = thumbs
         self.is_dark = is_dark
+        self.animations = animations
         self.win = None
         self.hits = []             # (x, y, w, h, kind, value), later entries are on top
         self.pointer = (-1, -1)
@@ -704,9 +745,11 @@ class TaskView:
         win.connect('motion-notify-event', self.motion)
         self.win = win
         self.relayout()
+        if self.animations():
+            fade(win, 0, 1, 0.14)
         win.show_all()
         self.relayout()
-        self.thumbs.refresh(self.snapshot_mru, win.queue_draw)
+        refresh_later(self, win, self.snapshot_mru)
         grab_when_free(self, win, Gdk.SeatCapabilities.ALL, give_up=3)
 
     def current(self):
@@ -933,11 +976,11 @@ class TaskView:
         found = self.windows(current) if current is not None else []
         if event.keyval == Gdk.KEY_Escape or (event.keyval == Gdk.KEY_Tab and event.state & Gdk.ModifierType.SUPER_MASK):
             self.close()
-        elif event.keyval in (Gdk.KEY_Tab, Gdk.KEY_Right) and found:
-            self.selected = (self.selected + 1) % len(found)
-            widget.queue_draw()
-        elif event.keyval == Gdk.KEY_Left and found:
-            self.selected = (self.selected - 1) % len(found)
+        elif found and event.keyval in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Right, Gdk.KEY_Left,
+                                        Gdk.KEY_Down, Gdk.KEY_Up):
+            step = {Gdk.KEY_Tab: 1, Gdk.KEY_Right: 1, Gdk.KEY_ISO_Left_Tab: -1, Gdk.KEY_Left: -1,
+                    Gdk.KEY_Down: self.columns, Gdk.KEY_Up: -self.columns}[event.keyval]
+            self.selected = (self.selected + step) % len(found)
             widget.queue_draw()
         elif event.keyval == Gdk.KEY_Return and found:
             self.go(found[self.selected % len(found)], event.time)
@@ -958,7 +1001,13 @@ class TaskView:
         if self.win is not None:
             Gdk.Display.get_default().get_default_seat().ungrab()
             win, self.win = self.win, None
-            win.destroy()
+            if self.animations():
+                # The picture on screen stays while it fades; it no longer takes input or redraws.
+                for handler in (self.draw, self.key, self.press, self.drop, self.motion):
+                    win.disconnect_by_func(handler)
+                fade(win, 1, 0, 0.11, win.destroy)
+            else:
+                win.destroy()
 
 
 class SnapPicker:

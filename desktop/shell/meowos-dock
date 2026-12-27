@@ -1049,7 +1049,8 @@ class Dock:
         self.switcher = meowos_windows.Switcher(self.thumbs, lambda: mode() != 'light',
                                                   lambda: settings()['animations'])
         self.picker = meowos_windows.SnapPicker(self.thumbs, lambda: mode() != 'light')
-        self.taskview = meowos_windows.TaskView(self.thumbs, lambda: mode() != 'light')
+        self.taskview = meowos_windows.TaskView(self.thumbs, lambda: mode() != 'light',
+                                                 lambda: settings()['animations'])
         self.sync_bars()
         self.refresh()
         self.plugged = connectors()
