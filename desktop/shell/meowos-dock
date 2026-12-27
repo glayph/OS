@@ -525,6 +525,10 @@ class SnapAssist:
         return monitor, rect
 
     def observe(self, window):
+        # Called for every step of a drag. Once tick() is following this window it does the work,
+        # so return before any round trip to the X server.
+        if self.timer and self.window is not None and self.window.get_xid() == window.get_xid():
+            return
         if window.get_window_type() != Wnck.WindowType.NORMAL:
             return
         if window.is_minimized() or window.is_maximized():

@@ -67,15 +67,24 @@ start_picom() {
 case $choice in
     eco) wm true ;;
     balanced | smooth)
+        # Without a GPU every effect is drawn by the processor: through llvmpipe a dragged window
+        # manages about 15 frames a second, through XRender it keeps up. Performance mode too.
+        software=0
+        renderer=$(gl_renderer)
+        if ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer" ||
+            { [[ $choice == balanced ]] && systemd-detect-virt -q; }; then
+            software=1
+        fi
         edits=()
-        [[ $choice == balanced ]] &&
+        [[ $choice == balanced ]] || ((software)) &&
             edits+=(-e 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/')
         still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
-        config=/etc/xdg/meowos/picom.conf
+        base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
+        config=$base
         if ((${#edits[@]})); then
             config=$conf/picom-$choice.conf
             tmp=$(mktemp "$conf/picom.XXXXXX")
-            if sed -E "${edits[@]}" /etc/xdg/meowos/picom.conf >"$tmp"; then
+            if sed -E "${edits[@]}" "$base" >"$tmp"; then
                 mv -f "$tmp" "$config"
             else
                 rm -f "$tmp"
@@ -83,14 +92,10 @@ case $choice in
             fi
         fi
         options=(--config "$config")
-        if [[ $choice == balanced ]]; then
-            # Software rendering is much cheaper through XRender than through llvmpipe.
-            backend=glx
-            renderer=$(gl_renderer)
-            if systemd-detect-virt -q || ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
-                backend=xrender
-            fi
-            options+=(--backend "$backend")
+        if ((software)); then
+            options+=(--backend xrender)
+        elif [[ $choice == balanced ]]; then
+            options+=(--backend glx)
         fi
         start_picom "${options[@]}" ;;
 esac

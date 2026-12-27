@@ -17,7 +17,8 @@
     <property name="shadow_delta_width" type="int" value="4"/>
     <property name="shadow_delta_height" type="int" value="6"/>
     <property name="popup_opacity" type="int" value="98"/>
-    <property name="move_opacity" type="int" value="94"/>
+    <!-- Opaque while moving: a see-through window makes picom redo blur behind it on every frame. -->
+    <property name="move_opacity" type="int" value="100"/>
     <property name="zoom_desktop" type="bool" value="false"/>
     <property name="frame_opacity" type="int" value="100"/>
     <property name="inactive_opacity" type="int" value="100"/>

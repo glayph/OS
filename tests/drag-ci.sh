@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Drags a real window inside a freshly built root filesystem (Debian or Arch) and checks the frame
+# rate. Usage: drag-ci.sh <root>. Run as root after the ISO is made: it installs Xvfb into <root>.
+set -euo pipefail
+R=$1
+here=$(cd "$(dirname "$0")" && pwd)
+cleanup() { umount -R "$R/dev" "$R/proc" "$R/sys" 2>/dev/null || true; }
+trap cleanup EXIT
+mount --rbind /dev "$R/dev"; mount --make-rslave "$R/dev"
+mount -t proc proc "$R/proc"; mount -t sysfs sys "$R/sys"
+rm -f "$R/etc/resolv.conf"; cp /etc/resolv.conf "$R/etc/resolv.conf"
+chmod 1777 "$R/tmp"
+if [[ -x $R/usr/bin/apt-get ]]; then
+    chroot "$R" sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb' >/tmp/drag-deps.log
+else
+    chroot "$R" pacman -Sy --noconfirm --needed xorg-server-xvfb >/tmp/drag-deps.log
+fi
+install -m644 "$here/drag-bench.py" "$R/tmp/drag-bench.py"
+cat >"$R/tmp/drag-inside.sh" <<'EOT'
+export HOME=$(mktemp -d) LANG=C.UTF-8 DISPLAY=:7
+Xvfb :7 -screen 0 1280x720x24 >/dev/null 2>&1 &
+sleep 2
+xfwm4 >/dev/null 2>&1 &
+sleep 2
+xfce4-terminal --disable-server >/dev/null 2>&1 &
+sleep 3
+for mode in balanced smooth; do
+    meowos-profile $mode >/dev/null 2>&1
+    sleep 3
+    echo "$mode $(python3 /tmp/drag-bench.py 6)"
+done
+pkill -x picom; kill %3 %2 %1 2>/dev/null
+EOT
+timeout 90 chroot "$R" dbus-run-session -- bash /tmp/drag-inside.sh | tee /tmp/drag.txt || true
+# Software rendering on a CI machine: well below a real PC, far above the 15 fps of the old fault.
+awk -F'fps=' '/fps=/ { n++; split($2, a, " "); if (a[1] + 0 < 35) slow = 1 } END { exit !(n == 2 && !slow) }' /tmp/drag.txt
