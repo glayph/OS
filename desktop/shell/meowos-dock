@@ -416,7 +416,7 @@ def dismiss(window):
     """
     role = window.get_role() or ''
     gdk_window = window.get_window()
-    if not role.startswith('meowos-popup') or gdk_window is None:
+    if not role.startswith('meowos-popup') or gdk_window is None or not settings()['animations']:
         window.destroy()
         return
     gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through at once
