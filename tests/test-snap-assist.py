@@ -46,3 +46,12 @@ assert client_rect(Rect(0, 25, 640, 731), (5, 5, 28, 5)) == Rect(0, 25, 630, 698
 assert all(PARTNER[PARTNER[zone]] == zone for zone in PARTNER)
 assert zone_at(5, 60, area) == "top-left" and zone_at(995, 740, area) == "bottom-right"
 print("snap assist frame and partner zones: PASS")
+
+from meowos_snap import next_zone  # noqa: E402
+
+# A window with its own titlebar: the invisible shadow goes outside the target.
+assert client_rect(Rect(640, 25, 640, 731), (0, 0, 0, 0), (26, 26, 23, 29)) == Rect(614, 2, 692, 783)
+assert next_zone(None, "left") == "left" and next_zone("left", "up") == "top-left"
+assert next_zone("left", "right") == "restore" and next_zone("maximize", "down") == "restore"
+assert next_zone(None, "down") == "minimize" and next_zone(None, "up") == "maximize"
+print("snap assist shadows and keys: PASS")

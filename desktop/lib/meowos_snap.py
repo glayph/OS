@@ -57,11 +57,15 @@ PARTNER = {"left": "right", "right": "left", "top-left": "top-right", "top-right
            "bottom-left": "bottom-right", "bottom-right": "bottom-left"}
 
 
-def client_rect(target, extents):
+def client_rect(target, extents, shadows=(0, 0, 0, 0)):
     """What to request so that a window with `extents` (left, right, top, bottom) fills `target`.
 
     The position is the frame's corner (NorthWest gravity); the size is the client's.
+    Apps that draw their own titlebar include an invisible shadow (`shadows`, same order, from
+    _GTK_FRAME_EXTENTS) in their size: grow by it so the visible window fills the target.
     """
+    sl, sr, st, sb = shadows
+    target = Rect(target.x - sl, target.y - st, target.width + sl + sr, target.height + st + sb)
     left, right, top, bottom = extents
     return Rect(target.x, target.y, max(1, target.width - left - right), max(1, target.height - top - bottom))
 
@@ -90,3 +94,21 @@ def rect_for_zone(zone, area):
     if zone == "bottom-left":
         return Rect(area.x, area.y + half_h, half_w, bottom_h)
     return Rect(area.x + half_w, area.y + half_h, right_w, bottom_h)
+
+
+# Super+arrow, as on Windows 11. Each table maps the current zone (None: floating) to the next one.
+KEYS = {
+    "left": {"right": "restore", "top-right": "top-left", "bottom-right": "bottom-left",
+             "top-left": "top-left", "bottom-left": "bottom-left"},
+    "right": {"left": "restore", "top-left": "top-right", "bottom-left": "bottom-right",
+              "top-right": "top-right", "bottom-right": "bottom-right"},
+    "up": {None: "maximize", "maximize": "maximize", "left": "top-left", "right": "top-right",
+           "bottom-left": "left", "bottom-right": "right", "top-left": "maximize", "top-right": "maximize"},
+    "down": {None: "minimize", "maximize": "restore", "left": "bottom-left", "right": "bottom-right",
+             "top-left": "left", "top-right": "right", "bottom-left": "minimize", "bottom-right": "minimize"},
+}
+
+
+def next_zone(zone, key):
+    """What Super+`key` does to a window in `zone`: a zone, "restore" or "minimize"."""
+    return KEYS[key].get(zone, key if key in ("left", "right") else None)

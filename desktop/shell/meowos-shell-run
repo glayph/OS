@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Keeps the shell (wallpaper, top bar, dock) alive: restarts it after a crash and keeps its log.
+log=${XDG_CACHE_HOME:-$HOME/.cache}/meowos/shell.log
+mkdir -p "${log%/*}"
+[[ -f $log ]] && (($(stat -c %s "$log") > 524288)) && mv -f "$log" "$log.old"
+quick=0
+while true; do
+    began=$SECONDS
+    meowos-dock >>"$log" 2>&1
+    status=$?
+    ((status == 0)) && exit 0
+    xprop -root _NET_SUPPORTING_WM_CHECK >/dev/null 2>&1 || exit 0     # the session is ending
+    echo "$(date -Is) meowos-dock exited with status $status" >>"$log"
+    ((SECONDS - began < 30)) && quick=$((quick + 1)) || quick=0
+    ((quick >= 5)) && exit 1                                           # do not spin on a broken build
+    sleep 1
+done

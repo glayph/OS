@@ -13,4 +13,13 @@ for at in 2 4 6 8 10 12 14 16 18 22 35 60 100 150; do
     sleep 1; elapsed=$((elapsed + 1))
     convert /tmp/shot.ppm "$out/t$(printf %03d "$at").png"
 done
+# Log in to the live session and keep pictures of the desktop appearing.
+for key in r o o t ret; do echo "sendkey $key" | socat - unix-connect:/tmp/qmon >/dev/null; sleep 0.2; done
+elapsed=0
+for at in 3 6 10 20 45; do
+    sleep $((at - elapsed)); elapsed=$at
+    echo "screendump /tmp/shot.ppm" | socat - unix-connect:/tmp/qmon >/dev/null
+    sleep 1; elapsed=$((elapsed + 1))
+    convert /tmp/shot.ppm "$out/desktop$(printf %03d "$at").png"
+done
 kill "$vm"

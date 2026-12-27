@@ -111,7 +111,7 @@ install -Dm644 "$D/apps/meowos-installer.desktop" "$R/usr/share/applications/meo
 for f in meowos-tasks meowos-disks meowos-installer; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
-for f in meowos-dock meowos-wallpaper meowos-displays meowos-power; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
+for f in meowos-dock meowos-shell-run meowos-wallpaper meowos-displays meowos-power; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
 for f in meowos-dock meowos-live; do install -Dm644 "$D/shell/$f.desktop" "$R/etc/xdg/autostart/$f.desktop"; done
 install -Dm644 "$D/shell/meowos-wallpaper.desktop" "$R/usr/share/applications/meowos-wallpaper.desktop"
 install -Dm644 "$D/shell/meowos-customize.desktop" "$R/usr/share/applications/meowos-customize.desktop"

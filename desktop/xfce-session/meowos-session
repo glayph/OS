@@ -7,6 +7,14 @@ if [[ -r /etc/profile.d/90-meowos-qt-theme.sh ]]; then
     # shellcheck disable=SC1091
     source /etc/profile.d/90-meowos-qt-theme.sh
 fi
+meowos-displays --login
+meowos-theme apply
+meowos-profile start
+# The shell waits for this so that its first frame is already composited (no black boxes).
+run=${XDG_RUNTIME_DIR:-/tmp}/meowos-compositor-ready
+[[ -n ${XDG_RUNTIME_DIR:-} ]] || run=$run-$(id -u)
+: >"$run"
+# Everything below can wait until the shell is on its way: it starts as soon as the marker exists.
 for _ in $(seq 1 20); do
     xfconf-query -c xfce4-keyboard-shortcuts -l >/dev/null 2>&1 && break
     sleep 0.1
@@ -18,15 +26,13 @@ if [[ ! -e $conf/initialised ]]; then
     xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary><Shift>Escape" -n -t string -s 'meowos-tasks'
     touch "$conf/initialised"
 fi
+for side in Left Right Up Down; do
+    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>$side" -n -t string -s "meowos-dock --snap-${side,,}"
+done
+# No automatic blanking for now: it is the main suspect for the screen suddenly going dark.
+xset s off s noblank -dpms
 # Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
 command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
-meowos-displays --login
-meowos-theme apply
-meowos-profile start
-# The shell waits for this so that its first frame is already composited (no black boxes).
-run=${XDG_RUNTIME_DIR:-/tmp}/meowos-compositor-ready
-[[ -n ${XDG_RUNTIME_DIR:-} ]] || run=$run-$(id -u)
-: >"$run"
 # Auto theme: a systemd user timer, so nothing of ours stays resident.
 systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS
 systemctl --user is-active -q meowos-auto.timer ||

@@ -14,7 +14,8 @@ import sys
 import threading
 import time
 
-ACTIONS = ('menu', 'control', 'customize', 'desktop-menu', 'screenshot')
+ACTIONS = ('menu', 'control', 'customize', 'desktop-menu', 'screenshot',
+           'snap-left', 'snap-right', 'snap-up', 'snap-down')
 
 
 def forward(arguments):
@@ -46,7 +47,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 
 import meowos_windows  # noqa: E402
 from meowos_layout import consume_theme_request, edge_strut, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
-from meowos_snap import PARTNER, Rect, client_rect, rect_for_zone, zone_at  # noqa: E402
+from meowos_snap import PARTNER, Rect, client_rect, next_zone, rect_for_zone, zone_at  # noqa: E402
 from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
 from meowos_x11 import DockTargetPublisher  # noqa: E402
 import meowos_prefs as prefs  # noqa: E402
@@ -465,6 +466,7 @@ class SnapAssist:
         self.work_area = work_area     # monitor geometry -> the space between its bars
         self.offer = offer             # suggests a window for the space left free
         self.sizes = {}                # xid -> client size at its last geometry change
+        self.snapped = {}              # xid -> (zone, frame geometry before snapping)
         self.resizing = None           # xid being resized, until the button is released
         self.size = None               # size when the drag being followed began
         self.window = None
@@ -527,6 +529,7 @@ class SnapAssist:
 
     def forget(self, xid):
         self.sizes.pop(xid, None)
+        self.snapped.pop(xid, None)
 
     def observe(self, window):
         # Called for every step of a drag. Once tick() is following this window it does the work,
@@ -557,6 +560,7 @@ class SnapAssist:
             self.cancel()
             self.window = window
             self.size = size
+            self.snapped.pop(xid, None)
         if not self.timer:
             self.timer = GLib.timeout_add(16, self.tick)
         self.update_preview(x, y)
@@ -666,12 +670,14 @@ class SnapAssist:
 
     def apply(self, window, zone, area, scale):
         window_id = f'0x{int(window.get_xid()):x}'
+        before = self.snapped.get(window.get_xid(), (None, tuple(window.get_geometry())))[1]
+        self.snapped[window.get_xid()] = (zone, before)
         if zone == 'maximize':
             commands = [['wmctrl', '-ir', window_id, '-b', 'add,maximized_vert,maximized_horz']]
         else:
             target = rect_for_zone(zone, area)
             target = Rect(*(round(v * scale) for v in (target.x, target.y, target.width, target.height)))
-            asked = client_rect(target, self.frame_extents(window))
+            asked = client_rect(target, self.frame_extents(window), self.shadow_extents(window))
             commands = [
                 ['wmctrl', '-ir', window_id, '-b', 'remove,maximized_vert,maximized_horz'],
                 ['wmctrl', '-ir', window_id, '-e', f'0,{asked.x},{asked.y},{asked.width},{asked.height}'],
@@ -691,6 +697,47 @@ class SnapAssist:
                     break
 
         threading.Thread(target=run_commands, daemon=True).start()
+
+    @staticmethod
+    def shadow_extents(window):
+        """The invisible border of a window that draws its own titlebar (left, right, top, bottom)."""
+        try:
+            out = subprocess.run(['xprop', '-id', str(window.get_xid()), '_GTK_FRAME_EXTENTS'],
+                                 capture_output=True, text=True, timeout=1).stdout
+            values = tuple(int(v) for v in out.split('=', 1)[1].split(','))
+            return values if len(values) == 4 else (0, 0, 0, 0)
+        except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+            return (0, 0, 0, 0)
+
+    def key_snap(self, window, key):
+        """Super+arrow on the focused window."""
+        if window is None or window.get_window_type() != Wnck.WindowType.NORMAL:
+            return
+        xid = window.get_xid()
+        current, before = self.snapped.get(xid, (None, None))
+        if window.is_maximized():
+            current = 'maximize'
+        action = next_zone(current, key)
+        if action == 'minimize':
+            window.minimize()
+        elif action == 'restore':
+            self.snapped.pop(xid, None)
+            window.unmaximize()
+            if before:
+                x, y, width, height = before
+                left, right, top, bottom = self.frame_extents(window)
+                spec = f'0,{x},{y},{max(1, width - left - right)},{max(1, height - top - bottom)}'
+                spawn(['wmctrl', '-ir', f'0x{xid:x}', '-e', spec])
+        elif action:
+            gx, gy, gw, gh = window.get_geometry()
+            found = self.monitor_at(gx + gw // 2, gy + gh // 2)
+            if found is None:
+                return
+            monitor, _full, area = found
+            scale = monitor.get_scale_factor()
+            self.apply(window, action, area, scale)
+            if key in ('left', 'right') and action in PARTNER:
+                self.offer(window, rect_for_zone(PARTNER[action], area), PARTNER[action], area, scale)
 
     def cancel_window(self, window):
         if self.window is not None and self.window.get_xid() == window.get_xid():
@@ -2748,16 +2795,16 @@ class Desktop:
         if width <= 0 or height <= 0:
             return False
         key = (path, width, height)
-        pixbuf = self.caches.get(key)
-        if pixbuf is None:
+        surface = self.caches.get(key)
+        if surface is None:
             try:
                 _f, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
                 scale = max(width / w, height / h)
                 pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, int(w * scale + 1), int(h * scale + 1), False)
-                self.caches[key] = pixbuf
+                surface = self.caches[key] = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, widget.get_window())
             except (GLib.Error, TypeError, ZeroDivisionError):
                 return False
-        Gdk.cairo_set_source_pixbuf(cr, pixbuf, (width - pixbuf.get_width()) // 2, (height - pixbuf.get_height()) // 2)
+        cr.set_source_surface(surface, (width - surface.get_width()) // 2, (height - surface.get_height()) // 2)
         cr.paint()
         return False
 
@@ -2869,6 +2916,10 @@ class App(Gtk.Application):
         self.restart_id = GLib.timeout_add_seconds(3, self.restart)
 
     def restart(self):
+        self.restart_id = 0
+        # picom restarting ends where it began: rebuilding then would only blank the desktop.
+        if Gdk.Screen.get_default().is_composited() == self.composited:
+            return False
         os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
 
     def do_command_line(self, command_line):
@@ -2888,6 +2939,7 @@ class App(Gtk.Application):
     def build(self):
         os.makedirs(CONF, exist_ok=True)
         apply_bar_height()
+        self.composited = Gdk.Screen.get_default().is_composited()
         self.dock = Dock(self)
         self.dock.desktop = Desktop(self.dock)
         self.dock.queue()
@@ -2913,6 +2965,8 @@ class App(Gtk.Application):
             self.dock.toggle_menu()
         elif name == 'screenshot':
             take_screenshot()
+        elif name.startswith('snap-'):
+            self.dock.snap_assist.key_snap(self.dock.screen.get_active_window(), name[5:])
         elif name == 'control':
             self.dock.toggle_control()
         elif name == 'customize':

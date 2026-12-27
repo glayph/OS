@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Meow OS dock
-Exec=meowos-dock
+Exec=meowos-shell-run
 OnlyShowIn=XFCE;
 NoDisplay=true
