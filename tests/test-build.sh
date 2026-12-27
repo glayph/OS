@@ -47,6 +47,7 @@ check "WCAG contrast and shared theme tokens" python3 tests/test-meowos-colors.p
 check "Light/Dark material theme generation" python3 tests/test-theme-generation.py
 check "window motion / Dock-target contract" python3 tests/test-window-motion.py
 check "Snap Assist edge geometry" python3 tests/test-snap-assist.py
+check "multi-monitor bars and struts" python3 tests/test-multi-monitor.py
 check "responsive window layout" python3 tests/test-layout.py
 check "preferences, calendar grid and profiles" python3 tests/test-prefs.py
 check "control center tile layout" python3 tests/test-tiles.py

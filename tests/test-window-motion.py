@@ -33,7 +33,7 @@ assert "meowos_x11.py" in common
 assert "self.snap_assist.observe(window)" in dock
 assert "set_pass_through(True)" in dock
 assert "wmctrl" in dock
-assert "button.translate_coordinates(self.win" in dock
+assert "button.translate_coordinates(bar.win" in dock
 
 assert 'name="tile_on_move" type="bool" value="false"' in xfwm
 assert "meowos_snap.py" in common

@@ -44,6 +44,24 @@ def fit_window_size(screen, requested_width, requested_height, horizontal_paddin
     return min(requested[0], available_width), min(requested[1], available_height)
 
 
+def edge_strut(areas, area, size, edge, screen_height):
+    """Space a bar of `size` reserves at the top or bottom of `area`, as an EWMH strut.
+
+    Struts are measured from the edge of the whole X screen, so reserving one for a monitor
+    that has another monitor beyond that edge would also block that other monitor: then 0.
+    """
+    def beyond(other):
+        if other.x >= area.x + area.width or area.x >= other.x + other.width:
+            return False
+        if edge == 'top':
+            return other.y + other.height <= area.y
+        return other.y >= area.y + area.height
+
+    if any(beyond(other) for other in areas):
+        return 0
+    return area.y + size if edge == 'top' else screen_height - (area.y + area.height) + size
+
+
 def theme_request_path(username, state_dir='/var/tmp'):
     """Return a per-user, non-privileged lock-screen theme request path."""
     import re

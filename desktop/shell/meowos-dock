@@ -44,7 +44,7 @@ from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck  #
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib', 'meowos'),
                 '/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__))]
 import meowos_windows  # noqa: E402
-from meowos_layout import consume_theme_request, theme_request_path  # noqa: E402
+from meowos_layout import consume_theme_request, edge_strut, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
 from meowos_snap import Rect, rect_for_zone, zone_at  # noqa: E402
 from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
@@ -677,35 +677,21 @@ def all_apps():
     return found
 
 
-class Dock:
-    def __init__(self, app):
-        self.animations = settings()['animations']
-        self.app = app
-        self.apps = all_apps()
-        self.catalog_cache = None
-        self.matches = {}          # window class -> application id
+class DockBar:
+    """The dock and top bar of one monitor; apps, pins and previews are shared through Dock."""
+
+    def __init__(self, dock, area):
+        self.dock = dock
+        self.area = area
         self.shown = None          # what the dock buttons were built from
         self.buttons = {}
-        self.target_publisher = DockTargetPublisher()
-        self.strut_values = None
-        self.customizer = None
-        self.menu = None
-        self.full = False
+        self.start = None
+        self.maximized = False
         self.covered = False       # a fullscreen window has the focus
-        self.control = None
-        self.control_closed = 0
-        self.night_applied = False
-        if software_brightness() < 100:     # X forgets it between sessions
-            WORKER.submit('screen', apply_screen)
-        self.pins = self.load_pins()
-        self.track_new()
-        self.apply_settings()
-        self.provider = Gtk.CssProvider()
-        self.load_css()
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), self.provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 10)
+        self.strut_values = None
+        self._last_placement = None
 
-        self.win = Gtk.ApplicationWindow(application=app)
+        self.win = Gtk.ApplicationWindow(application=dock.app)
         self.win.set_title('meowos-dock')
         self.win.set_type_hint(Gdk.WindowTypeHint.DOCK)
         self.win.set_decorated(False)
@@ -726,10 +712,10 @@ class Dock:
         self.bar.set_center_widget(row)
         # Clock and quick settings move here while a window is maximized.
         self.tail = Gtk.Box(spacing=4, margin_end=4, no_show_all=True)
-        self.status = status_button(self)
+        self.status = status_button(dock)
         self.clock = Gtk.Button(valign=Gtk.Align.CENTER, can_focus=False)
         self.clock.get_style_context().add_class('clock')
-        self.clock.connect('clicked', lambda *_: self.toggle_calendar())
+        self.clock.connect('clicked', lambda *_: dock.toggle_calendar())
         self.lead = Gtk.Box(margin_start=4, no_show_all=True)
         self.status.show_all()
         self.clock.show_all()
@@ -737,21 +723,215 @@ class Dock:
         self.bar.pack_start(self.lead, False, False, 0)
         self.bar.pack_end(self.tail, False, False, 0)
         self.arrange_clock()
-        self.maximized = False
-        self.topbar = None
+        self.win.connect('key-press-event', lambda w, e: bool(dock.menu and dock.menu.key(w, e)))
+        self.win.connect('focus-out-event', lambda *_: dock.menu and dock.menu.watch_focus())
+        self.win.add(self.bar)
+        self.topbar = TopBar(dock, self)
+        self.win.show_all()
+
+    def set_area(self, area):
+        self.area = area
+
+    def placed_for_new_screen(self):
+        self._last_placement = self.strut_values = None
+        self.topbar.place()
+
+    def destroy(self):
+        self.topbar.destroy()
+        self.win.destroy()
+
+    def arrange_clock(self):
+        """The maximized bar mirrors the top bar: the clock keeps its side."""
+        box = self.lead if settings()['clock_position'] == 'left' else self.tail
+        parent = self.clock.get_parent()
+        if parent is not box:
+            if parent is not None:
+                parent.remove(self.clock)
+            box.add(self.clock)
+
+    def mark(self, groups, active):
+        # A focus change only moves the highlight: the buttons, tooltips and previews stay.
+        for app_id, button in self.buttons.items():
+            windows = groups.get(app_id, [])
+            style = button.get_style_context()
+            for name, on in (('running', bool(windows)), ('active', active in windows)):
+                style.add_class(name) if on else style.remove_class(name)
+
+    def apply_state(self, maximized, covered):
+        self.maximized = maximized
+        self.lead.set_visible(maximized)
+        self.tail.set_visible(maximized)
+        if covered != self.covered:
+            self.covered = covered
+            self.dock.close_popups()
+            self.win.set_visible(not covered)
+            self._last_placement = self.strut_values = None    # a remapped window is placed afresh
+        # an unmapped window reserves no space
+        self.topbar.win.set_visible(not maximized and not covered)
+
+    # --- drawing -----------------------------------------------------------
+    def button(self, icon, tooltip, action):
+        button = Gtk.Button(relief=Gtk.ReliefStyle.NONE, tooltip_text=tooltip, can_focus=False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+        if isinstance(icon, GdkPixbuf.Pixbuf):
+            scale = max(1, self.win.get_scale_factor())
+            scaled = icon.scale_simple(ICON * scale, ICON * scale, GdkPixbuf.InterpType.BILINEAR)
+            if scaled is not None:
+                image = Gtk.Image.new_from_surface(Gdk.cairo_surface_create_from_pixbuf(scaled, scale, None))
+            else:
+                image = Gtk.Image.new_from_icon_name('application-x-executable', Gtk.IconSize.DND)
+                image.set_pixel_size(ICON)
+        else:
+            image = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DND)
+            image.set_pixel_size(ICON)
+        image.set_margin_top(4)     # balances the running dot so the icon reads as centred
+        dot = Gtk.Box(halign=Gtk.Align.CENTER)
+        dot.get_style_context().add_class('dot')
+        box.add(image)
+        box.add(dot)
+        button.add(box)
+        button.connect('clicked', lambda *_: action())
+        return button
+
+    def place(self):
+        area = self.area
+        context = self.bar.get_style_context()
+        current = settings()
+        self.row.set_halign(Gtk.Align.START if current['dock_align'] == 'left' else Gtk.Align.CENTER)
+        if self.maximized or not current['float']:
+            context.add_class('full')
+            self.set_margin(0)
+            self.bar.set_size_request(area.width, BAR)
+            width, height, x, y = area.width, BAR, area.x, area.y + area.height - BAR
+        else:
+            context.remove_class('full')
+            self.set_margin(MARGIN)          # room for the soft shadow
+            self.bar.set_size_request(-1, BAR - MARGIN)
+            # GTK 3 preferred sizes already include the margins; adding them again pushed
+            # the floating dock left of centre.
+            width = max(1, min(self.bar.get_preferred_width()[1], area.width))
+            height = BAR + MARGIN
+            x, y = area.x + (area.width - width) // 2, area.y + area.height - BAR - MARGIN
+            if current['dock_align'] == 'left':
+                x = area.x
+        placement = (width, height, x, y, self.win.get_scale_factor())
+        changed = placement != self._last_placement
+        self._last_placement = placement
+        if changed:
+            self.win.resize(width, height)
+            self.win.move(x, y)
+        self.strut()
+        return changed
+
+    def set_margin(self, size):
+        for side in ('top', 'bottom', 'start', 'end'):
+            self.bar.set_property('margin-' + side, size)
+
+    def strut(self):
+        window = self.win.get_window()
+        if not isinstance(window, GdkX11.X11Window):
+            return
+        scale = self.win.get_scale_factor()
+        area = self.area
+        bottom = edge_strut(all_monitor_areas(), area, BAR, 'bottom', screen_height()) * scale
+        values = [0, 0, 0, bottom, 0, 0, 0, 0, 0, 0, area.x * scale, (area.x + area.width) * scale - 1]
+        if values == self.strut_values:
+            return
+        self.strut_values = values
+        spawn(['xprop', '-id', str(window.get_xid()), '-f', '_NET_WM_STRUT_PARTIAL', '32c',
+               '-set', '_NET_WM_STRUT_PARTIAL', ', '.join(map(str, values))])
+
+    def rebuild(self, groups, others):
+        dock = self.dock
+        dock.preview.hide()
+        # Keep the stable shell controls and unchanged app buttons alive. A
+        # full widget-tree rebuild on every open/close used to churn hundreds
+        # of GTK objects when many applications were starting together.
+        if self.start is None:
+            self.start = self.button(Gio.ThemedIcon.new('meowos-start'), 'Start', dock.toggle_menu)
+            self.head.add(self.start)
+            self.head.show_all()
+
+        previous = self.buttons
+        for child in self.items.get_children():
+            self.items.remove(child)
+            if child not in previous.values():
+                child.destroy()
+        self.buttons = {}
+        for app_id in dock.pins + others:
+            windows = groups.get(app_id, [])
+            info = dock.apps.get(app_id)
+            icon = info.get_icon() if info else None
+            name = title(info) if info else windows[0].get_name()
+            if len(windows) > 1:
+                name = f'{name} ({len(windows)} windows)'
+            # Keep only window ids in callbacks: holding Wnck objects past the life of
+            # their window crashes the dock when the button is destroyed.
+            ids = tuple(w.get_xid() for w in windows)
+            if not info and windows[0].get_icon():
+                icon = windows[0].get_icon()        # its own picture, not a generic one
+            icon = icon or Gio.ThemedIcon.new('application-x-executable')
+            try:
+                icon_key = icon.to_string()
+            except (AttributeError, TypeError):
+                icon_key = (type(icon).__name__, id(icon))
+            signature = (ids, name, icon_key)
+            button = previous.pop(app_id, None)
+            if button is None or getattr(button, '_meowos_signature', None) != signature:
+                if button is not None:
+                    button.destroy()
+                button = self.button(icon, name,
+                                     lambda a=app_id, i=ids: dock.activate(a, dock.find_windows(i)))
+                button.connect('button-press-event',
+                               lambda w, e, a=app_id, i=ids: dock.context(w, e, a, dock.find_windows(i)))
+                if ids:
+                    button.set_has_tooltip(False)    # the preview replaces the tooltip
+                    button.connect('enter-notify-event', lambda w, _e, i=ids: dock.preview.enter(w, i))
+                    button.connect('leave-notify-event', dock.preview.leave)
+                    button.connect('clicked', lambda *_: dock.preview.hide())
+                button._meowos_signature = signature
+            self.buttons[app_id] = button
+            if others and app_id == others[0]:
+                self.items.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10,
+                                             margin_bottom=10, margin_start=4, margin_end=4))
+            self.items.add(button)
+        for button in previous.values():
+            button.destroy()
+        self.items.show_all()
+
+
+class Dock:
+    def __init__(self, app):
+        self.animations = settings()['animations']
+        self.app = app
+        self.apps = all_apps()
+        self.catalog_cache = None
+        self.matches = {}          # window class -> application id
+        self.target_publisher = DockTargetPublisher()
+        self.customizer = None
+        self.menu = None
+        self.control = None
+        self.control_closed = 0
+        self.night_applied = False
+        if software_brightness() < 100:     # X forgets it between sessions
+            WORKER.submit('screen', apply_screen)
+        self.pins = self.load_pins()
+        self.track_new()
+        self.apply_settings()
+        self.provider = Gtk.CssProvider()
+        self.load_css()
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), self.provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 10)
+        self.bars = []             # one dock and top bar per monitor, the primary first
         self.desktop = None
         self.calendar = None
         self.calendar_closed = 0
-        self.win.connect('key-press-event', lambda w, e: bool(self.menu and self.menu.key(w, e)))
-        self.win.connect('focus-out-event', lambda *_: self.menu and self.menu.watch_focus())
-        self.win.add(self.bar)
 
         self._win_handlers = {}
         self._group_windows = {}
         self._config_timer = 0
         self._dock_target_timer = 0
         self._dock_targets = {}
-        self._last_placement = None
         self.screen = Wnck.Screen.get_default()
         self.snap_assist = SnapAssist()
         self.screen.force_update()
@@ -786,8 +966,8 @@ class Dock:
         self.switcher = meowos_windows.Switcher(self.thumbs, lambda: mode() != 'light',
                                                   lambda: settings()['animations'])
         self.taskview = meowos_windows.TaskView(self.thumbs, lambda: mode() != 'light')
+        self.sync_bars()
         self.refresh()
-        self.win.show_all()
         self.plugged = connectors()
         GLib.timeout_add_seconds(2, self.check_cables)
 
@@ -824,19 +1004,32 @@ class Dock:
         size = SIZES.get(current['size'], SIZES['compact'])
         if size != (ICON, BAR):
             ICON, BAR = size
-            self.shown = None
+            for bar in getattr(self, 'bars', ()):
+                bar.shown = None
         if current['night'] != self.night_applied:
             WORKER.submit('screen', apply_screen)
             self.night_applied = current['night']
 
-    def arrange_clock(self):
-        """The maximized bar mirrors the top bar: the clock keeps its side."""
-        box = self.lead if settings()['clock_position'] == 'left' else self.tail
-        parent = self.clock.get_parent()
-        if parent is not box:
-            if parent is not None:
-                parent.remove(self.clock)
-            box.add(self.clock)
+    def sync_bars(self):
+        """Keeps one DockBar on every monitor, following hot-plug and layout changes."""
+        areas = bar_areas()
+        while len(self.bars) > len(areas):
+            self.bars.pop().destroy()
+        for bar, area in zip(self.bars, areas):
+            bar.set_area(area)
+        for area in areas[len(self.bars):]:
+            self.bars.append(DockBar(self, area))
+
+    def bar_at_pointer(self):
+        """The bar of the monitor in use: popups and shortcuts open there."""
+        _screen, x, y = Gdk.Display.get_default().get_default_seat().get_pointer().get_position()
+        for bar in self.bars:
+            if contains(bar.area, x, y):
+                return bar
+        return self.bars[0]
+
+    def is_active(self):
+        return any(bar.win.is_active() for bar in self.bars)
 
     def close_popups(self):
         if self.control:
@@ -876,7 +1069,7 @@ class Dock:
         flyout.set_property('margin', MARGIN)
         win.add(flyout)
         flyout.show_all()
-        area = primary_area()
+        area = self.bar_at_pointer().area
         width, height = flyout.get_preferred_width()[1], flyout.get_preferred_height()[1]
 
         def lost():
@@ -951,11 +1144,11 @@ class Dock:
                 self.load_css()
                 if self.desktop:
                     self.desktop.refresh()
-                if self.topbar:
-                    self.arrange_clock()
-                    self.topbar.arrange()
-                    self.topbar.place()
-                    self.topbar.tick(True)
+                for bar in self.bars:
+                    bar.topbar.arrange()
+                    bar.arrange_clock()
+                    bar.topbar.place()
+                    bar.topbar.tick(True)
                 if self.desktop:
                     self.desktop.place()
                 self.queue()
@@ -969,8 +1162,9 @@ class Dock:
             GLib.source_remove(self._screen_timer)
         def apply_screen():
             self._screen_timer = 0
-            if self.topbar:
-                self.topbar.place()
+            self.sync_bars()
+            for bar in self.bars:
+                bar.placed_for_new_screen()
             if self.desktop:
                 self.desktop.place()
             self.queue()
@@ -982,7 +1176,8 @@ class Dock:
         self.pins = self.load_pins()
         self.catalog_cache = None
         self.matches.clear()
-        self.shown = None
+        for bar in self.bars:
+            bar.shown = None
         self.track_new()
         self.queue()
 
@@ -1071,30 +1266,6 @@ class Dock:
             groups.setdefault(self.app_for(w), []).append(w)
         return groups
 
-    # --- drawing -----------------------------------------------------------
-    def button(self, icon, tooltip, action):
-        button = Gtk.Button(relief=Gtk.ReliefStyle.NONE, tooltip_text=tooltip, can_focus=False)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
-        if isinstance(icon, GdkPixbuf.Pixbuf):
-            scale = max(1, self.win.get_scale_factor())
-            scaled = icon.scale_simple(ICON * scale, ICON * scale, GdkPixbuf.InterpType.BILINEAR)
-            if scaled is not None:
-                image = Gtk.Image.new_from_surface(Gdk.cairo_surface_create_from_pixbuf(scaled, scale, None))
-            else:
-                image = Gtk.Image.new_from_icon_name('application-x-executable', Gtk.IconSize.DND)
-                image.set_pixel_size(ICON)
-        else:
-            image = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DND)
-            image.set_pixel_size(ICON)
-        image.set_margin_top(4)     # balances the running dot so the icon reads as centred
-        dot = Gtk.Box(halign=Gtk.Align.CENTER)
-        dot.get_style_context().add_class('dot')
-        box.add(image)
-        box.add(dot)
-        button.add(box)
-        button.connect('clicked', lambda *_: action())
-        return button
-
     def find_windows(self, ids):
         return [w for w in self.screen.get_windows() if w.get_xid() in ids]
 
@@ -1104,38 +1275,26 @@ class Dock:
         others = [a for a in groups if a not in self.pins]
         active = self.screen.get_active_window()
         layout = tuple((a, tuple(w.get_xid() for w in groups.get(a, []))) for a in self.pins + others)
-        layout_changed = layout != self.shown
-        if layout_changed:
-            self.shown = layout
-            self.rebuild(groups, others)
+        layout_changed = any(layout != bar.shown for bar in self.bars)
         # Ids only: libwnck crashes if Python drops the last reference to a closed window.
         self._group_windows = {app: {w.get_xid() for w in found} for app, found in groups.items()}
-        # A focus change only moves the highlight: the buttons, tooltips and previews stay.
-        for app_id, button in self.buttons.items():
-            windows = groups.get(app_id, [])
-            style = button.get_style_context()
-            for name, on in (('running', bool(windows)), ('active', active in windows)):
-                style.add_class(name) if on else style.remove_class(name)
         space = self.screen.get_active_workspace()
-        maximized = any(w.is_maximized() and not w.is_minimized() and (space is None or w.is_on_workspace(space))
-                        and on_primary(w)
-                        for ws in groups.values() for w in ws)
-        maximized_changed = maximized != self.maximized
+        maximized_changed = placement_changed = False
+        for bar in self.bars:
+            if layout != bar.shown:
+                bar.shown = layout
+                bar.rebuild(groups, others)
+            bar.mark(groups, active)
+            maximized = any(w.is_maximized() and not w.is_minimized() and (space is None or w.is_on_workspace(space))
+                            and on_area(w, bar.area)
+                            for ws in groups.values() for w in ws)
+            covered = self.fullscreen_on(bar.area)
+            if maximized != bar.maximized or covered != bar.covered:
+                maximized_changed = True
+            bar.apply_state(maximized, covered)
+            placement_changed |= bar.place()
         if maximized_changed:
             self.close_popups()
-        self.full = self.maximized = maximized
-        self.lead.set_visible(maximized)
-        self.tail.set_visible(maximized)
-        covered = self.fullscreen_active()
-        if covered != self.covered:
-            self.covered = covered
-            self.close_popups()
-            self.win.set_visible(not covered)
-            self._last_placement = self.strut_values = None    # a remapped window is placed afresh
-        if self.topbar:
-            # an unmapped window reserves no space
-            self.topbar.win.set_visible(not maximized and not covered)
-        placement_changed = self.place()
         # Focus changes do not move Dock buttons. Recomputing every window's
         # animation target on every focus event caused O(windows) idle work.
         if layout_changed or maximized_changed or placement_changed:
@@ -1144,45 +1303,46 @@ class Dock:
             self._dock_target_timer = GLib.timeout_add(100, self.update_minimize_targets)
         return False
 
-    def fullscreen_active(self):
-        """Videos and games own the whole screen; the shell's keep-above surfaces step aside."""
+    def fullscreen_on(self, area):
+        """Videos and games own the whole monitor; the shell's keep-above surfaces step aside."""
         window = self.screen.get_active_window()
-        return bool(window is not None and window.is_fullscreen() and on_primary(window))
+        return bool(window is not None and window.is_fullscreen() and on_area(window, area))
 
     def on_active_window_changed(self, *_):
         """Update active markers without rescanning every managed window."""
-        if self.fullscreen_active() != self.covered:
+        if any(self.fullscreen_on(bar.area) != bar.covered for bar in self.bars):
             self.queue()
         active = self.screen.get_active_window()
-        for app_id, button in self.buttons.items():
-            windows = self._group_windows.get(app_id, ())
-            style = button.get_style_context()
-            if active is not None and active.get_xid() in windows:
-                style.add_class('active')
-            else:
-                style.remove_class('active')
+        for bar in self.bars:
+            for app_id, button in bar.buttons.items():
+                windows = self._group_windows.get(app_id, ())
+                style = button.get_style_context()
+                if active is not None and active.get_xid() in windows:
+                    style.add_class('active')
+                else:
+                    style.remove_class('active')
 
     def update_minimize_targets(self):
+        """Each window minimizes into its app's button on the monitor it is on."""
         self._dock_target_timer = 0
-        if self.win.get_window() is None:
-            return False
-        origin_ok, origin_x, origin_y = self.win.get_window().get_origin()
-        if not origin_ok:
-            return False
-        scale = max(1, self.win.get_scale_factor())
         current = {}
         changed = {}
         for window in self.screen.get_windows():
             if window.get_window_type() != Wnck.WindowType.NORMAL:
                 continue
-            button = self.buttons.get(self.app_for(window))
-            if button is None or not button.get_visible():
+            bar = next((b for b in self.bars if on_area(window, b.area)), self.bars[0])
+            button = bar.buttons.get(self.app_for(window))
+            if button is None or not button.get_visible() or bar.win.get_window() is None:
+                continue
+            origin_ok, origin_x, origin_y = bar.win.get_window().get_origin()
+            if not origin_ok:
                 continue
             allocation = button.get_allocation()
-            translated = button.translate_coordinates(self.win, allocation.width // 2, allocation.height // 2)
+            translated = button.translate_coordinates(bar.win, allocation.width // 2, allocation.height // 2)
             # PyGObject returns (x, y) or None; older releases prefix an "ok" flag.
             if not translated or (len(translated) == 3 and not translated[0]):
                 continue
+            scale = max(1, bar.win.get_scale_factor())
             x = round((origin_x + translated[-2]) * scale)
             y = round((origin_y + translated[-1]) * scale)
             xid = window.get_xid()
@@ -1197,113 +1357,6 @@ class Dock:
                 spawn(['xprop', '-id', f'0x{xid:x}', '-f', '_MEOWOS_DOCK_TARGET', '32c',
                        '-set', '_MEOWOS_DOCK_TARGET', f'{x}, {y}'])
         return False
-
-    def place(self):
-        display = Gdk.Display.get_default()
-        monitor = display.get_primary_monitor() or display.get_monitor(0)
-        area = monitor.get_geometry()
-        context = self.bar.get_style_context()
-        current = settings()
-        self.row.set_halign(Gtk.Align.START if current['dock_align'] == 'left' else Gtk.Align.CENTER)
-        if self.full or not current['float']:
-            context.add_class('full')
-            self.set_margin(0)
-            self.bar.set_size_request(area.width, BAR)
-            width, height, x, y = area.width, BAR, area.x, area.y + area.height - BAR
-        else:
-            context.remove_class('full')
-            self.set_margin(MARGIN)          # room for the soft shadow
-            self.bar.set_size_request(-1, BAR - MARGIN)
-            # GTK 3 preferred sizes already include the margins; adding them again pushed
-            # the floating dock left of centre.
-            width = max(1, min(self.bar.get_preferred_width()[1], area.width))
-            height = BAR + MARGIN
-            x, y = area.x + (area.width - width) // 2, area.y + area.height - BAR - MARGIN
-            if current['dock_align'] == 'left':
-                x = area.x
-        placement = (width, height, x, y, self.win.get_scale_factor())
-        changed = placement != self._last_placement
-        self._last_placement = placement
-        if changed:
-            self.win.resize(width, height)
-            self.win.move(x, y)
-        self.strut(area)
-        return changed
-
-    def set_margin(self, size):
-        for side in ('top', 'bottom', 'start', 'end'):
-            self.bar.set_property('margin-' + side, size)
-
-    def strut(self, area):
-        window = self.win.get_window()
-        if not isinstance(window, GdkX11.X11Window):
-            return
-        scale = self.win.get_scale_factor()
-        screen_h = Gdk.Screen.get_default().get_height()
-        bottom = (screen_h - (area.y + area.height) + BAR) * scale
-        values = [0, 0, 0, bottom, 0, 0, 0, 0, 0, 0, area.x * scale, (area.x + area.width) * scale - 1]
-        if values == self.strut_values:
-            return
-        self.strut_values = values
-        spawn(['xprop', '-id', str(window.get_xid()), '-f', '_NET_WM_STRUT_PARTIAL', '32c',
-                          '-set', '_NET_WM_STRUT_PARTIAL', ', '.join(map(str, values))])
-
-    def rebuild(self, groups, others):
-        self.preview.hide()
-        # Keep the stable shell controls and unchanged app buttons alive. A
-        # full widget-tree rebuild on every open/close used to churn hundreds
-        # of GTK objects when many applications were starting together.
-        if not hasattr(self, 'start'):
-            self.start = self.button(Gio.ThemedIcon.new('meowos-start'), 'Start', self.toggle_menu)
-            self.head.add(self.start)
-            self.head.show_all()
-
-        previous = self.buttons
-        for child in self.items.get_children():
-            self.items.remove(child)
-            if child not in previous.values():
-                child.destroy()
-        self.buttons = {}
-        for app_id in self.pins + others:
-            windows = groups.get(app_id, [])
-            info = self.apps.get(app_id)
-            icon = info.get_icon() if info else None
-            name = title(info) if info else windows[0].get_name()
-            if len(windows) > 1:
-                name = f'{name} ({len(windows)} windows)'
-            # Keep only window ids in callbacks: holding Wnck objects past the life of
-            # their window crashes the dock when the button is destroyed.
-            ids = tuple(w.get_xid() for w in windows)
-            if not info and windows[0].get_icon():
-                icon = windows[0].get_icon()        # its own picture, not a generic one
-            icon = icon or Gio.ThemedIcon.new('application-x-executable')
-            try:
-                icon_key = icon.to_string()
-            except (AttributeError, TypeError):
-                icon_key = (type(icon).__name__, id(icon))
-            signature = (ids, name, icon_key)
-            button = previous.pop(app_id, None)
-            if button is None or getattr(button, '_meowos_signature', None) != signature:
-                if button is not None:
-                    button.destroy()
-                button = self.button(icon, name,
-                                     lambda a=app_id, i=ids: self.activate(a, self.find_windows(i)))
-                button.connect('button-press-event',
-                               lambda w, e, a=app_id, i=ids: self.context(w, e, a, self.find_windows(i)))
-                if ids:
-                    button.set_has_tooltip(False)    # the preview replaces the tooltip
-                    button.connect('enter-notify-event', lambda w, _e, i=ids: self.preview.enter(w, i))
-                    button.connect('leave-notify-event', self.preview.leave)
-                    button.connect('clicked', lambda *_: self.preview.hide())
-                button._meowos_signature = signature
-            self.buttons[app_id] = button
-            if others and app_id == others[0]:
-                self.items.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin_top=10,
-                                             margin_bottom=10, margin_start=4, margin_end=4))
-            self.items.add(button)
-        for button in previous.values():
-            button.destroy()
-        self.items.show_all()
 
     # --- actions -------------------------------------------------------------
     def launch(self, app_id):
@@ -1358,10 +1411,13 @@ class Dock:
         return True
 
     def toggle_menu(self):
+        here = self.bar_at_pointer()
         if self.menu:
+            elsewhere = self.menu.bar is not here
             self.menu.close()
-        else:
-            self.menu = StartMenu(self)
+            if not elsewhere:
+                return
+        self.menu = StartMenu(self)
 
 
 class StartMenu:
@@ -1372,6 +1428,7 @@ class StartMenu:
 
     def __init__(self, dock):
         self.dock = dock
+        self.bar = dock.bar_at_pointer()
         self._focus_timer = 0
         self._lost_focus_timer = 0
         self._close_timer = 0
@@ -1389,7 +1446,7 @@ class StartMenu:
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=self.SHADOW - MARGIN,
                        margin_start=self.SHADOW, margin_end=self.SHADOW, margin_bottom=MARGIN)
         root.get_style_context().add_class('cos-start')
-        root.set_size_request(min(self.WIDTH, max(160, primary_area().width - 2 * (self.SHADOW + MARGIN))), -1)
+        root.set_size_request(min(self.WIDTH, max(160, self.bar.area.width - 2 * (self.SHADOW + MARGIN))), -1)
         self.entry = Gtk.SearchEntry(placeholder_text='Search apps')
         self.entry.get_style_context().add_class('start-search')
         self.entry.connect('changed', lambda *_: self.search())
@@ -1411,7 +1468,7 @@ class StartMenu:
         self.stack.set_visible_child_name('home')
         width = root.get_preferred_width()[1]     # includes the shadow margins
         height = root.get_preferred_height()[1]
-        area = primary_area()
+        area = self.bar.area
         self.x = area.x + (area.width - width) // 2
         self.y = area.y + area.height - BAR - height
         popup_motion(self.win)
@@ -1738,7 +1795,7 @@ class StartMenu:
 
     def lost_focus(self):
         self._lost_focus_timer = 0
-        if self.win is not None and not self.busy and not self.win.is_active() and not self.dock.win.is_active():
+        if self.win is not None and not self.busy and not self.win.is_active() and not self.dock.is_active():
             self.close()
         return False
 
@@ -1882,6 +1939,7 @@ class ControlCenter:
 
     def __init__(self, dock):
         self.dock = dock
+        self.bar = dock.bar_at_pointer()
         self.filling = False
         self.editing = False
         self.dragging = False
@@ -1898,7 +1956,7 @@ class ControlCenter:
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         root.get_style_context().add_class('cos-panel')
         root.get_style_context().add_class('cos-card')
-        root.set_size_request(min(self.WIDTH, max(180, primary_area().width - 2 * (MARGIN + 8))), -1)
+        root.set_size_request(min(self.WIDTH, max(180, self.bar.area.width - 2 * (MARGIN + 8))), -1)
         for side, size in (('top', 6), ('end', MARGIN), ('start', 2 * MARGIN), ('bottom', 3 * MARGIN)):
             root.set_property('margin-' + side, size)
 
@@ -1939,7 +1997,7 @@ class ControlCenter:
         self.render()
 
         self.win.add(root)
-        popup_motion(self.win, from_top=not dock.maximized)
+        popup_motion(self.win, from_top=not self.bar.maximized)
         self.win.connect('key-press-event',
                          lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close() or True))
         self.win.connect('focus-out-event', lambda *_: GLib.timeout_add(150, self.lost_focus) and False)
@@ -1958,12 +2016,12 @@ class ControlCenter:
         WORKER.submit('control-probe', self.probe)
 
     def spot(self, width, height):
-        area = primary_area()
-        y = area.y + area.height - BAR - height if self.dock.maximized else area.y + TOPBAR
+        area = self.bar.area
+        y = area.y + area.height - BAR - height if self.bar.maximized else area.y + TOPBAR
         return area.x + area.width - width, max(area.y, y)
 
     def anchor(self, window, allocation):
-        if self.dock.maximized and self.win is not None:
+        if self.bar.maximized and self.win is not None:
             window.move(*self.spot(allocation.width, allocation.height))
 
     # --- tiles ---------------------------------------------------------------
@@ -2326,10 +2384,9 @@ class Customize:
 
     def switch(self, key, value):
         save_setting(key, value)
-        if key == 'clock24' and self.dock.topbar is not None:
-            # The Meow OS TopBar owns its clock; never write settings for the
-            # removed XFCE panel.
-            self.dock.topbar.tick(True)
+        if key == 'clock24':
+            for bar in self.dock.bars:
+                bar.topbar.tick(True)
 
 
 def all_monitor_areas():
@@ -2370,14 +2427,31 @@ def primary_area():
     return all_monitor_areas()[0]
 
 
-def on_primary(window):
+def contains(area, x, y):
+    return area.x <= x < area.x + area.width and area.y <= y < area.y + area.height
+
+
+def bar_areas():
+    """Distinct monitor areas, primary first; mirrored screens share one bar."""
+    primary = primary_area()
+    areas = [primary]
+    seen = {(primary.x, primary.y)}
+    for area in all_monitor_areas():
+        if (area.x, area.y) not in seen:
+            seen.add((area.x, area.y))
+            areas.append(area)
+    return areas
+
+
+def screen_height():
+    return Gdk.Screen.get_default().get_height()
+
+
+def on_area(window, area):
     """Wnck reports physical pixels, GDK logical ones."""
-    display = Gdk.Display.get_default()
-    monitor = display.get_primary_monitor() or display.get_monitor(0)
-    area, scale = monitor.get_geometry(), monitor.get_scale_factor()
+    scale = Gdk.Display.get_default().get_monitor(0).get_scale_factor()
     x, y, width, height = window.get_geometry()
-    return (area.x <= (x + width / 2) / scale < area.x + area.width
-            and area.y <= (y + height / 2) / scale < area.y + area.height)
+    return contains(area, (x + width / 2) / scale, (y + height / 2) / scale)
 
 
 def network_icon(root='/sys/class/net'):
@@ -2463,8 +2537,9 @@ def status_button(dock):
 class TopBar:
     """Clock on the left, one status pill on the right."""
 
-    def __init__(self, dock):
+    def __init__(self, dock, owner):
         self.dock = dock
+        self.owner = owner         # the DockBar of the same monitor
         self.text = None
         self.ticks = 0
         self.win = Gtk.ApplicationWindow(application=dock.app, decorated=False)
@@ -2485,7 +2560,11 @@ class TopBar:
         self.win.show_all()
         self.place()
         self.tick()
-        GLib.timeout_add_seconds(1, self.tick)
+        self.timer = GLib.timeout_add_seconds(1, self.tick)
+
+    def destroy(self):
+        GLib.source_remove(self.timer)
+        self.win.destroy()
 
     def arrange(self):
         """Clock left, centre or right; on the right it is outermost, as on Windows."""
@@ -2507,7 +2586,7 @@ class TopBar:
         self.bar.show_all()
 
     def place(self):
-        area = primary_area()
+        area = self.owner.area
         self.win.set_size_request(area.width, TOPBAR)
         self.win.resize(area.width, TOPBAR)
         self.win.move(area.x, area.y)
@@ -2516,7 +2595,7 @@ class TopBar:
             return
         xid, scale = str(window.get_xid()), self.win.get_scale_factor()
         spawn(['xprop', '-id', xid, '-f', '_NET_WM_STRUT_PARTIAL', '32c', '-set', '_NET_WM_STRUT_PARTIAL',
-               f'0, 0, {(area.y + TOPBAR) * scale}, 0, 0, 0, 0, 0, '
+               f'0, 0, {edge_strut(all_monitor_areas(), area, TOPBAR, "top", screen_height()) * scale}, 0, 0, 0, 0, 0, '
                f'{area.x * scale}, {(area.x + area.width) * scale - 1}, 0, 0'])
 
     def tick(self, force=False):
@@ -2528,14 +2607,14 @@ class TopBar:
         if force or text != self.text:
             self.text = text
             self.clock.set_label(text)
-            self.dock.clock.set_label(text)
+            self.owner.clock.set_label(text)
         self.ticks += 1
         if self.ticks % 2 == 1:      # volume keys change it behind our back
             WORKER.submit('volume-state', read_volume)
         if force or self.ticks % 2 == 0:
             names = status_icons()
             show_status(self.status, names)
-            show_status(self.dock.status, names)
+            show_status(self.owner.status, names)
         return True
 
 
@@ -2669,7 +2748,7 @@ class Desktop:
         box.show_all()
         width, height = box.get_preferred_width()[1], box.get_preferred_height()[1]
         area = monitor_area_at(x, y)
-        top_pad = TOPBAR if area == primary_area() else 0
+        top_pad = TOPBAR
         x = max(area.x, min(x, area.x + area.width - width))
         y = max(area.y + top_pad, min(y, area.y + area.height - height))
         win.set_title('meowos-context')
@@ -2747,7 +2826,6 @@ class App(Gtk.Application):
         apply_bar_height()
         self.dock = Dock(self)
         self.dock.desktop = Desktop(self.dock)
-        self.dock.topbar = TopBar(self.dock)
         self.dock.queue()
         # Window visuals are fixed at creation, so a compositor switch needs a fresh process.
         Gdk.Screen.get_default().connect('composited-changed', self.restart_soon)
