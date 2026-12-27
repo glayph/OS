@@ -46,8 +46,8 @@ jobs:
           if-no-files-found: error
       - name: Drag a window in the built system
         run: |
-          status=0; bash tests/drag-ci.sh /tmp/meowos/root || status=$?
-          echo "::notice title=drag benchmark::$(awk '{printf "%s%%25%%0A", $0}' /tmp/drag.txt | sed 's/%25%0A/%0A/g')"
+          status=0; bash tests/drag-ci.sh /tmp/meowos/root >/tmp/drag.log 2>&1 || status=$?
+          echo "::notice title=drag benchmark::$(grep -E 'fps=|rror|not found' /tmp/drag.log | tail -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}') exit=$status $(tail -4 /tmp/drag.log | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit $status
 
   debian:
@@ -82,8 +82,8 @@ jobs:
           if-no-files-found: error
       - name: Drag a window in the built system
         run: |
-          status=0; bash tests/drag-ci.sh /tmp/meowos/root || status=$?
-          echo "::notice title=drag benchmark::$(awk '{printf "%s%%25%%0A", $0}' /tmp/drag.txt | sed 's/%25%0A/%0A/g')"
+          status=0; bash tests/drag-ci.sh /tmp/meowos/root >/tmp/drag.log 2>&1 || status=$?
+          echo "::notice title=drag benchmark::$(grep -E 'fps=|rror|not found' /tmp/drag.log | tail -12 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}') exit=$status $(tail -4 /tmp/drag.log | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit $status
 
   # Boot the Arch image in a virtual machine and keep pictures of what appears (branch boot-shots).
