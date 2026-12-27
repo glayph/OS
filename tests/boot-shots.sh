@@ -7,7 +7,7 @@ qemu-system-x86_64 -enable-kvm -cpu host -m 4096 -smp 2 -cdrom "$iso" -boot d -v
     -monitor unix:/tmp/qmon,server,nowait -serial "file:$out/serial.log" &
 vm=$!
 elapsed=0
-for at in 8 14 22 35 60 100 150; do
+for at in 2 4 6 8 10 12 14 16 18 22 35 60 100 150; do
     sleep $((at - elapsed)); elapsed=$at
     echo "screendump /tmp/shot.ppm" | socat - unix-connect:/tmp/qmon >/dev/null
     sleep 1; elapsed=$((elapsed + 1))
