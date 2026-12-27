@@ -132,12 +132,14 @@ def css(dark):
     palette = palette_for('dark' if dark else 'light')
     fg = palette['fg']
     # Classic neutral greys: the accent is kept for selection and controls only.
-    bg, side, card, control = (('#202020', '#272727', '#2b2b2b', '#353535') if dark else
-                               ('#f3f3f3', '#eaeaea', '#ffffff', '#fbfbfb'))
+    bg, side, card, control = ((palette['bg_base'], palette['bg_sidebar'], palette['bg_surface'],
+                                palette['bg_elevated']) if dark else ('#f3f3f3', '#eaeaea', '#ffffff', '#fbfbfb'))
     accent = read('accent')
     if not re.fullmatch(r'#[0-9a-fA-F]{6}', accent):
         accent = palette['accent']
-    accent_fg = best_foreground(accent)
+    default = accent == palette['accent']
+    accent_fg = palette['accent_fg'] if default else best_foreground(accent)
+    selected = palette['accent_container'] if dark and default else f'alpha({fg}, 0.10)'
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
     css_text = f"""
     .cs {{ background: {bg}; color: {fg}; font-family: Inter, sans-serif; font-size: 9pt; }}
@@ -146,19 +148,21 @@ def css(dark):
     .cs .side list {{ padding: 4px; }}
     .cs .side list, .cs list, .cs scrolledwindow, .cs viewport {{ background: transparent; }}
     .cs scrolledwindow, .cs scrolledwindow > border, .cs list, .cs frame > border {{ border: none; box-shadow: none; }}
-    .cs .side row {{ border-radius: 4px; padding: 4px 8px; background: transparent; outline: none; }}
+    .cs .side row {{ border-radius: 8px; padding: 4px 8px; background: transparent; outline: none; }}
     .cs .side row:hover {{ background: alpha({fg}, 0.06); }}
-    .cs .side row:selected {{ background: alpha({fg}, 0.10); box-shadow: inset 3px 0 {accent}; }}
+    .cs .side row:selected {{ background: {selected}; box-shadow: inset 3px 0 {accent}; }}
     .cs .avatar {{ min-width: 24px; min-height: 24px; border-radius: 19px; background: {accent}; font-weight: 700; }}
     .cs label.avatar {{ color: {accent_fg}; }}
     .cs .title {{ font-size: 10pt; font-weight: 600; }}
     .cs .topbar {{ padding: 0 6px; border-bottom: 1px solid alpha({fg}, 0.09); }}
     .cs .section {{ font-size: 8.5pt; font-weight: 600; color: alpha({fg}, 0.65); }}
-    .cs .group {{ background: {card}; border-radius: 5px; border: 1px solid alpha({fg}, 0.11); box-shadow: none; }}
+    .cs .group {{ background: {card}; border-radius: 12px; border: 1px solid alpha({fg}, 0.11); box-shadow: none; }}
     .cs .item {{ padding: 2px 10px; min-height: 26px; }}
     .cs .divided {{ border-top: 1px solid alpha({fg}, 0.08); }}
     .cs .sub {{ padding-left: 24px; border-top: 1px solid alpha({fg}, 0.06); background: alpha({fg}, 0.025); }}
     .cs button.disclosure {{ background: transparent; border: none; border-radius: 0; padding: 0; }}
+    .cs .group > :first-child button.disclosure {{ border-radius: 11px 11px 0 0; }}
+    .cs .group > :last-child button.disclosure {{ border-radius: 0 0 11px 11px; }}
     .cs button.disclosure:hover {{ background: alpha({fg}, 0.05); }}
     .cs button.disclosure label {{ font-weight: 400; }}
     .cs .note, .cs .value {{ color: alpha({fg}, 0.62); }}
@@ -167,13 +171,13 @@ def css(dark):
     .cs levelbar block.filled {{ min-height: 4px; border: none; border-radius: 2px; background: {accent}; }}
     .cs levelbar block.empty {{ background: transparent; border: none; }}
     .cs button {{ background: {control}; color: {fg}; border: 1px solid alpha({fg}, 0.14); box-shadow: none;
-                 text-shadow: none; border-radius: 4px; padding: 0 9px; min-height: 20px; }}
+                 text-shadow: none; border-radius: 8px; padding: 0 9px; min-height: 20px; }}
     .cs button:hover {{ background: alpha({fg}, 0.10); }}
     .cs button.flat {{ background: transparent; border-color: transparent; padding: 0 4px; }}
     .cs button.flat:hover, .cs button.flat:checked {{ background: alpha({fg}, 0.09); }}
     .cs combobox button {{ padding: 0 6px; min-height: 20px; }}
     .cs entry {{ background: {control}; color: {fg}; border: 1px solid alpha({fg}, 0.14); box-shadow: none;
-                border-radius: 4px; min-height: 20px; }}
+                border-radius: 8px; min-height: 20px; }}
     .cs entry:focus {{ border-color: {accent}; }}
     .cs switch {{ border-radius: 12px; border: none; background: alpha({fg}, 0.22); box-shadow: none; }}
     .cs switch:checked {{ background: {accent}; }}
@@ -182,8 +186,8 @@ def css(dark):
     .cs switch image {{ color: transparent; }}
     .cs .segments button {{ border-radius: 0; margin: 0; }}
     .cs .segments button + button {{ border-left-width: 0; }}
-    .cs .segments button:first-child {{ border-radius: 4px 0 0 4px; }}
-    .cs .segments button:last-child {{ border-radius: 0 4px 4px 0; }}
+    .cs .segments button:first-child {{ border-radius: 8px 0 0 8px; }}
+    .cs .segments button:last-child {{ border-radius: 0 8px 8px 0; }}
     .cs .segments button:checked {{ background: {accent}; border-color: {accent}; }}
     .cs .segments button:checked label {{ color: {accent_fg}; }}
     .cs button.dot {{ min-width: 14px; min-height: 14px; padding: 0; border-radius: 9px; border: 2px solid transparent; }}
@@ -1016,7 +1020,7 @@ def personalize():
         retheme('accent', colour)
     picker = Gtk.ColorButton(title='Any accent colour', tooltip_text='Any colour')
     initial = Gdk.RGBA()
-    if initial.parse(current if current != 'none' else '#5b48e0'):
+    if initial.parse(current if current != 'none' else palette_for('dark' if read('applied', 'dark') != 'light' else 'light')['accent']):
         picker.set_rgba(initial)
     picker.connect('color-set', choose_any)
     for index, (colour, _hex) in enumerate(ACCENTS):

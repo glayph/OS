@@ -92,6 +92,8 @@ def palette_for(mode: str, design_system: dict[str, Any] | None = None) -> dict[
         "fg_sec": colors["text_secondary"],
         "fg_muted": colors["text_muted"],
         "accent": colors["accent"],
+        "accent_fg": colors.get("accent_foreground") or best_foreground(colors["accent"]),
+        "accent_container": colors.get("accent_container", colors["bg_active"]),
         "term_bg": colors["terminal_bg"],
         "term_fg": colors["terminal_fg"],
         "term_cursor": colors["terminal_cursor"],

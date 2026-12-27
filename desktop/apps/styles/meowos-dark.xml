@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <style-scheme id="meowos-dark" name="Meow OS dark" version="1.0">
-  <style name="text" foreground="#f2f3ff" background="#1b1e36"/>
-  <style name="selection" background="#3d3a78" foreground="#f2f3ff"/>
-  <style name="current-line" background="#232744"/>
-  <style name="current-line-number" background="#232744" foreground="#f2f3ff"/>
-  <style name="line-numbers" foreground="#8b90b4" background="#1b1e36"/>
-  <style name="cursor" foreground="#f2f3ff"/>
-  <style name="def:comment" foreground="#8b90b4" italic="true"/>
-  <style name="def:keyword" foreground="#a99cff" bold="true"/>
-  <style name="def:type" foreground="#a99cff"/>
+  <style name="text" foreground="#ffffff" background="#1a1a1a"/>
+  <style name="selection" background="#1b3a5c" foreground="#ffffff"/>
+  <style name="current-line" background="#2c2c2c"/>
+  <style name="current-line-number" background="#2c2c2c" foreground="#ffffff"/>
+  <style name="line-numbers" foreground="#9e9e9e" background="#1a1a1a"/>
+  <style name="cursor" foreground="#ffffff"/>
+  <style name="def:comment" foreground="#9e9e9e" italic="true"/>
+  <style name="def:keyword" foreground="#6bb3ff" bold="true"/>
+  <style name="def:type" foreground="#6bb3ff"/>
   <style name="def:string" foreground="#7fdcb0"/>
   <style name="def:number" foreground="#ffb27a"/>
   <style name="def:constant" foreground="#ffb27a"/>

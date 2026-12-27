@@ -35,10 +35,10 @@ def dark():
 
 
 def stylesheet(night, composited):
-    card, fg, hover, border = (('#1b1e36', '#f2f3ff', 'rgba(255,255,255,0.10)', 'rgba(255,255,255,0.14)')
+    card, fg, hover, border = (('#1a1a1a', '#ffffff', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.12)')
                                if night else
                                ('#fbfbff', '#15172b', 'rgba(91,72,224,0.10)', 'rgba(91,96,150,0.18)'))
-    shade = 'rgba(8,9,20,0.48)' if composited else '#14162a'
+    shade = 'rgba(0,0,0,0.50)' if composited else '#0a0a0a'
     return f"""
 #meowos-power {{ background: {shade}; }}
 #meowos-power .card {{ background: {card}; border: 1px solid {border}; border-radius: 24px; padding: 18px;
@@ -47,7 +47,7 @@ def stylesheet(night, composited):
                        border-radius: 18px; box-shadow: none; text-shadow: none; padding: 14px 6px 10px;
                        min-width: 84px; color: {fg}; }}
 #meowos-power button:hover, #meowos-power button:focus {{ background-color: {hover}; outline: none; }}
-#meowos-power button:focus {{ border-color: #8b7cff; }}
+#meowos-power button:focus {{ border-color: #4a9eff; }}
 #meowos-power label {{ color: {fg}; font-size: 10pt; font-weight: 500; }}
 """.encode()
 

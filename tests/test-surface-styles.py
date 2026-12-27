@@ -56,7 +56,7 @@ assert '90-meowos-qt-theme.sh' in session
 xfwm = (ROOT / 'desktop/xfce/xfconf/xfce-perchannel-xml/xfwm4.xml').read_text(encoding='utf-8')
 assert 'name="button_layout" type="string" value="CHM|O"' in xfwm
 assert 'theme-name=adw-gtk3\n' in (ROOT / 'build/common/lightdm-gtk-greeter.conf').read_text(encoding='utf-8')
-for mode, muted in (('Light', '#666b8e'), ('Dark', '#8b90b4')):
+for mode, muted in (('Light', '#666b8e'), ('Dark', '#9e9e9e')):
     themerc = (ROOT / f'desktop/themes/MeowOS-{mode}/xfwm4/themerc').read_text(encoding='utf-8')
     assert f'inactive_text_color={muted}' in themerc
 greeter = (ROOT / 'desktop/greeter/meowos-greeter').read_text(encoding='utf-8')

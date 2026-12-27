@@ -191,7 +191,7 @@ def generate_xfwm4() -> None:
         bg_act = t["bg_titlebar"]
         bg_ina = t["bg_titlebar_inactive"]
         # Window outline: darker than UI dividers so tiled windows stay distinct.
-        border = "#aeb3d0" if mode_key == "light" else "#4b5080"
+        border = "#aeb3d0" if mode_key == "light" else "#3d3d3d"
         fg = t["text_primary"]
         fg_ina = t["text_muted"]
         idle = t["inactive_dot"]

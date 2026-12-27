@@ -193,7 +193,7 @@ def css(current):
     hover = palette['bg_hover']
     shine = 'rgba(255,255,255,0.06)' if dark else 'rgba(255,255,255,0.7)'
     tint = accent(current)
-    on_tint = best_foreground(tint)
+    on_tint = palette['accent_fg'] if tint == palette['accent'] else best_foreground(tint)
     css_text = f"""
     .cos, .cos-custom {{ font-family: Inter, sans-serif; font-size: 10pt; }}
     .cos {{ background: transparent; }}

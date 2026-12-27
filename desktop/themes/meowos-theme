@@ -116,23 +116,23 @@ if [[ $now == dark ]]; then
     prefer_dark=1
     wm=MeowOS-Dark
     window_line='rgba(255, 255, 255, 0.10)'
-    accent='#8b7cff'
-    accent_fg='#09090b'
-    bg_base='#0e1020'
-    bg_surface='#1b1e36'
-    bg_sidebar='#161830'
-    bg_elevated='#232744'
-    bg_panel='rgba(30, 33, 58, 0.66)'
-    bg_hover='rgba(255, 255, 255, 0.10)'
+    accent='#4a9eff'
+    accent_fg='#041e49'
+    bg_base='#121212'
+    bg_surface='#1a1a1a'
+    bg_sidebar='#121212'
+    bg_elevated='#2c2c2c'
+    bg_panel='rgba(18, 18, 18, 0.72)'
+    bg_hover='rgba(255, 255, 255, 0.08)'
     bg_active='rgba(255, 255, 255, 0.14)'
-    border='#343860'
-    border_subtle='rgba(255, 255, 255, 0.13)'
-    fg='#f2f3ff'
-    fg_sec='#b4b7d6'
-    fg_muted='#9094b8'
-    term_bg='#12142a'
-    term_fg='#e6e7fb'
-    term_palette='#2b2e4a;#e0496e;#1f9d74;#b7791f;#4c6ef5;#8b5cf6;#0e8fa8;#8c90b0;#565a7c;#ff6b8a;#34c79a;#e0a030;#7b93ff;#a78bfa;#35c3da;#b9bcd6'
+    border='#2e2e2e'
+    border_subtle='rgba(255, 255, 255, 0.08)'
+    fg='#ffffff'
+    fg_sec='#e0e0e0'
+    fg_muted='#9e9e9e'
+    term_bg='#121212'
+    term_fg='#e0e0e0'
+    term_palette='#2c2c2c;#ff5252;#4caf50;#ffc107;#4a9eff;#b388ff;#35c3da;#bdbdbd;#616161;#ff7b7b;#80c883;#ffd54f;#6bb3ff;#d1b3ff;#6fd8e8;#ffffff'
     root_bg='#18181b'
     root_fg='#d4d4d8'
     root_bd='#52525b'
@@ -180,6 +180,8 @@ fi
 if [[ -r $colors_helper ]]; then
     selected_fg=$(python3 "$colors_helper" foreground "$accent" 2>/dev/null || true)
     [[ $selected_fg == '#09090b' || $selected_fg == '#ffffff' ]] && accent_fg=$selected_fg
+    # The stock dark blue has its own, softer text colour.
+    [[ $now == dark && ${accent,,} == '#4a9eff' ]] && accent_fg='#041e49'
 fi
 
 old=$(cat "$conf/applied" 2>/dev/null || echo "")
@@ -201,7 +203,7 @@ if [[ ${1:-apply} == apply && ! -f $conf/dirty && $now == "$old" && $accent == "
     exit 0
 fi
 
-if [[ $accent_fg == '#09090b' ]]; then
+if [[ $accent_fg != '#ffffff' ]]; then
     suggested_grad="linear-gradient(135deg, $accent, mix($accent, #4fd8e8, 0.55))"
 else
     suggested_grad="linear-gradient(135deg, $accent, mix($accent, #0e6f8c, 0.35))"
