@@ -37,6 +37,12 @@ Settings live in `~/.config/meowos` and are validated by `desktop/lib/meowos_pre
 Terminal equivalents: `meowos-theme light|dark|auto|toggle`, `meowos-theme accent '#e0567a'`,
 `meowos-theme style glass|neu`, `meowos-theme tune scale 100|110|125`.
 
+## Installing apps
+
+Double-click a `.deb` (Debian), `.pkg.tar.zst` (Arch) or AppImage file. AppImages let you pick the folder and a
+desktop shortcut; packages go to system folders. From a terminal:
+`meowos-installer --install FILE [--to FOLDER] [--desktop]`. Remove apps in Settings > Apps.
+
 Not done yet: desktop icons, sound themes, per-monitor wallpaper, shortcut editor. The login screen does not
 show the account photo or display name.
 

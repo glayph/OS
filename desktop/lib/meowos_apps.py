@@ -48,18 +48,29 @@ def describe(path):
         fields = dict(re.findall(r'^(Name|Version|Description)\s*: (.*)$', out, re.M))
         return fields.get('Name', ''), fields.get('Version', ''), fields.get('Description', '')
     stem = re.sub(r'\.appimage$', '', os.path.basename(path), flags=re.I)
-    return stem, '', 'Portable app: runs from your Applications folder'
+    return stem, '', 'Portable app: you choose where it goes'
 
 
 def slug(name):
     return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') or 'app'
 
 
-def install_appimage(path):
-    """Copies an AppImage to ~/Applications and adds it to the menu. No password needed."""
+def desktop_dir():
+    found = run('xdg-user-dir', 'DESKTOP')
+    path = found.stdout.strip() if not found.returncode else ''
+    return path or os.path.expanduser('~/Desktop')
+
+
+def shortcut_path(entry):
+    return os.path.join(desktop_dir(), os.path.basename(entry))
+
+
+def install_appimage(path, folder=None, desktop=False):
+    """Copies an AppImage to a folder (~/Applications by default) and adds it to the menu."""
     name = describe(path)[0]
-    os.makedirs(APPS_DIR, exist_ok=True)
-    target = os.path.join(APPS_DIR, os.path.basename(path))
+    folder = os.path.abspath(os.path.expanduser(folder or APPS_DIR))
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, os.path.basename(path))
     if os.path.realpath(path) != os.path.realpath(target):
         shutil.copyfile(path, target)
     os.chmod(target, 0o755)
@@ -70,6 +81,10 @@ def install_appimage(path):
     with open(entry, 'w') as handle:
         handle.write(f'[Desktop Entry]\nType=Application\nName={label}\nExec="{quoted}"\n'
                      f'Icon=application-x-executable\nX-MeowOS-AppImage={target}\n')
+    if desktop:
+        os.makedirs(desktop_dir(), exist_ok=True)
+        shutil.copyfile(entry, shortcut_path(entry))
+        os.chmod(shortcut_path(entry), 0o755)
     return entry
 
 
@@ -87,10 +102,11 @@ def appimage_of(desktop_file):
 
 def remove_appimage(desktop_file):
     target = appimage_of(desktop_file)
-    # Only ever delete from our own folder, whatever the entry says.
-    if target and os.path.dirname(os.path.realpath(target)) == os.path.realpath(APPS_DIR):
-        if os.path.exists(target):
-            os.remove(target)
+    # Only ever delete an AppImage, whatever else the entry says.
+    if target.lower().endswith('.appimage') and os.path.isfile(target):
+        os.remove(target)
+    if os.path.isfile(shortcut_path(desktop_file)):
+        os.remove(shortcut_path(desktop_file))
     os.remove(desktop_file)
 
 

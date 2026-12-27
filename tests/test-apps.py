@@ -28,4 +28,11 @@ assert target.is_file() and os.access(target, os.X_OK) and target.parent == Path
 assert '\\$x' in Path(entry).read_text()
 apps.remove_appimage(entry)
 assert not target.exists() and not Path(entry).exists() and source.exists()
+custom = Path(temporary) / 'Programs here'
+apps.desktop_dir = lambda: temporary + '/Desktop'
+entry = apps.install_appimage(str(source), str(custom), True)
+target = Path(apps.appimage_of(entry))
+assert target.parent == custom and Path(apps.shortcut_path(entry)).is_file()
+apps.remove_appimage(entry)
+assert not target.exists() and not Path(apps.shortcut_path(entry)).exists()
 print('app manager: PASS')

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Double-click installer: .deb (Debian), .pkg.tar.zst (Arch) and AppImage files."""
+import argparse
 import os
 import subprocess
 import sys
@@ -33,6 +34,18 @@ class Installer(Gtk.Window):
         for text in (version, about, os.path.basename(path)):
             if text:
                 box.add(Gtk.Label(label=text, xalign=0, wrap=True, max_width_chars=46))
+        self.folder = self.shortcut = None
+        if self.kind == 'appimage':
+            box.add(Gtk.Label(label='Install location', xalign=0))
+            self.folder = Gtk.FileChooserButton(title='Install location',
+                                                action=Gtk.FileChooserAction.SELECT_FOLDER)
+            os.makedirs(apps.APPS_DIR, exist_ok=True)
+            self.folder.set_filename(apps.APPS_DIR)
+            box.add(self.folder)
+            self.shortcut = Gtk.CheckButton(label='Create a desktop shortcut', active=True)
+            box.add(self.shortcut)
+        elif self.kind:
+            box.add(Gtk.Label(label='Install location: system folders (set by the package)', xalign=0))
         self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=46)
         box.add(self.status)
         self.bar = Gtk.ProgressBar(no_show_all=True)
@@ -58,6 +71,8 @@ class Installer(Gtk.Window):
 
     def install(self, *_):
         self.busy = True
+        # Read widgets on the UI thread; work() runs on another one.
+        self.options = ((self.folder.get_filename(), self.shortcut.get_active()) if self.folder else (None, False))
         self.install_button.set_sensitive(False)
         self.close_button.set_sensitive(False)
         self.status.set_text('Installing…')
@@ -69,7 +84,7 @@ class Installer(Gtk.Window):
         error = ''
         try:
             if self.kind == 'appimage':
-                apps.install_appimage(self.path)
+                apps.install_appimage(self.path, *self.options)
                 code = 0
             else:
                 command = updates.helper_command('install-file', os.path.abspath(self.path))
@@ -94,9 +109,34 @@ class Installer(Gtk.Window):
         return False
 
 
+def terminal_install(args):
+    """meowos-installer --install FILE [--to FOLDER] [--desktop]"""
+    parser = argparse.ArgumentParser(prog='meowos-installer')
+    parser.add_argument('--install', required=True, metavar='FILE')
+    parser.add_argument('--to', metavar='FOLDER', help='install location (AppImage only)')
+    parser.add_argument('--desktop', action='store_true', help='desktop shortcut (AppImage only)')
+    options = parser.parse_args(args)
+    kind = apps.classify(options.install)
+    if not kind or not os.path.isfile(options.install):
+        sys.exit('This file cannot be installed here.')
+    if kind == 'appimage':
+        try:
+            apps.install_appimage(options.install, options.to, options.desktop)
+        except OSError as problem:
+            sys.exit(str(problem))
+        print('Installed.')
+    else:
+        if options.to or options.desktop:
+            sys.exit('--to and --desktop work only with AppImage files.')
+        command = updates.helper_command('install-file', os.path.abspath(options.install))
+        sys.exit(subprocess.run(command).returncode)
+
+
 if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1].startswith('-'):
+        sys.exit(terminal_install(sys.argv[1:]))
     if len(sys.argv) != 2 or not os.path.isfile(sys.argv[1]):
-        sys.exit('usage: meowos-installer FILE')
+        sys.exit('usage: meowos-installer FILE | --install FILE [--to FOLDER] [--desktop]')
     window = Installer(sys.argv[1])
     window.connect('destroy', Gtk.main_quit)
     window.show_all()
