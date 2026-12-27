@@ -1820,7 +1820,7 @@ class StartMenu:
         footer.pack_start(avatar, False, False, 0)
         who = Gtk.Button(valign=Gtk.Align.CENTER, halign=Gtk.Align.START, tooltip_text='Your account')
         who.add(Gtk.Label(label=name, xalign=0, margin_start=6, margin_end=6, ellipsize=Pango.EllipsizeMode.END))
-        who.connect('clicked', lambda *_: (self.close(), spawn(['meowos-settings', 'home'])))
+        who.connect('clicked', lambda *_: (self.close(), spawn(['meowos-settings', 'accounts'])))
         footer.pack_start(who, True, True, 0)
         for icon, tip, command in (('emblem-system-symbolic', 'Settings', ['meowos-settings']),
                                    ('system-lock-screen-symbolic', 'Lock', ['xflock4']),

@@ -18,7 +18,7 @@ The desktop is built into two live images with an installer: Debian 13 and Arch.
 
 - Floating dock that becomes a full bar when a window is maximised; compact Start menu with search and pinning.
 - Top bar with quick settings and a Windows-style date flyout.
-- Settings: a compact, classic layout; it opens on **Account**, and less-used options unfold when clicked.
+- Settings: opens on **Home**, with a profile sidebar, breadcrumbs, colour icons, desktop previews and wallpaper thumbnails.
 - Window previews, Alt+Tab, Super+Tab task view, edge Snap Assist, Task Manager, Disk Manager.
 - Profiles: `meowos-profile eco|balanced|smooth|auto`.
 

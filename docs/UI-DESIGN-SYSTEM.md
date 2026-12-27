@@ -45,7 +45,7 @@ The source of truth is `desktop/themes/design-system.json`. The shell, Settings,
 | TopBar and Dock | `desktop/shell/meowos-dock` | Compact top bar, floating bottom Dock, active/running dots and edge mode for maximized windows |
 | Start Menu | `StartMenu` in `desktop/shell/meowos-dock` | Pinned, Recent, Search, All apps and account/power footer |
 | Control Center | `ControlCenter` in `desktop/shell/meowos-dock` | Wi-Fi, Bluetooth when present, Focus/DND, theme, Night Light, brightness, volume and power |
-| Settings | `desktop/shell/meowos-settings` | Compact sidebar, consistent groups, responsive controls and separate material selector |
+| Settings | `desktop/shell/meowos-settings` | Profile sidebar, breadcrumbs, card rows, Home dashboard, theme and wallpaper previews; icons in `desktop/icons/settings/` |
 | Native apps | `desktop/apps/meowos-app`, `meowos-disks`, `meowos-tasks` | Responsive initial sizing, compact toolbar/sidebar and shared titlebar geometry |
 | Login/lock screen | `desktop/greeter/meowos-greeter` | Centered card, live Light/Dark style and accessible bottom-right power actions |
 | Window motion | `desktop/animations/picom.conf`, `meowos-profile` | Bounded open/close/geometry motion and selectable Eco/Balanced/Smooth profiles |

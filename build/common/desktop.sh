@@ -80,6 +80,7 @@ cp -R "$D/themes/MeowOS-Light" "$D/themes/MeowOS-Dark" "$R/usr/share/themes/"
 cp -R "$D/icons/MeowOS-Icons" "$R/usr/share/icons/"
 cp "$D/themes/design-system.json" "$R/usr/share/meowos/"
 cp -R "$D/icons/brightness" "$R/usr/share/meowos/"
+mkdir -p "$R/usr/share/meowos/settings-icons" && cp "$D/icons/settings/"*.svg "$R/usr/share/meowos/settings-icons/"
 cp "$D/wallpapers/light.svg" "$D/wallpapers/dark.svg" "$R/usr/share/backgrounds/meowos/"
 install -Dm755 "$D/themes/meowos-theme" "$R/usr/local/bin/meowos-theme"
 # Universal XFWM decorations own server-side titlebars; Qt receives a shared widget style.
