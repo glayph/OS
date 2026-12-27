@@ -52,6 +52,7 @@ check "preferences, calendar grid and profiles" python3 tests/test-prefs.py
 check "control center tile layout" python3 tests/test-tiles.py
 check "login hand-over" python3 tests/test-session.py
 check "power modes" python3 tests/test-power.py
+check "app manager" python3 tests/test-apps.py
 check "control center vector sliders" python3 tests/test-sliders.py
 check "high-cardinality UI performance and responsive contracts" python3 tests/test-ui-performance.py
 if command -v xvfb-run >/dev/null && python3 -c 'import Xlib' >/dev/null 2>&1; then

@@ -106,7 +106,9 @@ install -Dm755 "$D/xfce-session/meowos-splash.xsession" "$R/etc/X11/xinit/xinitr
 install -Dm644 "$D/lib/meowos_tiles.py" "$R/usr/local/lib/meowos/meowos_tiles.py"
 install -Dm644 "$D/lib/meowos_prefs.py" "$R/usr/local/lib/meowos/meowos_prefs.py"
 install -Dm644 "$D/lib/meowos_flyout.py" "$R/usr/local/lib/meowos/meowos_flyout.py"
-for f in meowos-tasks meowos-disks; do
+install -Dm644 "$D/lib/meowos_apps.py" "$R/usr/local/lib/meowos/meowos_apps.py"
+install -Dm644 "$D/apps/meowos-installer.desktop" "$R/usr/share/applications/meowos-installer.desktop"
+for f in meowos-tasks meowos-disks meowos-installer; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
 for f in meowos-dock meowos-wallpaper meowos-displays meowos-power; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
@@ -151,6 +153,12 @@ for type in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handl
     x-scheme-handler/unknown; do
     echo "$type=chromium.desktop"
 done | sed '1i [Default Applications]' >"$R/etc/xdg/mimeapps.list"
+install -Dm644 "$D/apps/meowos-packages.xml" "$R/usr/share/mime/packages/meowos-packages.xml"
+for type in application/vnd.debian.binary-package application/x-alpm-package application/vnd.appimage \
+    application/x-iso9660-appimage; do
+    echo "$type=meowos-installer.desktop"
+done >>"$R/etc/xdg/mimeapps.list"
+in_root update-mime-database /usr/share/mime
 mkdir -p "$R/etc/xdg/xfce4"
 echo 'WebBrowser=chromium' >"$R/etc/xdg/xfce4/helpers.rc"
 # First run: the Meow OS title bar (not the browser's own) and the system light/dark theme.

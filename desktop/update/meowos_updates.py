@@ -27,7 +27,10 @@ def helper_command(*arguments):
 def upgrades():
     """[(package, new version)] that 'upgrade' would install."""
     if ARCH:
-        return re.findall(r'^(\S+) \S+ -> (\S+)', output('pacman', '-Qu'), re.M)
+        # checkupdates looks at a fresh copy of the package lists; "pacman -Qu" only knows the lists
+        # of the last installation, so it kept answering "up to date".
+        tool = ('checkupdates',) if shutil.which('checkupdates') else ('pacman', '-Qu')
+        return re.findall(r'^(\S+) \S+ -> (\S+)', output(*tool), re.M)
     text = output('apt-get', '-s', '--no-install-recommends', 'upgrade', '--with-new-pkgs')
     return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
 

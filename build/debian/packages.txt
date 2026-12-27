@@ -25,3 +25,5 @@ pkexec
 qt5ct qt6ct calamares squashfs-tools rsync grub2-common efibootmgr os-prober e2fsprogs parted locales
 # The web browser ships in the image
 chromium chromium-sandbox
+# AppImage apps
+libfuse2t64

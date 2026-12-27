@@ -13,7 +13,10 @@ chmod 1777 "$R/tmp"
 if [[ -x $R/usr/bin/apt-get ]]; then
     chroot "$R" sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb' >/tmp/drag-deps.log
 else
-    chroot "$R" pacman -Sy --noconfirm --needed xorg-server-xvfb >/tmp/drag-deps.log
+    # The image ships without signing keys, and a chroot is not a mount point pacman can measure.
+    chroot "$R" sh -c 'pacman-key --init && pacman-key --populate archlinux' >/tmp/drag-deps.log
+    sed '/^CheckSpace/d' "$R/etc/pacman.conf" >"$R/tmp/pacman.conf"
+    chroot "$R" pacman --config /tmp/pacman.conf -Sy --noconfirm --needed xorg-server-xvfb >>/tmp/drag-deps.log
 fi
 install -m644 "$here/drag-bench.py" "$R/tmp/drag-bench.py"
 cat >"$R/tmp/drag-inside.sh" <<'EOT'

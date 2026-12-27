@@ -88,6 +88,22 @@ chmod 440 "$R/etc/sudoers.d/10-wheel" "$R/etc/sudoers.d/meowos-install"
 # Keep light-locker enabled so live users can experience the lock screen (password: root).
 in_root systemctl enable lightdm.service NetworkManager.service bluetooth.service systemd-timesyncd.service power-profiles-daemon.service
 in_root systemctl set-default graphical.target
+# The package signing key must be each machine's own, never one published inside the ISO.
+cat >"$R/etc/systemd/system/meowos-keyring.service" <<'EOT'
+[Unit]
+Description=Create this machine's package signing keys
+ConditionPathExists=!/etc/pacman.d/gnupg/pubring.gpg
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate archlinux
+
+[Install]
+WantedBy=multi-user.target
+EOT
+in_root systemctl enable meowos-keyring.service
 echo 'HOOKS=(base udev plymouth microcode modconf kms archiso archiso_loop_mnt block filesystems keyboard)' >"$R/etc/mkinitcpio.conf.d/archiso.conf"
 printf 'COMPRESSION="zstd"\nCOMPRESSION_OPTIONS=(-6)\n' >>"$R/etc/mkinitcpio.conf.d/archiso.conf"
 version=$(ls "$R/usr/lib/modules" | sort -V | tail -1)
@@ -98,6 +114,8 @@ cp "$R/usr/lib/modules/$version/vmlinuz" "$WORK/iso/arch/boot/x86_64/vmlinuz-lin
 mv "$R/boot/initramfs-live.img" "$WORK/iso/arch/boot/x86_64/initramfs-linux.img"
 rm -rf "$R"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/share/{doc,man,info,gtk-doc,help}/*
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
+in_root gpgconf --homedir /etc/pacman.d/gnupg --kill all || true
+rm -rf "$R/etc/pacman.d/gnupg"
 : >"$R/etc/machine-id"
 mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/*'
 # The same boot menu as the Debian image, with Arch's kernel parameters.

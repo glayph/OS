@@ -21,3 +21,5 @@ squashfs-tools rsync grub efibootmgr os-prober e2fsprogs parted
 power-profiles-daemon
 # The web browser ships in the image
 chromium
+# AppImage apps, and the update list (checkupdates)
+fuse2 fakeroot

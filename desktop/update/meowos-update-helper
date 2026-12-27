@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """Root side of Update & Security. Started through pkexec; see org.meowos.update.policy.
 
-meowos-update-helper check | setup | upgrade | install PACKAGE...
+meowos-update-helper check | setup | upgrade | install PACKAGE... | install-file PATH | remove PACKAGE
 Exit codes: 1 failed, 3 no network, 4 not enough disk space, 5 another update is running.
 """
 from collections import deque
@@ -9,8 +9,10 @@ import fcntl
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'DEBIAN_FRONTEND': 'noninteractive', 'LANG': 'C.UTF-8'}
 # Wait for other package tools, never remove anything (kernels included), keep edited config files.
@@ -139,6 +141,55 @@ def setup():
     change(['upgrade', '--with-new-pkgs'])
 
 
+def shared():
+    sys.path[:0] = ['/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__)),
+                    os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
+    import meowos_apps
+    return meowos_apps
+
+
+def install_file(path):
+    """A package the user downloaded. Its scripts run as root, so the policy always asks."""
+    suffix = next((s for s in ('.deb', '.pkg.tar.zst', '.pkg.tar.xz') if path.lower().endswith(s)), '')
+    if not suffix or ARCH == (suffix == '.deb') or not os.path.isabs(path):
+        fail(1, 'This is not a package for this system.')
+    # Install a private copy: the original could be swapped after the password prompt.
+    with tempfile.TemporaryDirectory(prefix='meowos-install-') as folder:
+        os.chmod(folder, 0o755)
+        copy = os.path.join(folder, 'package' + suffix)
+        try:
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as source:
+                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                    fail(1, 'This is not a file.')
+                with open(copy, 'wb') as target:
+                    shutil.copyfileobj(source, target)
+        except OSError:
+            fail(1, 'The file could not be read.')
+        os.chmod(copy, 0o644)
+        check_free_space(os.path.getsize(copy) * 4 + 300 * 10**6)
+        if ARCH:
+            code, output = stream(['pacman', '-U', '--noconfirm', '--noprogressbar', copy])
+        else:
+            code, output = stream(APT + ['-y', 'install', copy])
+        if code:
+            if offline(output):
+                fail(3, 'It needs more software from the internet. Check your connection.')
+            fail(1, 'The package could not be installed. It may be for another system or version.')
+
+
+def remove(package):
+    apps = shared()
+    if not re.fullmatch(r'[a-z0-9][a-z0-9@+._-]*', package) or not apps.removable(package):
+        fail(1, 'This app is part of Meow OS and cannot be removed.')
+    _gone, refused = apps.removal_plan(package)
+    if refused:
+        fail(1, refused)
+    command = ['pacman', '-R', '--noconfirm', '--noprogressbar', package] if ARCH else \
+        ['apt-get', '-o', 'DPkg::Lock::Timeout=120', '-y', 'remove', package]
+    if stream(command)[0]:
+        fail(1, 'The app could not be removed.')
+
+
 def package_known(name):
     cmd = ['pacman', '-Si', name] if ARCH else ['apt-cache', 'show', name]
     result = subprocess.run(cmd, env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -157,6 +208,10 @@ def main(arguments):
         check()
     elif arguments == ['setup']:
         setup()
+    elif len(arguments) == 2 and arguments[0] == 'install-file':
+        install_file(arguments[1])
+    elif len(arguments) == 2 and arguments[0] == 'remove':
+        remove(arguments[1])
     elif arguments == ['upgrade']:
         change(['upgrade', '--with-new-pkgs'])
     elif len(arguments) > 1 and arguments[0] == 'install':

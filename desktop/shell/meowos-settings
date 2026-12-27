@@ -995,26 +995,109 @@ def taskbar():
 
 
 def apps():
+    import meowos_apps
+    import meowos_updates
+
     def launch_app(info):
         try:
             info.launch([], None)
         except GLib.Error:
             pass
 
-    rows = []
+    def ask(parent, title, detail):
+        dialog = Gtk.MessageDialog(transient_for=parent, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   buttons=Gtk.ButtonsType.NONE, text=title)
+        dialog.format_secondary_text(detail)
+        dialog.add_buttons('Cancel', Gtk.ResponseType.CANCEL, 'Uninstall', Gtk.ResponseType.OK)
+        answer = dialog.run()
+        dialog.destroy()
+        return answer == Gtk.ResponseType.OK
+
+    def uninstall(button, item, name, package, entry):
+        window = button.get_toplevel()
+
+        def done(problem):
+            if problem:
+                button.set_sensitive(True)
+                button.set_label('Uninstall')
+                item.set_tooltip_text(problem)
+                note = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.ERROR,
+                                         buttons=Gtk.ButtonsType.CLOSE, text=problem)
+                note.run()
+                note.destroy()
+            else:
+                item.set_sensitive(False)
+                button.set_label('Removed')
+
+        def work():
+            if not package:
+                try:
+                    meowos_apps.remove_appimage(entry)
+                    return ''
+                except OSError as error:
+                    return str(error)
+            result = subprocess.run(meowos_updates.helper_command('remove', package),
+                                    capture_output=True, text=True, errors='replace')
+            if result.returncode in (126, 127):
+                return 'Permission was not given, so nothing changed.'
+            found = [line[6:] for line in result.stdout.splitlines() if line.startswith('error:')]
+            return '' if result.returncode == 0 else (found or ['The app could not be removed.'])[0]
+
+        def confirm(plan):
+            gone, refused = plan
+            if refused:
+                button.set_sensitive(True)
+                done(refused)
+                return
+            extra = [p for p in gone if p != package]
+            detail = 'This also removes: ' + ', '.join(extra[:8]) if extra else 'Your own files are kept.'
+            if ask(window, f'Uninstall {name}?', detail):
+                button.set_label('Removing…')
+                later(work, done, owner=item)
+            else:
+                button.set_sensitive(True)
+
+        button.set_sensitive(False)
+        if package:
+            later(lambda: meowos_apps.removal_plan(package), confirm, owner=item)
+        else:
+            confirm(([], ''))
+
+    rows, pending = [], []
     for info in sorted((a for a in Gio.AppInfo.get_all() if a.should_show()),
                        key=lambda a: (a.get_display_name() or '').lower()):
         name = info.get_display_name() or 'Application'
+        actions = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
         open_button = Gtk.Button(label='Open')
         open_button.connect('clicked', lambda _b, i=info: launch_app(i))
-        item = row(name, open_button, info.get_description() or '')
+        actions.add(open_button)
+        item = row(name, actions, info.get_description() or '')
         icon = Gtk.Image.new_from_gicon(info.get_icon() or Gio.ThemedIcon.new('application-x-executable'),
                                         Gtk.IconSize.DND)
         icon.set_pixel_size(28)
         item.pack_start(icon, False, False, 0)
         item.reorder_child(icon, 0)
         rows.append(item)
-    return [group(*rows)]
+        entry = info.get_filename() if hasattr(info, 'get_filename') else ''
+        pending.append((entry or '', name, item, actions))
+
+    def add_button(name, package, entry, item, actions):
+        remove = Gtk.Button(label='Uninstall')
+        remove.connect('clicked', uninstall, item, name, package, entry)
+        actions.add(remove)
+        remove.show()
+
+    def mark(found):
+        for entry, name, item, actions in pending:
+            package = found.get(entry, '')
+            if meowos_apps.appimage_of(entry):
+                add_button(name, '', entry, item, actions)
+            elif meowos_apps.removable(package):
+                add_button(name, package, entry, item, actions)
+
+    box = group(*rows)
+    later(lambda: meowos_apps.owners([p[0] for p in pending]), mark, owner=box)
+    return [box]
 
 
 class UpdatePage(Gtk.Box):
@@ -1057,6 +1140,8 @@ class UpdatePage(Gtk.Box):
             return
         for child in self.lists.get_children():
             child.destroy()
+        if message == 'Checked just now.':
+            message = f'{len(upgrades)} updates are available.' if upgrades else 'Your PC is up to date.'
         if restart:
             message += ' Restart your PC to finish.'
         self.status.set_text(message)
@@ -1070,7 +1155,7 @@ class UpdatePage(Gtk.Box):
             def chosen(*_):
                 picked = [p for p, box in boxes.items() if box.get_active()]
                 if picked:
-                    self.run('Installing drivers…', 'install', *picked)
+                    self.run('Installing the selected items…', 'install', *picked)
             install.connect('clicked', chosen)
             self.lists.add(group(*rows, heading='Recommended for this PC'))
             self.lists.add(install)
@@ -1084,9 +1169,7 @@ class UpdatePage(Gtk.Box):
             self.lists.add(install)
         if unsupported:
             self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
-        self.lists.add(group(row('Secure Boot', value(secure_boot_state)),
-                             row('Undo', value('Not available'), 'Installed updates cannot be rolled back yet'),
-                             heading='Security'))
+        self.lists.add(group(row('Secure Boot', value(secure_boot_state)), heading='Security'))
         self.lists.show_all()
 
     def run(self, message, *arguments):
@@ -1116,7 +1199,7 @@ class UpdatePage(Gtk.Box):
                         GLib.idle_add(self.advance, parts[0], parts[2], parts[3])
                 elif parts[0] == 'error':
                     error = line.rstrip()[6:]
-                elif arguments[0] == 'check':
+                else:           # pacman and check report no percentage: show that work goes on
                     now = time.monotonic()
                     if now - last_pulse >= 0.1:
                         last_pulse = now
@@ -1126,7 +1209,7 @@ class UpdatePage(Gtk.Box):
             code, error = 1, str(problem)
         if code in (126, 127):
             error = 'Permission was not given, so nothing changed.'
-        done = 'The list is up to date.' if arguments[0] == 'check' else 'Installation finished.'
+        done = 'Checked just now.' if arguments[0] == 'check' else 'Installation finished.'
         GLib.idle_add(self.finish, done if code == 0 else error or 'Something went wrong. Try again.')
 
     def pulse(self):
