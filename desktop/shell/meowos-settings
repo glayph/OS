@@ -239,7 +239,7 @@ def chevron(open_):
     return 'pan-down-symbolic' if open_ else 'pan-end-symbolic'
 
 
-def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=None, opened=False):
+def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=None, opened=False, animate=None):
     """A row that hides further rows until clicked. A page search looks inside it too."""
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
     head = row(title, note=note)
@@ -250,7 +250,8 @@ def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=Non
     head.pack_end(arrow, False, False, 0)
     button = styled(Gtk.Button(), 'disclosure')
     button.add(head)
-    animate = saved().get('animations', True)
+    if animate is None:
+        animate = saved().get('animations', True)
     revealer = Gtk.Revealer(transition_duration=120 if animate else 0, reveal_child=opened,
                             transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN if animate
                             else Gtk.RevealerTransitionType.NONE)
@@ -1151,6 +1152,7 @@ def apps():
             confirm(([], ''))
 
     rows, pending = [], []
+    animate = saved().get('animations', True)      # read once, not once per installed app
     for info in sorted((a for a in Gio.AppInfo.get_all() if a.should_show()),
                        key=lambda a: (a.get_display_name() or '').lower()):
         name = info.get_display_name() or 'Application'
@@ -1165,7 +1167,7 @@ def apps():
         icon = Gtk.Image.new_from_gicon(info.get_icon() or Gio.ThemedIcon.new('application-x-executable'),
                                         Gtk.IconSize.LARGE_TOOLBAR)
         icon.set_pixel_size(20)
-        item = expander(name, detail, icon=icon, opens_on_search=False)
+        item = expander(name, detail, icon=icon, opens_on_search=False, animate=animate)
         rows.append(item)
         entry = info.get_filename() if hasattr(info, 'get_filename') else ''
         pending.append((entry or '', name, item, actions))
