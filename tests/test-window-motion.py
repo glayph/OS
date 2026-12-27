@@ -40,12 +40,12 @@ assert "meowos_snap.py" in common
 for package_file in ("build/arch/packages.txt", "build/debian/packages.txt", "installer/install-desktop.sh"):
     assert "wmctrl" in (ROOT / package_file).read_text(encoding="utf-8")
 
-# Popups are moved in by the compositor. Closing is done by the shell, because xrender drops the
-# close animation of transparent windows: every popup must go through dismiss().
+# The shell moves popups in and out itself (picom must not add a second animation): every popup
+# opens with popup_motion() and closes through dismiss().
 assert "def dismiss(window):" in dock and dock.count("dismiss(") == 5     # definition + four popups
 for needle in ("role = 'meowos-popup'", "role = 'meowos-popup-top'"):
     assert needle in picom
-assert "def popup_motion(" in dock
+assert "def popup_motion(" in dock and dock.count("popup_motion(") >= 5 and "add_tick_callback(tick)" in dock
 assert "Gtk.Revealer" not in dock and "add_tick_callback(self.animate)" not in dock
 
 # Alt+Tab and Super+Tab open while their hotkey still holds the keyboard: never close on one refusal.

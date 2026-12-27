@@ -202,6 +202,7 @@ def css(current):
                   border-radius: 10px; padding: 0; min-width: 28px; min-height: 28px;
                   transition: background-color 150ms ease; }}
     .cos button:hover, .cos button:focus, .cos flowboxchild:selected {{ background: {hover}; }}
+    .cos button:active:not(:checked) {{ background: alpha({fg}, 0.16); }}
 
     .cos-dock {{ background-image: {bg}; background-color: transparent; border: 1px solid {line}; border-radius: 22px; padding: 0 6px;
                 box-shadow: 0 2px 5px rgba(0,0,0,0.18), inset 0 1px 0 {shine};
@@ -399,13 +400,85 @@ def clip_to_glass(window, *_):
     return False
 
 
-def popup_motion(window, from_top=False):
-    """Picom slides and fades windows that carry this role (see picom.conf)."""
-    if settings()['animations']:
-        window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
-
-
+POPUP_OPEN_MS = 240
 POPUP_CLOSE_MS = 140
+
+
+def animate_window(window, duration_ms, frame, done=None):
+    """Calls frame(0..1) once for every frame the screen draws, replacing any earlier motion."""
+    if getattr(window, '_motion', 0):
+        window.remove_tick_callback(window._motion)
+    began = []
+
+    def tick(_widget, clock):
+        now = clock.get_frame_time()
+        if not began:       # time starts at the first frame shown, so a slow start does not skip ahead
+            began.append(now)
+        progress = min(1.0, (now - began[0]) / (duration_ms * 1000))
+        frame(progress)
+        if progress < 1:
+            return True
+        window._motion = 0
+        if done:
+            done()
+        return False
+
+    window._motion = window.add_tick_callback(tick)
+
+
+def set_fade(window, value):
+    """Sets the opacity on the X window, so the compositor fades it.
+
+    Gtk.Widget.set_opacity would repaint this transparent window on every frame instead.
+    """
+    window._fade = value
+    surface = window.get_window()
+    if surface is not None:
+        surface.set_opacity(value)
+
+
+def popup_motion(window, x, y, from_top=False):
+    """Places a popup and, with animations on, lets it glide and fade into that place.
+
+    The shell does this itself so that it looks the same with picom on either backend and with the
+    xfwm4 compositor of Power saver. The role tells picom to leave these windows alone.
+    """
+    window._rest = (x, y)
+    if not settings()['animations']:
+        window.move(x, y)
+        return
+    window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
+    travel = -18 if from_top else 28
+
+    def frame(progress):
+        eased = 1 - (1 - progress) ** 4         # quick start, soft landing
+        rest_x, rest_y = window._rest
+        window.move(rest_x, rest_y + round(travel * (1 - eased)))
+        set_fade(window, max(0.01, min(1.0, progress * 1.8)))
+
+    def settle():
+        # Should no frame ever arrive, the popup must not stay invisible.
+        if getattr(window, '_motion', 0):
+            window.remove_tick_callback(window._motion)
+            window._motion = 0
+            frame(1.0)
+        return False
+
+    def mapped(*_):
+        animate_window(window, POPUP_OPEN_MS, frame)
+        GLib.timeout_add(POPUP_OPEN_MS * 4, settle)
+
+    window.realize()
+    set_fade(window, 0.01)        # not 0: a compositor may stop sending frames to an unseen window
+    window.move(x, y + travel)
+    window.connect('map', mapped)
+
+
+def move_popup(window, x, y):
+    """Moves a popup that may still be gliding in."""
+    window._rest = (x, y)
+    if not getattr(window, '_motion', 0):
+        window.move(x, y)
 
 
 def dismiss(window):
@@ -422,20 +495,16 @@ def dismiss(window):
         return
     gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through at once
     x, y = window.get_position()
+    opacity = getattr(window, '_fade', 1.0)
     travel = -10 if role == 'meowos-popup-top' else 16
-    began = GLib.get_monotonic_time()
 
-    def step():
-        progress = min(1.0, (GLib.get_monotonic_time() - began) / (POPUP_CLOSE_MS * 1000))
+    def frame(progress):
         eased = progress * progress
-        window.set_opacity(1 - eased)
+        set_fade(window, opacity * (1 - eased))
         window.move(x, y + round(travel * eased))
-        if progress < 1:
-            return True
-        window.destroy()
-        return False
 
-    GLib.timeout_add(16, step)
+    animate_window(window, POPUP_CLOSE_MS, frame, window.destroy)
+    GLib.timeout_add(POPUP_CLOSE_MS * 4, lambda: window.destroy())      # in case frames stop
 
 
 def keep_open(window):
@@ -1170,7 +1239,6 @@ class Dock:
             return flyout.key(event)
         win.connect('focus-out-event', lambda *_: GLib.timeout_add(120, lost) and False)
         win.connect('key-press-event', key)
-        popup_motion(win, from_top=top)
         # The flyout opens next to the clock that was clicked.
         side = current['clock_position']
         if not top and side != 'left':
@@ -1178,7 +1246,7 @@ class Dock:
         x = {'left': area.x, 'center': area.x + (area.width - width) // 2,
              'right': area.x + area.width - width}[side]
         y = area.y + TOPBAR if top else area.y + area.height - BAR - height
-        win.move(x, y)
+        popup_motion(win, x, y, from_top=top)
         win.show_all()
         win.present_with_time(Gtk.get_current_event_time())
 
@@ -1567,7 +1635,7 @@ class StartMenu:
         self.holder.pack_start(self.entry, True, True, 0)
         root.add(self.holder)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
-                               transition_duration=140 if settings()['animations'] else 0)
+                               transition_duration=200 if settings()['animations'] else 0)
         self.stack.add_named(self.home_page(), 'home')
         root.add(self.stack)
         root.add(self.footer())
@@ -1583,8 +1651,7 @@ class StartMenu:
         area = self.bar.area
         self.x = area.x + (area.width - width) // 2
         self.y = area.y + area.height - BAR - height
-        popup_motion(self.win)
-        self.win.move(self.x, self.y)
+        popup_motion(self.win, self.x, self.y)
         self.win.show_all()
         self._focus_timer = GLib.timeout_add(60, self.focus)
 
@@ -1738,7 +1805,7 @@ class StartMenu:
         area = primary_area()
         self.y = area.y + area.height - BAR - height
         self.win.resize(1, 1)
-        self.win.move(self.x, self.y)
+        move_popup(self.win, self.x, self.y)
 
     def suggestions(self, limit=6):
         """New installs (not opened yet) first, then recently used apps."""
@@ -1833,7 +1900,7 @@ class StartMenu:
         return footer
 
     # --- list and search -------------------------------------------------------
-    def fill(self, apps, heading):
+    def fill(self, apps, heading, slide=False):
         if self.list is None:
             page = self.list_page()
             page.show_all()
@@ -1855,14 +1922,17 @@ class StartMenu:
         if first:
             self.list.select_row(first)
         self.scroller.get_vadjustment().set_value(0)
-        self.stack.set_visible_child_name('list')
+        self.stack.set_visible_child_full(
+            'list', Gtk.StackTransitionType.SLIDE_LEFT if slide else Gtk.StackTransitionType.CROSSFADE)
 
     def show_all_apps(self):
-        self.fill(self.primary, 'All apps')
+        self.fill(self.primary, 'All apps', slide=True)
 
     def show_home(self):
-        self.entry.set_text('')
-        self.stack.set_visible_child_name('home')
+        searching = bool(self.entry.get_text())
+        if not searching:
+            self.stack.set_visible_child_full('home', Gtk.StackTransitionType.SLIDE_RIGHT)
+        self.entry.set_text('')        # search() cross-fades back to the first page
 
     def search(self):
         query = self.entry.get_text().strip().lower()
@@ -2109,14 +2179,14 @@ class ControlCenter:
         self.render()
 
         self.win.add(root)
-        popup_motion(self.win, from_top=not self.bar.maximized)
         self.win.connect('key-press-event',
                          lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close() or True))
         self.win.connect('focus-out-event', lambda *_: GLib.timeout_add(150, self.lost_focus) and False)
         root.show_all()
         # Editing changes the height; a panel standing on the bottom bar must move with it.
         self.win.connect('size-allocate', self.anchor)
-        self.win.move(*self.spot(root.get_preferred_width()[1], root.get_preferred_height()[1]))
+        popup_motion(self.win, *self.spot(root.get_preferred_width()[1], root.get_preferred_height()[1]),
+                     from_top=not self.bar.maximized)
         self.win.show_all()
         stamp = Gtk.get_current_event_time()
         if not stamp and isinstance(self.win.get_window(), GdkX11.X11Window):
@@ -2134,7 +2204,7 @@ class ControlCenter:
 
     def anchor(self, window, allocation):
         if self.bar.maximized and self.win is not None:
-            window.move(*self.spot(allocation.width, allocation.height))
+            move_popup(window, *self.spot(allocation.width, allocation.height))
 
     # --- tiles ---------------------------------------------------------------
     def available(self, name):
@@ -2864,8 +2934,7 @@ class Desktop:
         x = max(area.x, min(x, area.x + area.width - width))
         y = max(area.y + top_pad, min(y, area.y + area.height - height))
         win.set_title('meowos-context')
-        popup_motion(win, from_top=True)
-        win.move(x, y)
+        popup_motion(win, x, y, from_top=True)
         win.show_all()
         # Grab the pointer so that a click anywhere else closes the menu.
         status = Gdk.Display.get_default().get_default_seat().grab(
