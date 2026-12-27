@@ -39,7 +39,11 @@ button { background: @meowos_bg_panel; background-image: none; color: @meowos_fg
 button:hover { background: @meowos_bg_hover; }
 .error { font-size: 9pt; color: @meowos_error; }
 .power-actions button { min-width: 42px; min-height: 42px; border-radius: 12px; padding: 0; }
-.power-actions button:disabled { opacity: 0.42; }
+popover.power-menu { background: @meowos_bg_elevated; border: 1px solid @meowos_border; border-radius: 14px; }
+popover.power-menu button { background: transparent; border: none; border-radius: 9px; padding: 0 10px;
+                            min-width: 140px; min-height: 32px; }
+popover.power-menu button:hover, popover.power-menu button:focus { background: @meowos_bg_hover; }
+popover.power-menu button:disabled { opacity: 0.42; }
 """
 
 
@@ -189,6 +193,17 @@ class Greeter:
             self.theme_button.connect('clicked', self.toggle_theme)
             self.update_theme_button()
             power.add(self.theme_button)
+        # One labelled menu instead of three unexplained icons.
+        toggle = Gtk.MenuButton(tooltip_text='Power', direction=Gtk.ArrowType.UP)
+        toggle.set_size_request(42, 42)
+        toggle.get_accessible().set_name('Power')
+        toggle.add(Gtk.Image.new_from_icon_name('system-shutdown-symbolic', Gtk.IconSize.BUTTON))
+        menu = Gtk.Popover()
+        menu.get_style_context().add_class('power-menu')
+        rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin=6)
+        menu.add(rows)
+        toggle.set_popover(menu)
+        power.add(toggle)
         for icon, tip, allowed, action in (
                 ('weather-clear-night-symbolic', 'Sleep', LightDM.get_can_suspend, LightDM.suspend),
                 ('view-refresh-symbolic', 'Restart', LightDM.get_can_restart, LightDM.restart),
@@ -199,14 +214,14 @@ class Greeter:
                 available = False
             item = Gtk.Button(tooltip_text=tip if available else f'{tip} is unavailable on this device')
             item.set_sensitive(available)
-            item.set_can_focus(True)
-            item.set_size_request(42, 42)
-            item.get_accessible().set_name(tip)
-            image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON)
-            item.add(image)
+            row = Gtk.Box(spacing=10)
+            row.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+            row.add(Gtk.Label(label=tip))
+            item.add(row)
             item.connect('clicked', lambda _b, a=action, check=allowed, t=tip:
-                         self.run_power_action(a, check, t))
-            power.add(item)
+                         (menu.popdown(), self.run_power_action(a, check, t)))
+            rows.add(item)
+        rows.show_all()
         layers.add_overlay(power)
         window.add(layers)
         self.secondary_wins = []
