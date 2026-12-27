@@ -74,6 +74,14 @@ echo "$ADW_SHA  $WORK/dl/adw.tar.xz" | sha256sum -c
 tar -xf "$WORK/dl/adw.tar.xz" -C "$R/usr/share/themes"
 
 meowos_desktop_files
+# Password prompts: lxpolkit's own autostart entry only runs under LXDE.
+cat >"$R/etc/xdg/autostart/meowos-polkit.desktop" <<'EOT'
+[Desktop Entry]
+Type=Application
+Name=Authentication agent
+Exec=/usr/bin/lxpolkit
+NoDisplay=true
+EOT
 if [[ ${BROWSER:-} == epiphany ]]; then
     sed -i 's/chromium\.desktop/org.gnome.Epiphany.desktop/' "$R/etc/xdg/mimeapps.list"
     sed -i 's/^WebBrowser=.*/WebBrowser=epiphany/' "$R/etc/xdg/xfce4/helpers.rc"

@@ -10,7 +10,7 @@ lightdm
 xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui-utils thunar gvfs
 xfce4-terminal xarchiver zip unzip p7zip-full
 xfce4-notifyd xfce4-power-manager light-locker
-policykit-1-gnome pipewire pipewire-pulse wireplumber
+lxpolkit pipewire pipewire-pulse wireplumber
 adwaita-icon-theme fonts-dejavu fonts-inter fonts-beng-extra picom libnotify-bin librsvg2-common
 python3-gi python3-gi-cairo python3-xlib gir1.2-lightdm-1 gir1.2-gtk-3.0 gir1.2-wnck-3.0 x11-utils libglib2.0-bin tumbler gsettings-desktop-schemas
 pipewire-bin
