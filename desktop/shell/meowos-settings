@@ -144,15 +144,17 @@ def css(dark):
         ('personalize', '#8b5cf6'), ('taskbar', '#14b8a6'), ('apps', '#f59e0b'), ('update', '#22c55e')))
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
     css_text = f"""
-    .cs {{ background: {bg}; color: {fg}; font-family: Inter, sans-serif; font-size: 10pt; }}
+    .cs {{ background: {bg}; color: {fg}; font-family: Inter, sans-serif; font-size: 9pt; }}
     .cs label {{ color: {fg}; }}
-    .cs .side {{ background: {side}; padding: 12px 10px; }}
+    .cs .side {{ background: {side}; padding: 6px; }}
+    .cs .side.subside {{ border-radius: 8px; padding: 4px; }}
+    .cs .subside row {{ padding: 3px 8px; }}
     .cs .side list, .cs scrolledwindow, .cs viewport {{ background: transparent; }}
-    .cs .side row {{ border-radius: 9px; padding: 6px 8px; margin: 1px 0; background: transparent; outline: none; }}
+    .cs .side row {{ border-radius: 6px; padding: 2px 4px; margin: 0; background: transparent; outline: none; }}
     .cs .side row:hover {{ background: alpha({fg}, 0.06); }}
     .cs .side row:selected {{ background: {accent}; }}
     .cs .side row:selected label {{ color: {accent_fg}; }}
-    .cs .tile {{ border-radius: 7px; min-width: 24px; min-height: 24px; }}
+    .cs .tile {{ border-radius: 5px; min-width: 20px; min-height: 20px; }}
     .cs .tile image {{ color: #ffffff; }}
     {tiles}
     .cs .avatar {{ min-width: 38px; min-height: 38px; border-radius: 19px; background: {accent}; color: {accent_fg};
@@ -160,34 +162,35 @@ def css(dark):
     .cs .avatar label, .cs label.avatar {{ color: {accent_fg}; }}
     .cs scrolledwindow, .cs scrolledwindow > border, .cs viewport, .cs .side list, .cs frame > border {{
         border: none; box-shadow: none; }}
-    .cs .hero .avatar {{ border-radius: 44px; font-size: 30pt; }}
-    .cs .title {{ font-size: 18pt; font-weight: 700; }}
-    .cs .hero {{ border-radius: 16px; padding: 20px; border: none;
+    .cs .hero .avatar {{ border-radius: 24px; font-size: 16pt; }}
+    .cs .title {{ font-size: 11pt; font-weight: 700; }}
+    .cs .hero {{ border-radius: 8px; padding: 8px 10px; border: none;
                 background-image: linear-gradient(135deg, alpha({accent}, 0.30), alpha({accent}, 0.06)); }}
-    .cs .hero-name {{ font-size: 18pt; font-weight: 700; }}
-    .cs .stat {{ padding: 12px 14px; }}
+    .cs .hero-name {{ font-size: 11pt; font-weight: 700; }}
+    .cs .stat {{ padding: 6px 10px; }}
     .cs .stat-value {{ font-weight: 600; }}
     .cs levelbar trough {{ min-height: 6px; border: none; border-radius: 3px; background: alpha({fg}, 0.12); }}
     .cs levelbar block.filled {{ min-height: 6px; border: none; border-radius: 3px; background: {accent}; }}
     .cs levelbar block.empty {{ background: transparent; border: none; }}
     .cs button.profile {{ background: transparent; border: none; box-shadow: none; padding: 4px 6px; }}
-    .cs button.shortcut {{ padding: 12px 8px; border-radius: 12px; background: {card}; border: none; }}
+    .cs button.shortcut {{ padding: 4px; border-radius: 7px; background: {card}; border: none; }}
     .cs .section {{ font-size: 8.5pt; font-weight: 600; color: {palette['fg_muted']}; }}
-    .cs .group {{ background: {card}; border-radius: 12px; border: none; box-shadow: none; }}
+    .cs .group {{ background: {card}; border-radius: 8px; border: none; box-shadow: none; }}
     .cs .side, .cs list {{ border: none; box-shadow: none; }}
-    .cs .item {{ padding: 9px 14px; min-height: 30px; }}
+    .cs .item {{ padding: 3px 10px; min-height: 24px; }}
+    .cs .topbar {{ padding: 4px 8px; border-bottom: 1px solid alpha({fg}, 0.08); }}
     .cs .item.divided {{ border-top: 1px solid alpha({fg}, 0.07); }}
     .cs .note, .cs .value {{ color: {palette['fg_muted']}; }}
     .cs .note {{ font-size: 8.5pt; }}
     .cs button {{ background: alpha({fg}, 0.07); color: {fg}; border: none; box-shadow: none; text-shadow: none;
-                 border-radius: 8px; padding: 2px 12px; min-height: 26px; }}
+                 border-radius: 6px; padding: 0 8px; min-height: 22px; }}
     .cs button:hover {{ background: alpha({fg}, 0.13); }}
     .cs entry {{ background: alpha({fg}, 0.06); color: {fg}; border: 1px solid transparent; box-shadow: none;
-                border-radius: 8px; min-height: 28px; }}
+                border-radius: 6px; min-height: 22px; }}
     .cs entry:focus {{ border-color: {accent}; }}
     .cs switch {{ border-radius: 12px; border: none; background: alpha({fg}, 0.18); box-shadow: none; }}
     .cs switch:checked {{ background: {accent}; }}
-    .cs switch slider {{ border-radius: 10px; min-width: 20px; min-height: 20px; margin: 2px; border: none;
+    .cs switch slider {{ border-radius: 10px; min-width: 14px; min-height: 14px; margin: 2px; border: none;
                         background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }}
     .cs switch image {{ color: transparent; }}
     .cs .segments button {{ border-radius: 0; margin: 0; }}
@@ -196,12 +199,12 @@ def css(dark):
     .cs .segments button:last-child {{ border-radius: 0 8px 8px 0; }}
     .cs .segments button:checked {{ background: {accent}; }}
     .cs .segments button:checked label {{ color: {accent_fg}; }}
-    .cs button.dot {{ min-width: 24px; min-height: 24px; padding: 0; border-radius: 12px; border: 2px solid transparent; }}
+    .cs button.dot {{ min-width: 16px; min-height: 16px; padding: 0; border-radius: 9px; border: 2px solid transparent; }}
     .cs button.dot.chosen {{ border-color: {fg}; }}
     {dots}
     .cs scale trough {{ min-height: 6px; border-radius: 3px; border: none; background: alpha({fg}, 0.12); }}
     .cs scale highlight {{ min-height: 6px; border-radius: 3px; border: none; background: {accent}; }}
-    .cs scale slider {{ min-width: 18px; min-height: 18px; margin: -6px; border-radius: 9px; border: none;
+    .cs scale slider {{ min-width: 14px; min-height: 14px; margin: -4px; border-radius: 9px; border: none;
                        background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }}
     """
     # Surface styles change depth only. No outlines or white highlights: they read as glitches in dark mode.
@@ -218,7 +221,8 @@ def css(dark):
 
 
 def row(title, control=None, note=''):
-    box = styled(Gtk.Box(spacing=12), 'item')
+    box = styled(Gtk.Box(spacing=8), 'item')
+    box.search_text = f'{title} {note}'.lower()     # page search matches settings, not headings
     text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
     text.add(Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END))
     if note:
@@ -231,9 +235,10 @@ def row(title, control=None, note=''):
 
 
 def group(*rows, heading=''):
-    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    outer.section, outer.rows = heading, rows
     if heading:
-        outer.add(styled(Gtk.Label(label=heading.upper(), xalign=0, margin_start=14), 'section'))
+        outer.add(styled(Gtk.Label(label=heading.upper(), xalign=0, margin_start=10), 'section'))
     card = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), 'group')
     for index, item in enumerate(rows):
         if index:
@@ -241,6 +246,27 @@ def group(*rows, heading=''):
         card.add(item)
     outer.add(card)
     return outer
+
+
+def find_groups(widget):
+    if hasattr(widget, 'rows'):
+        yield widget
+    elif isinstance(widget, Gtk.Container):
+        for child in widget.get_children():
+            yield from find_groups(child)
+
+
+def filter_page(page, query, section=''):
+    """Show the rows matching the query; with no query, the chosen section (or all)."""
+    for card in find_groups(page):
+        shown = 0
+        for item in card.rows:
+            match = query in item.search_text
+            item.set_visible(match)
+            shown += match
+        card.set_visible(bool(shown) and (bool(query) or not section or card.section == section))
+    for extra in getattr(page, 'extras', ()):       # pictures and tiles are not settings
+        extra.set_visible(not query)
 
 
 def value(text):
@@ -379,9 +405,9 @@ def is_administrator():
 
 
 def home():
-    hero = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), 'hero')
+    hero = styled(Gtk.Box(spacing=10), 'hero')
     picture = Gtk.Box(halign=Gtk.Align.CENTER)
-    picture.add(avatar_widget(88))
+    picture.add(avatar_widget(48))
     hero.add(picture)
     name = styled(Gtk.Label(label=real_name(), ellipsize=Pango.EllipsizeMode.END), 'hero-name')
     hero.add(name)
@@ -392,7 +418,7 @@ def home():
     def refresh_identity():
         for child in picture.get_children():
             child.destroy()
-        picture.add(avatar_widget(88))
+        picture.add(avatar_widget(48))
         picture.show_all()
         name.set_text(real_name())
         hero.get_toplevel().refresh_profile()
@@ -419,6 +445,7 @@ def home():
         item = Gtk.Button(label=label)
         item.connect('clicked', action)
         photo_buttons.add(item)
+    photo_buttons.set_valign(Gtk.Align.CENTER)
     hero.add(photo_buttons)
 
     rename = Gtk.Box(spacing=6)
@@ -450,13 +477,14 @@ def home():
                              ('network', 'Network', 'network-wireless-symbolic'),
                              ('update', 'Updates', 'software-update-available-symbolic')):
         tile = styled(Gtk.Button(), 'shortcut')
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR))
+        content = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+        content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
         content.add(Gtk.Label(label=label, ellipsize=Pango.EllipsizeMode.END))
         tile.add(content)
         tile.connect('clicked', lambda button, k=key: button.get_toplevel().select(k))
         shortcuts.add(tile)
 
+    stats.extra = shortcuts.extra = hero.extra = True
     return [hero, stats, shortcuts,
             group(row('Display name', rename, 'Shown in Settings and the Start menu'),
                   row('Password', button('Change…', 'xfce4-terminal', '--title=Change password', '-e', 'passwd')),
@@ -590,7 +618,7 @@ class WifiPanel(Gtk.Box):
     LIMIT = 20
 
     def __init__(self, changed):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.changed = changed          # the internet status follows every connection change
         self._destroyed = False
         self.connect('destroy', self.on_destroy)
@@ -939,7 +967,7 @@ def personalize():
         dot.connect('clicked', choose, colour)
         dots.append(dot)
         swatches.add(dot)
-    return [group(row('Appearance', segments([('light', 'Light'), ('dark', 'Dark'), ('auto', 'Auto')],
+    sections = [group(row('Appearance', segments([('light', 'Light'), ('dark', 'Dark'), ('auto', 'Auto')],
                                              read('mode', 'dark'), lambda v: spawn('meowos-theme', v))),
                   row('Surface style', segments([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid')],
                                                 read('surface-style', 'glass-hybrid'),
@@ -960,12 +988,37 @@ def personalize():
                                                  read('window-buttons', 'left'),
                                                  lambda v: retheme('tune', 'window-buttons', v))),
                   heading='Shape and size'),
-            group(row('Wallpaper', button('Choose…', 'meowos-wallpaper'))),
+            group(row('Wallpaper', button('Choose…', 'meowos-wallpaper')), heading='Wallpaper'),
             group(row('Power mode', segments([('eco', 'Power saver'), ('balanced', 'Balanced'), ('smooth', 'Performance'),
                                            ('auto', 'Auto')], read('profile', 'auto'),
                                           lambda v: spawn('meowos-profile', v)),
-                      'Sets processor speed and visual effects')),
+                      'Sets processor speed and visual effects'), heading='Power and effects'),
+            *taskbar(),
+            group(row('Control center tiles', button('Edit…', 'meowos-dock', '--customize'),
+                      'Reorder, resize, add or remove'), heading='Control center'),
             backup_group()]
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    menu = Gtk.ListBox(valign=Gtk.Align.START)
+    for name in ['All'] + [card.section for card in sections]:
+        entry = Gtk.ListBoxRow()
+        entry.section = '' if name == 'All' else name
+        entry.add(Gtk.Label(label=name, xalign=0))
+        menu.add(entry)
+    for card in sections:
+        content.add(card)
+    side = styled(Gtk.Box(), 'side', 'subside')
+    side.add(menu)
+    side.set_valign(Gtk.Align.START)
+    box = Gtk.Box(spacing=8)
+    box.pack_start(side, False, False, 0)
+    box.pack_start(content, True, True, 0)
+    box.menu = menu
+
+    def pick(_menu, entry):
+        if entry:
+            filter_page(content, '', entry.section)
+    menu.connect('row-selected', pick)
+    return [box]
 
 
 def taskbar():
@@ -1104,7 +1157,7 @@ class UpdatePage(Gtk.Box):
     """Like Windows Update: look, list, and install only when asked."""
 
     def __init__(self):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self._destroyed = False
         self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
         self.updates = _load_updates()
@@ -1114,9 +1167,9 @@ class UpdatePage(Gtk.Box):
         self.setup = Gtk.Button(label='Set up this PC')
         self.setup.connect('clicked', lambda *_: self.run('Setting up: downloading what this PC needs…', 'setup'))
         self.status = Gtk.Label(label='Looking at this PC…', xalign=0, wrap=True, max_width_chars=60,
-                                margin_start=14)
-        self.progress = Gtk.ProgressBar(no_show_all=True, margin_start=14, margin_end=14)
-        self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+                                margin_start=10)
+        self.progress = Gtk.ProgressBar(no_show_all=True, margin_start=10, margin_end=10)
+        self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         for widget in (group(row('Complete setup', self.setup, 'Video player, drivers and updates'),
                              row('Software updates', self.check, 'From the signed system repositories')),
                        self.status, self.progress, self.lists):
@@ -1245,9 +1298,29 @@ PAGES = [('home', 'Home', 'user-home-symbolic', home),
          ('sound', 'Sound', 'audio-volume-high-symbolic', sound),
          ('network', 'Network', 'network-wireless-symbolic', network),
          ('personalize', 'Appearance', 'preferences-desktop-wallpaper-symbolic', personalize),
-         ('taskbar', 'Dock & Bar', 'view-app-grid-symbolic', taskbar),
          ('apps', 'Apps', 'application-x-executable-symbolic', apps),
          ('update', 'Update & Security', 'software-update-available-symbolic', lambda: [UpdatePage()])]
+
+
+# Every setting, for the sidebar search: page -> what can be changed or done there.
+INDEX = {
+    'home': ['Display name', 'Password', 'Lock screen', 'Sign out or shut down', 'Change photo'],
+    'system': ['Operating system', 'Kernel', 'Processor', 'Memory', 'Storage'],
+    'display': ['Resolution', 'Brightness', 'Night light', 'Scale'],
+    'sound': ['Output volume', 'Mute'],
+    'network': ['Wi-Fi', 'Internet'],
+    'personalize': ['Appearance', 'Surface style', 'Accent colour', 'Custom colour', 'Corners', 'Panel opacity',
+                    'Interface scale', 'Pointer size', 'Window buttons', 'Wallpaper', 'Power mode', 'Height',
+                    'Date and clock position', 'Show date', '24-hour clock', 'Show seconds', 'Week starts on',
+                    'Dock size', 'Alignment', 'Floating dock', 'Animations', 'Control center tiles',
+                    'Export your setup', 'Import a setup', 'Reset to defaults'],
+    'apps': ['Uninstall apps'],
+    'update': ['Complete setup', 'Software updates', 'Secure Boot'],
+}
+# The top bar's own button on each page: (label, command); no command means reload the page.
+PAGE_ACTIONS = {'system': ('Task Manager', ('meowos-tasks',)), 'network': ('Refresh', ()), 'sound': ('Refresh', ()),
+                'apps': ('Refresh', ()), 'personalize': ('Wallpaper…', ('meowos-wallpaper',))}
+SIDEBAR_STATE = os.path.join(CONF, 'settings-sidebar')
 
 
 class Window(Gtk.ApplicationWindow):
@@ -1255,7 +1328,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title='Settings')
         self._destroyed = False
         self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
-        width, height = fit_window_size(Gdk.Screen.get_default(), 820, 540)
+        width, height = fit_window_size(Gdk.Screen.get_default(), 780, 500)
         self.set_default_size(width, height)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.compact = None
@@ -1264,18 +1337,32 @@ class Window(Gtk.ApplicationWindow):
         self.scrollers = {}
         styled(self, 'cs')
         body = Gtk.Box()
-        side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10), 'side')
+        side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), 'side')
         self.sidebar = side
-        side.set_size_request(sidebar_width(width), -1)
-        self.profile = styled(Gtk.Button(tooltip_text='Your account'), 'profile')
-        self.profile.connect('clicked', lambda *_: self.select('home'))
-        side.add(self.profile)
-        self.refresh_profile()
-        self.search = Gtk.SearchEntry(placeholder_text='Search')
-        self.search.connect('search-changed', lambda *_: self.side.invalidate_filter())
-        side.add(self.search)
+        self.collapsed = False
+        try:
+            with open(SIDEBAR_STATE) as handle:
+                self.collapsed = handle.read().strip() == 'collapsed'
+        except OSError:
+            pass
+        head = Gtk.Box(spacing=4)
+        self.toggle = Gtk.Button.new_from_icon_name('open-menu-symbolic', Gtk.IconSize.MENU)
+        self.toggle.set_tooltip_text('Collapse or expand the sidebar')
+        self.toggle.connect('clicked', lambda *_: self.set_collapsed(not self.collapsed))
+        head.add(self.toggle)
+        self.search = Gtk.SearchEntry(placeholder_text='All settings', width_chars=10, no_show_all=True)
+        self.search.connect('search-changed', lambda *_: self.search_all())
+        head.pack_start(self.search, True, True, 0)
+        side.add(head)
+        self.find_button = Gtk.Button.new_from_icon_name('edit-find-symbolic', Gtk.IconSize.MENU)
+        self.find_button.set_tooltip_text('Search all settings')
+        self.find_button.set_no_show_all(True)
+        self.find_button.connect('clicked', lambda *_: (self.set_collapsed(False), self.search.grab_focus()))
+        side.add(self.find_button)
+        self.results = Gtk.ListBox(no_show_all=True)
+        self.results.connect('row-activated', self.open_result)
+        side.add(self.results)
         self.side = Gtk.ListBox()
-        self.side.set_filter_func(lambda item: self.search.get_text().lower() in item.label.lower())
         animate = saved().get('animations', True)
         self.stack = Gtk.Stack(
             transition_type=Gtk.StackTransitionType.CROSSFADE if animate else Gtk.StackTransitionType.NONE,
@@ -1309,7 +1396,23 @@ class Window(Gtk.ApplicationWindow):
         side_scroller.add(self.side)
         side.pack_start(side_scroller, True, True, 0)
         body.add(side)
-        body.pack_start(self.stack, True, True, 0)
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        top = styled(Gtk.Box(spacing=6), 'topbar')
+        self.heading = styled(Gtk.Label(xalign=0), 'title')
+        top.pack_start(self.heading, True, True, 0)
+        self.profile = styled(Gtk.Button(tooltip_text='Your account', valign=Gtk.Align.CENTER), 'profile')
+        self.profile.connect('clicked', lambda *_: self.select('home'))
+        top.pack_end(self.profile, False, False, 0)
+        self.page_search = Gtk.SearchEntry(placeholder_text='Search this page', width_chars=16, no_show_all=True, valign=Gtk.Align.CENTER)
+        self.page_search.connect('search-changed', lambda *_: self.search_page())
+        top.pack_end(self.page_search, False, False, 0)
+        self.action = Gtk.Button(no_show_all=True, valign=Gtk.Align.CENTER)
+        self.action.connect('clicked', lambda *_: self.page_action())
+        top.pack_end(self.action, False, False, 0)
+        main.add(top)
+        main.pack_start(self.stack, True, True, 0)
+        body.pack_start(main, True, True, 0)
+        self.refresh_profile()
         self.add(body)
         self.connect('size-allocate', self._on_size_allocate)
         self.show_all()
@@ -1336,8 +1439,8 @@ class Window(Gtk.ApplicationWindow):
     def refresh_profile(self):
         for child in self.profile.get_children():
             child.destroy()
-        content = Gtk.Box(spacing=10)
-        content.add(avatar_widget(38))
+        content = Gtk.Box(spacing=6)
+        content.add(avatar_widget(20))
         content.add(Gtk.Label(label=real_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=14))
         self.profile.add(content)
         content.show_all()
@@ -1364,37 +1467,108 @@ class Window(Gtk.ApplicationWindow):
         self.get_style_context().remove_class('compact')
         if compact:
             self.get_style_context().add_class('compact')
-        self.sidebar.set_size_request(sidebar_width(width), -1)
-        self.profile.set_visible(not compact)
-        self.search.set_visible(not compact)
+        self.profile.set_tooltip_text(real_name())
+        self.show_sidebar()
+
+    def set_collapsed(self, collapsed):
+        self.collapsed = collapsed
+        try:
+            prefs.write_text_atomic(SIDEBAR_STATE, 'collapsed' if collapsed else 'open')
+        except OSError:
+            pass
+        self.show_sidebar()
+
+    def show_sidebar(self):
+        """Full names, or icons only (also forced when the window is narrow)."""
+        small = self.collapsed or bool(self.compact)
+        width = self.get_allocated_width() or 780
+        self.sidebar.set_size_request(48 if small else min(172, sidebar_width(width)), -1)
+        self.search.set_visible(not small)
+        self.find_button.set_visible(small and not self.compact)
+        if small:
+            self.search.set_text('')
         for item in self.navigation:
-            item._meowos_text.set_visible(not compact)
-        for key, page in self.pages.items():
-            page.set_property('margin', 8 if compact else 24)
-            page.set_property('spacing', 10 if compact else 16)
-        for scroller in self.scrollers.values():
-            scroller.set_policy(Gtk.PolicyType.AUTOMATIC if compact else Gtk.PolicyType.NEVER,
-                                Gtk.PolicyType.AUTOMATIC)
+            item._meowos_text.set_visible(not small)
+
+    def search_all(self):
+        query = self.search.get_text().strip().lower()
+        for child in self.results.get_children():
+            child.destroy()
+        labels = {p[0]: p[1] for p in PAGES}
+        for key, names in INDEX.items():
+            for name in names:
+                if query and query in name.lower():
+                    item = Gtk.ListBoxRow()
+                    item.key, item.name = key, name
+                    text = Gtk.Label(label=f'{name}  ·  {labels[key]}', xalign=0, ellipsize=Pango.EllipsizeMode.END)
+                    item.add(text)
+                    item.set_tooltip_text(text.get_text())
+                    self.results.add(item)
+                    item.show_all()
+        self.results.set_visible(bool(query))
+        self.side.set_visible(not query)
+
+    def open_result(self, _list, item):
+        key, name = item.key, item.name
+        self.search.set_text('')
+        self.select(key)
+        page = self.pages.get(key)
+        known = page and any(name.lower() in item.search_text for card in find_groups(page) for item in card.rows)
+        if known and self.page_search.get_visible():
+            self.page_search.set_text(name)
+
+    def search_page(self):
+        page = self.pages.get(self.stack.get_visible_child_name())
+        if page is None:
+            return
+        query = self.page_search.get_text().strip().lower()
+        menu = next((c.menu for c in page.get_children() if hasattr(c, 'menu')), None)
+        chosen = menu and menu.get_selected_row()
+        filter_page(page, query, chosen.section if chosen else '')
+
+    def page_action(self):
+        key = self.stack.get_visible_child_name()
+        command = PAGE_ACTIONS[key][1]
+        if command:
+            spawn(*command)
+            return
+        for child in self.scrollers[key].get_children():
+            child.destroy()
+        self.built.discard(key)
+        self.pages.pop(key, None)
+        self.show_page(key)
 
     def select(self, key):
         keys = [p[0] for p in PAGES]
+        if key == 'taskbar':        # Dock & Bar now lives under Appearance
+            self.select('personalize')
+            menu = next(c.menu for c in self.pages['personalize'].get_children() if hasattr(c, 'menu'))
+            menu.select_row(next(r for r in menu.get_children() if r.section == 'Top bar'))
+            return
         self.side.select_row(self.side.get_row_at_index(keys.index(key) if key in keys else 0))
 
     def show_page(self, key):
         scroller = self.stack.get_child_by_name(key)
+        label = next(p for p in PAGES if p[0] == key)[1]
         if key not in self.built:
-            _key, label, _icon, build = next(p for p in PAGES if p[0] == key)
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL,
-                           spacing=10 if self.compact else 16, margin=8 if self.compact else 24)
-            page.add(styled(Gtk.Label(label=label, xalign=0,
-                                      ellipsize=Pango.EllipsizeMode.END), 'title'))
+            build = next(p for p in PAGES if p[0] == key)[3]
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=8)
             for item in build():
                 page.add(item)
+            page.extras = [c for c in page.get_children() if getattr(c, 'extra', False)]
             scroller.add(page)
             scroller.show_all()
             self.pages[key] = page
             self.built.add(key)
         self.stack.set_visible_child_name(key)
+        self.heading.set_text(label)
+        self.page_search.set_text('')
+        # Only pages with enough settings to get lost in have their own search.
+        self.page_search.set_visible(key in ('home', 'system', 'network', 'personalize', 'apps', 'update'))
+        self.action.set_visible(key in PAGE_ACTIONS)
+        if key in PAGE_ACTIONS:
+            self.action.set_label(PAGE_ACTIONS[key][0])
+        self.search_page()
 
 
 class App(Gtk.Application):
