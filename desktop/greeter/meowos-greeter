@@ -161,8 +161,7 @@ class Greeter:
         self.entry.connect('activate', self.submit)
         is_live = (
             os.path.exists('/run/archiso')
-            or os.path.exists('/run/casper')
-            or os.path.exists('/etc/casper.conf')
+            or os.path.exists('/run/live/medium')
             or self.user == 'meow'
         )
         initial_hint = 'Locked' if self.ldm.get_lock_hint() else ('Live session · password: root' if is_live else '')

@@ -37,7 +37,7 @@ assert "button.translate_coordinates(self.win" in dock
 
 assert 'name="tile_on_move" type="bool" value="false"' in xfwm
 assert "meowos_snap.py" in common
-for package_file in ("build/arch/packages.txt", "installer/install-desktop.sh"):
+for package_file in ("build/arch/packages.txt", "build/debian/packages.txt", "installer/install-desktop.sh"):
     assert "wmctrl" in (ROOT / package_file).read_text(encoding="utf-8")
 
 # Popups are moved in by the compositor. Closing is done by the shell, because xrender drops the

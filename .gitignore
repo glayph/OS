@@ -1,5 +1,5 @@
 work/
-work-ubuntu/
+work-debian/
 out/
 *.iso
 *.sha256

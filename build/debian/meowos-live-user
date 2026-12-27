@@ -1,0 +1,13 @@
+#!/bin/sh
+# Live system only: create the "meow" user (password "root") shown on the login screen.
+set -eu
+if ! id meow >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -c 'Meow OS User' meow
+    for group in sudo adm cdrom plugdev audio video netdev bluetooth; do
+        if getent group "$group" >/dev/null; then usermod -aG "$group" meow; fi
+    done
+    echo 'meow:root' | chpasswd
+fi
+# The installer needs root; on the live system it starts without a password.
+echo 'meow ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares' >/etc/sudoers.d/meowos-install
+chmod 0440 /etc/sudoers.d/meowos-install

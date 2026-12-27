@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 HELPER = '/usr/local/libexec/meowos-update-helper'
-# The image is either Ubuntu (apt) or Arch (pacman).
+# The image is either Debian (apt) or Arch (pacman).
 ARCH = shutil.which('pacman') is not None and shutil.which('apt-get') is None
 
 
@@ -47,11 +47,11 @@ def devices(root='/sys/bus/pci/devices'):
 
 
 # Firmware left out of the image, by PCI vendor.
-FIRMWARE = {'0x10de': ('linux-firmware-nvidia-graphics', 'Firmware for NVIDIA graphics'),
-            '0x11ab': ('linux-firmware-marvell-prestera', 'Firmware for Marvell network switches'),
-            '0x15b3': ('linux-firmware-mellanox-spectrum', 'Firmware for Mellanox network hardware'),
-            '0x1077': ('linux-firmware-qlogic', 'Firmware for QLogic adapters'),
-            '0x19ee': ('linux-firmware-netronome', 'Firmware for Netronome adapters')}
+FIRMWARE = {'0x10de': ('firmware-nvidia-graphics', 'Firmware for NVIDIA graphics'),
+            '0x11ab': ('firmware-marvell-prestera', 'Firmware for Marvell network switches'),
+            '0x15b3': ('firmware-mellanox', 'Firmware for Mellanox network hardware'),
+            '0x1077': ('firmware-qlogic', 'Firmware for QLogic adapters'),
+            '0x19ee': ('firmware-netronome', 'Firmware for Netronome adapters')}
 
 
 # Everyday programs left out of the image to keep it small: "Set up this PC" downloads them.
@@ -88,10 +88,10 @@ def wanted(found, cpu, bluetooth):
 ARCH_NAMES = {'intel-media-va-driver': 'intel-media-driver', 'mesa-va-drivers': 'mesa',
               'mesa-vulkan-drivers': None, 'firmware-sof-signed': 'sof-firmware', 'intel-microcode': 'intel-ucode',
               'amd64-microcode': 'amd-ucode', 'libspa-0.2-bluetooth': 'pipewire-audio',
-              'linux-firmware-nvidia-graphics': 'linux-firmware-nvidia',
-              'linux-firmware-marvell-prestera': 'linux-firmware-marvell',
-              'linux-firmware-mellanox-spectrum': 'linux-firmware-mellanox',
-              'linux-firmware-netronome': 'linux-firmware-nfp'}
+              'firmware-nvidia-graphics': 'linux-firmware-nvidia',
+              'firmware-marvell-prestera': 'linux-firmware-marvell',
+              'firmware-mellanox': 'linux-firmware-mellanox',
+              'firmware-netronome': 'linux-firmware-nfp'}
 
 
 def arch_names(need, vendors):
@@ -124,9 +124,6 @@ def drivers():
     if ARCH:
         need = arch_names(need, {vendor for vendor, kind, _ in found if kind.startswith('0x03')})
     need.update(BASICS)
-    # Ubuntu's own tool picks the NVIDIA and other vendor drivers.
-    for package in re.findall(r'driver\s*:\s*(\S+) .*recommended', '' if ARCH else output('ubuntu-drivers', 'devices')):
-        need.setdefault(package, 'Recommended driver for your hardware')
     return [(p, why) for p, why in sorted(need.items()) if not installed(p) and available(p)]
 
 

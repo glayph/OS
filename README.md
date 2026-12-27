@@ -3,7 +3,7 @@
 # Meow OS
 
 A light XFCE-based Linux desktop with its own shell: top bar, dock, Start menu, Settings and apps.
-The desktop is built into an Arch live image with an installer. Chromium ships in it.
+The desktop is built into two live images with an installer: Debian 13 and Arch. Chromium ships in it.
 
 **Status:** not tested on real hardware. Treat every image as experimental.
 
@@ -42,10 +42,14 @@ show the account photo or display name.
 
 ## Build
 
-Every push to `main` runs `.github/workflows/build.yml`, which publishes the ISO under **Releases**.
+Every push to `main` runs `.github/workflows/build.yml`, which publishes the ISOs under **Releases**.
 
 ISOs are named `meow-OS-<base>-<x86_64|arm64>-<version>+<date>.iso`; the version comes from `VERSION`.
 - Live login: user `meow`, password `root`.
+
+Debian image (x86_64, or arm64 for UEFI machines), on Debian 13 as root:
+
+    sudo build/debian/build-debian.sh /path/to/empty/workdir
 
 Arch image, on Arch or in a privileged `archlinux` container with about 10 GB free:
 

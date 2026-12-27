@@ -38,7 +38,7 @@ assert "'surface-style'" in dock
 
 settings = (ROOT / 'desktop/shell/meowos-settings').read_text(encoding='utf-8')
 assert 'Surface style' in settings and 'Neumorphic Hybrid' in settings
-for path in ('build/arch/packages.txt', 'installer/install-desktop.sh'):
+for path in ('build/arch/packages.txt', 'build/debian/packages.txt', 'installer/install-desktop.sh'):
     content = (ROOT / path).read_text(encoding='utf-8')
     assert 'qt5ct' in content and 'qt6ct' in content
 

@@ -81,7 +81,7 @@ def check():
         fail(1, 'The update list could not be refreshed.')
     code, output = stream(APT[:3] + ['update'])
     if offline(output):
-        fail(3, 'Could not reach the Ubuntu servers. Check your internet connection.')
+        fail(3, 'Could not reach the Debian servers. Check your internet connection.')
     if code:
         fail(1, 'The update list could not be refreshed.')
 

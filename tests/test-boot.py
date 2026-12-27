@@ -17,6 +17,8 @@ assert 'COMPRESSION="zstd"' in arch_iso
 assert 'intel-ucode' in arch_packages and 'amd-ucode' in arch_packages
 assert 'intel-ucode' in iso_packages and 'amd-ucode' in iso_packages
 assert 'intel-ucode' in installer_packages and 'amd-ucode' in installer_packages
+debian_pc = (ROOT / 'build/debian/packages-amd64.txt').read_text(encoding='utf-8')
+assert 'intel-microcode' in debian_pc and 'amd64-microcode' in debian_pc
 assert 'mkinitcpio -P' in manual_installer
 assert 'usr/include/*' not in noextract
 print('boot microcode, initramfs compression and package compatibility: PASS')

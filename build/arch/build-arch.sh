@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Meow OS live ISO on an Arch base: the same desktop as the Ubuntu image.
+# Build the Meow OS live ISO on an Arch base: the same desktop as the Debian image.
 # Run as root on Arch.   build/arch/build-arch.sh [workdir]
 # Host packages: arch-install-scripts squashfs-tools libisoburn grub mtools librsvg ttf-dejavu curl patch
 #   for picom: meson ninja gcc pkgconf cmake libconfig dbus libev libgl libepoxy pcre2 pixman xcb-util-* uthash
@@ -96,9 +96,9 @@ rm -rf "$R"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/share/
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 : >"$R/etc/machine-id"
 mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/*'
-# The same boot menu as the Ubuntu image, with Arch's kernel parameters.
-sed -e 's|linux /casper/vmlinuz boot=casper fsck.mode=skip|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=n|' \
-    -e 's|initrd /casper/initrd|initrd /arch/boot/x86_64/initramfs-linux.img|' -e 's| ---$||' \
+# The same boot menu as the Debian image, with Arch's kernel parameters.
+sed -e 's|linux /live/vmlinuz boot=live components|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=n|' \
+    -e 's|initrd /live/initrd|initrd /arch/boot/x86_64/initramfs-linux.img|' -e 's| ---$||' \
     "$SHARED/grub/grub.cfg" >"$WORK/iso/boot/grub/grub.cfg"
 theme=$WORK/iso/boot/grub/themes/meowos
 cp "$SHARED/grub/theme.txt" "$theme/"

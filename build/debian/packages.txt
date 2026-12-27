@@ -1,0 +1,27 @@
+live-boot initramfs-tools
+# Firmware: what PCs need to get a picture, sound and a network connection.
+firmware-linux-free firmware-misc-nonfree firmware-amd-graphics firmware-intel-graphics firmware-intel-misc
+firmware-intel-sound firmware-sof-signed firmware-iwlwifi firmware-realtek firmware-mediatek firmware-atheros
+firmware-brcm80211 firmware-libertas
+systemd-sysv dbus-user-session sudo systemd-zram-generator
+power-profiles-daemon network-manager wpasupplicant wireless-regdb
+xserver-xorg xserver-xorg-input-libinput xserver-xorg-video-all xinit x11-xserver-utils
+lightdm
+xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui-utils thunar gvfs
+xfce4-terminal xarchiver zip unzip p7zip-full
+xfce4-notifyd xfce4-power-manager light-locker
+policykit-1-gnome pipewire pipewire-pulse wireplumber
+adwaita-icon-theme fonts-dejavu fonts-inter fonts-beng-extra picom libnotify-bin librsvg2-common
+python3-gi python3-gi-cairo python3-xlib gir1.2-lightdm-1 gir1.2-gtk-3.0 gir1.2-wnck-3.0 x11-utils libglib2.0-bin tumbler gsettings-desktop-schemas
+pipewire-bin
+breeze-cursor-theme fonts-jetbrains-mono plymouth plymouth-label gir1.2-vte-2.91 gir1.2-gtksource-4
+# Bluetooth stack (the control center calls bluetoothctl), accessibility bus, Documents/Downloads folders
+bluez blueman at-spi2-core xdg-user-dirs gir1.2-keybinder-3.0
+# Start key, lock screen clock font, Task Manager, Disk Manager
+xcape fonts-lobstertwo python3-psutil udisks2 dosfstools ntfs-3g exfatprogs wmctrl mesa-utils
+# Update & Security: privileged helper
+pkexec
+# Installer (Calamares) and what it needs to set up a bootable system
+qt5ct qt6ct calamares squashfs-tools rsync grub2-common efibootmgr os-prober e2fsprogs parted locales
+# The web browser ships in the image
+chromium chromium-sandbox

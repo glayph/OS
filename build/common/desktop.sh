@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Meow OS desktop itself, shared by the Ubuntu and Arch images so that only the base differs.
+# The Meow OS desktop itself, shared by the Debian and Arch images so that only the base differs.
 # Sourced by the build scripts, which set SRC, D, R, WORK, SHARED and in_root().
 
 meowos_session_defaults() {
@@ -70,7 +70,7 @@ install -Dm644 "$SRC/system/networking/wifi-powersave.conf" "$R/etc/NetworkManag
 install -Dm644 "$SRC/system/networking/20-meowos-dns.conf" "$R/etc/NetworkManager/conf.d/20-meowos-dns.conf"
 # NetworkManager's DHCP/VPN resolver list is consumed by browsers and other apps.
 ln -sfn /run/NetworkManager/resolv.conf "$R/etc/resolv.conf"
-# Ubuntu leaves wired devices unmanaged unless this file is overridden.
+# Some bases leave wired devices unmanaged unless this file exists.
 : >"$R/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
 mkdir -p "$R/etc/skel/.config/xfce4" "$R/usr/share/backgrounds/meowos" "$R/usr/share/meowos"
 cp -R "$D/xfce/." "$R/etc/skel/.config/xfce4/"
@@ -100,7 +100,7 @@ install -Dm644 "$D/lib/meowos_x11.py" "$R/usr/local/lib/meowos/meowos_x11.py"
 install -Dm644 "$D/lib/meowos_colors.py" "$R/usr/local/lib/meowos/meowos_colors.py"
 install -Dm644 "$D/lib/meowos_session.py" "$R/usr/local/lib/meowos/meowos_session.py"
 install -Dm755 "$D/shell/meowos-splash" "$R/usr/local/bin/meowos-splash"
-# Ubuntu sources Xsession.d, Arch sources xinitrc.d: the splash must start before the desktop does.
+# Debian sources Xsession.d, Arch sources xinitrc.d: the splash must start before the desktop does.
 install -Dm644 "$D/xfce-session/meowos-splash.xsession" "$R/etc/X11/Xsession.d/96meowos-splash"
 install -Dm755 "$D/xfce-session/meowos-splash.xsession" "$R/etc/X11/xinit/xinitrc.d/45-meowos-splash.sh"
 install -Dm644 "$D/lib/meowos_tiles.py" "$R/usr/local/lib/meowos/meowos_tiles.py"
@@ -140,7 +140,7 @@ sed -i 's/xfce4-screensaver-command --lock/light-locker-command -l/' "$R/etc/ske
 
 install -Dm644 -t "$R/usr/share/fonts/truetype/outfit" "$D/fonts/Outfit.ttf" "$D/fonts/OFL.txt"
 in_root fc-cache -f
-# picom 12 (noble ships 10.2, which has no animations). Built on the noble host.
+# picom is built here, with the Meow OS patch, against the libraries of the build host.
 }
 
 meowos_browser_defaults() {

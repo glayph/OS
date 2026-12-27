@@ -45,6 +45,37 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  debian:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, runner: ubuntu-24.04, grub: grub-pc-bin grub-efi-amd64-bin}
+          - {arch: arm64, runner: ubuntu-24.04-arm, grub: grub-efi-arm64-bin}
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get install -y git ca-certificates curl patch python3 debootstrap squashfs-tools xorriso ${{ matrix.grub }} grub-common mtools librsvg2-bin fonts-dejavu-core meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev "libxcb-*-dev" uthash-dev
+      - uses: actions/checkout@v4
+      - name: Build Debian live ISO
+        shell: bash
+        run: |
+          if ! build/debian/build-debian.sh /tmp/meowos 2>&1 | tee /tmp/build.log; then
+            echo "::error::$(tail -30 /tmp/build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", substr($0, 1, 160)}')"
+            exit 1
+          fi
+          mkdir -p out && cp /tmp/meowos/out/* out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iso-debian-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
   # Boot the Arch image in a virtual machine and keep pictures of what appears (branch boot-shots).
   boot-arch:
     needs: [arch]
@@ -73,7 +104,9 @@ jobs:
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" boot-shots
 
   release:
-    needs: [arch]
+    needs: [arch, debian]
+    # Publish whatever built successfully, even if one base failed.
+    if: ${{ !cancelled() && (needs.arch.result == 'success' || needs.debian.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -90,4 +123,4 @@ jobs:
           gh release create "build-${{ github.run_number }}" iso/* \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Meow OS build ${{ github.run_number }}" \
-            --notes "Automated build. meow-OS-arch-*: Arch live desktop (x86_64). Not tested on real hardware."
+            --notes "Automated build. meow-OS-debian-*: Debian 13 live desktop (x86_64 PCs, and arm64 with UEFI). meow-OS-arch-*: Arch live desktop (x86_64). Not tested on real hardware."
