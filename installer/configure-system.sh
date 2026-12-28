@@ -31,6 +31,8 @@ install_files() {
     run install -Dm755 "$d/animations/meowos-profile" "$t/usr/local/bin/meowos-profile"
     run install -Dm755 "$d/xfce-session/meowos-session" "$t/usr/local/bin/meowos-session"
     run install -Dm644 "$d/animations/picom.conf" "$t/etc/xdg/meowos/picom.conf"
+    run install -Dm644 "$d/animations/glass.glsl" "$t/etc/xdg/meowos/glass.glsl"
+    run install -Dm644 "$d/animations/focus-glass.glsl" "$t/etc/xdg/meowos/focus-glass.glsl"
     run install -Dm644 "$d/xfce-session/meowos-session.desktop" "$t/etc/xdg/autostart/meowos-session.desktop"
     run install -Dm755 "$d/shell/meowos-dock" "$t/usr/local/bin/meowos-dock"
     run install -Dm644 "$d/shell/meowos_windows.py" "$t/usr/local/lib/meowos/meowos_windows.py"

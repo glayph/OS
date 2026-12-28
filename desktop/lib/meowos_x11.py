@@ -58,3 +58,40 @@ class DockTargetPublisher:
                 pass
         self.connection = None
         self.atom = None
+
+
+class WindowShaper:
+    """Sets a window's bounding shape straight through Xlib.
+
+    Gdk.Window.shape_combine_region() had no effect on the composited shell windows
+    (checked with XShape queries), which left the margins inside the blur.
+    """
+
+    def __init__(self):
+        self.connection = None
+        if display is None:
+            return
+        try:
+            from Xlib.ext import shape
+            self.shape = shape
+            self.connection = display.Display()
+            self.connection.set_error_handler(lambda *_: None)     # the window may just have closed
+            if not self.connection.has_extension('SHAPE'):
+                self.connection = None
+        except Exception:
+            self.connection = None
+
+    def apply(self, xid, rectangles):
+        """rectangles: [(x, y, width, height)] in device pixels, or None for the whole window."""
+        if self.connection is None:
+            return False
+        try:
+            window = self.connection.create_resource_object('window', int(xid))
+            if rectangles is None:
+                window.shape_mask(self.shape.SO.Set, self.shape.SK.Bounding, 0, 0, X.NONE)
+            else:
+                window.shape_rectangles(self.shape.SO.Set, self.shape.SK.Bounding, X.Unsorted, 0, 0, rectangles)
+            self.connection.sync()
+        except (OSError, ValueError, TypeError, error.XError):
+            return False
+        return True

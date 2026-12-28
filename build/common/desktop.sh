@@ -93,6 +93,8 @@ printf 'QT_QPA_PLATFORMTHEME=qt6ct\nQT_STYLE_OVERRIDE=Fusion\nQT_QUICK_CONTROLS_
 install -Dm755 "$D/animations/meowos-profile" "$R/usr/local/bin/meowos-profile"
 install -Dm755 "$D/xfce-session/meowos-session" "$R/usr/local/bin/meowos-session"
 install -Dm644 "$D/animations/picom.conf" "$R/etc/xdg/meowos/picom.conf"
+install -Dm644 "$D/animations/glass.glsl" "$R/etc/xdg/meowos/glass.glsl"
+install -Dm644 "$D/animations/focus-glass.glsl" "$R/etc/xdg/meowos/focus-glass.glsl"
 install -Dm644 "$D/xfce-session/meowos-session.desktop" "$R/etc/xdg/autostart/meowos-session.desktop"
 install -Dm644 "$D/shell/meowos_windows.py" "$R/usr/local/lib/meowos/meowos_windows.py"
 install -Dm644 "$D/lib/meowos_layout.py" "$R/usr/local/lib/meowos/meowos_layout.py"
@@ -184,6 +186,7 @@ echo "627fa5d7c590df3ba8d2c41eb35d3859f7826bd28fa49e92a0e04fb60ed77904  $WORK/dl
 mkdir -p "$WORK/picom" && tar -xf "$WORK/dl/picom.tar.gz" -C "$WORK/picom" --strip-components=1
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-shadow-strength.patch"
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-minimize-only.patch"
+patch -d "$WORK/picom" -p1 <"$SHARED/picom-glass-vibrancy.patch"
 meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"

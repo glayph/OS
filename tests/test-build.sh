@@ -56,6 +56,10 @@ check "power modes" python3 tests/test-power.py
 check "app manager" python3 tests/test-apps.py
 check "control center vector sliders" python3 tests/test-sliders.py
 check "high-cardinality UI performance and responsive contracts" python3 tests/test-ui-performance.py
+check "frosted glass contract" python3 tests/test-glass.py
+check "button reactions contract" python3 tests/test-reactions.py
+check "light and dark contract" python3 tests/test-light-dark.py
+check "right-click menu contract" python3 tests/test-context-menu.py
 if command -v xvfb-run >/dev/null && python3 -c 'import Xlib' >/dev/null 2>&1; then
     check "batched X11 Dock target publishing (64 windows)" timeout 20s xvfb-run -a python3 tests/test-x11-publisher.py
 else echo "SKIP  X11 property benchmark (xvfb-run or python-xlib missing)"; fi

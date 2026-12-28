@@ -15,6 +15,7 @@ OPTIONS = {
     'size': ('compact', ('compact', 'medium', 'large')),
     'float': (True, None),
     'animations': (True, None),
+    'focus_blur': (True, None),
     'clock24': (True, None),
     'night': (False, None),
     'dock_align': ('center', ('center', 'left')),

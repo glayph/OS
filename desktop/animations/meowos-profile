@@ -54,6 +54,11 @@ still() {
     grep -qs '"animations": *false' "$conf/settings.json"
 }
 
+# Settings > Personalize > Focus blur.
+sharp() {
+    grep -qs '"focus_blur": *false' "$conf/settings.json"
+}
+
 # Performance mode plays every window animation in 70% of the time.
 quicken() {
     awk '{
@@ -100,9 +105,19 @@ start_picom() {
     wm true
 }
 
+# The shell turns its surfaces translucent only while something really blurs behind them.
+mark_blur() {
+    [[ $(cat "$conf/blur-active" 2>/dev/null) == "$1" ]] || printf '%s\n' "$1" >"$conf/blur-active"
+}
+
+blurring() {
+    running && ! pgrep -u "$(id -u)" -f 'picom .*--backend xrender' >/dev/null &&
+        grep -Eqs '^blur-background[[:space:]]*=[[:space:]]*true' "$config"
+}
+
 stop_picom
 case $choice in
-    eco) wm true ;;
+    eco) mark_blur 0; wm true ;;
     balanced | smooth)
         # Without a GPU every effect is drawn by the processor: through llvmpipe a dragged window
         # manages about 15 frames a second, through XRender it keeps up. Performance mode too.
@@ -118,6 +133,10 @@ case $choice in
         edits=()
         if [[ $choice == smooth ]] || ((software)) || (($(ram_mb) < 3000)); then
             edits+=(-e 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/')
+            edits+=(-e 's/^[[:space:]]*shader[[:space:]]*=.*\.glsl"; *\}/}/')
+        elif sharp; then
+            # The glass shader of the rule before stays; only the focus one goes.
+            edits+=(-e 's/^[[:space:]]*shader[[:space:]]*=.*focus-glass\.glsl"; *\}/}/')
         fi
         still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
         base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
@@ -140,5 +159,6 @@ case $choice in
         else
             options+=(--backend glx)
         fi
-        start_picom "${options[@]}" ;;
+        start_picom "${options[@]}"
+        if blurring; then mark_blur 1; else mark_blur 0; fi ;;
 esac

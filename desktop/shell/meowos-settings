@@ -736,7 +736,9 @@ def current_wallpaper():
         with open(os.path.join(CONF, 'wallpaper.json')) as f:
             path = json.load(f)
         if isinstance(path, str) and os.path.isfile(path):
-            return path
+            # The desktop shows the variant of a light/dark pair that matches the theme.
+            paired = re.sub(r'-(light|dark)(\.\w+)$', lambda m: f'-{"dark" if is_dark() else "light"}{m[2]}', path)
+            return paired if os.path.isfile(paired) else path
     except (OSError, ValueError):
         pass
     return os.path.join(WALL_DIR, 'dark.svg' if is_dark() else 'light.svg')
@@ -819,6 +821,7 @@ def theme_cards():
     box = Gtk.Box(spacing=12, homogeneous=True)
     styled(box, 'item')
     first = None
+    choices = {}
     for key, label in (('light', 'Light'), ('dark', 'Dark'), ('auto', 'Automatic')):
         def draw(cr, w, h, key=key):
             if key != 'auto':
@@ -838,8 +841,20 @@ def theme_cards():
         inner.add(Gtk.Label(label=label))
         item.add(inner)
         item.set_active(read('mode', 'dark') == key)
-        item.connect('toggled', lambda w, k=key: w.get_active() and spawn('meowos-theme', k))
+        choices[key] = item, item.connect('toggled', lambda w, k=key: w.get_active() and spawn('meowos-theme', k))
         box.add(styled(item, 'choice'))
+
+    def follow(*_):                 # the mode can change elsewhere: dock, menu, timer, terminal
+        key = read('mode', 'dark')
+        if key in choices and not choices[key][0].get_active():
+            for item, handler in choices.values():
+                item.handler_block(handler)
+            choices[key][0].set_active(True)
+            for item, handler in choices.values():
+                item.handler_unblock(handler)
+    box.mode_watch = Gio.File.new_for_path(os.path.join(CONF, 'mode')).monitor_file(Gio.FileMonitorFlags.NONE, None)
+    box.mode_watch.connect('changed', follow)
+    box.connect('destroy', lambda *_: box.mode_watch.cancel())
     return searchable(box, 'Theme', 'light dark automatic mode')
 
 
@@ -1456,6 +1471,7 @@ def personalize():
                                       lambda v: spawn('meowos-theme', 'style',
                                                       'glass' if v == 'glass-hybrid' else 'neu'))),
         row('Custom colour', picker),
+        row('Focus blur', toggle('focus_blur')),
         row('Corners', choice('corners', [('round', 'Round'), ('soft', 'Soft'), ('square', 'Square')])),
         row('Panel opacity', choice('opacity', [('70', '70%'), ('85', '85%'), ('100', '100%')])))
     windows = expander(

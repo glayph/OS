@@ -1,0 +1,21 @@
+--- a/src/backend/gl/blur.c
++++ b/src/backend/gl/blur.c
+@@ -774,7 +774,17 @@
+ 				sum += texture2D(tex_src, uv + vec2(0.5, -0.5) * offset) * 2.0;
+ 				sum += texture2D(tex_src, uv + vec2(0.0, -1.0) * offset);
+ 				sum += texture2D(tex_src, uv + vec2(-0.5, -0.5) * offset) * 2.0;
+-				out_color = sum / 12.0 * opacity * mask_factor();
++				vec4 color = sum / 12.0;
++				// Meow OS frosted glass, last pass only: a plain blur averages colours
++				// towards grey, so put the saturation back and add a fine grain.
++				if (scale < 1.5) {
++					float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
++					float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy,
++					              vec2(0.06711056, 0.00583715)))) - 0.5;
++					color.rgb = (mix(vec3(luma), color.rgb, 1.75) + grain * 0.028) *
++					            step(0.001, color.a);
++				}
++				out_color = color * opacity * mask_factor();
+ 			}
+ 		);
+ 		// clang-format on

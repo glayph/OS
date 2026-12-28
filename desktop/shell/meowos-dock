@@ -49,7 +49,7 @@ from meowos_layout import consume_theme_request, edge_strut, theme_request_path 
 from meowos_worker import Worker  # noqa: E402
 from meowos_snap import PARTNER, Rect, client_rect, next_zone, rect_for_zone, zone_at  # noqa: E402
 from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
-from meowos_x11 import DockTargetPublisher  # noqa: E402
+from meowos_x11 import DockTargetPublisher, WindowShaper  # noqa: E402
 import meowos_prefs as prefs  # noqa: E402
 import meowos_tiles as tiles  # noqa: E402
 from meowos_sliders import HANDLE, VectorSlider  # noqa: E402
@@ -173,11 +173,55 @@ def surface_style():
         return 'glass-hybrid'
 
 
+_BLUR = []
+
+
+def blur_active(reread=False):
+    """Whether the compositor is blurring behind the shell; meowos-profile records it.
+
+    Cached: the shaping code asks on every frame.
+    """
+    if reread or not _BLUR:
+        try:
+            with open(os.path.join(CONF, 'blur-active'), encoding='utf-8') as f:
+                _BLUR[:] = [f.read().strip() == '1']
+        except OSError:
+            _BLUR[:] = [False]
+    return _BLUR[0]
+
+
+def reaction_css(fg, animate):
+    """Buttons answer the pointer: icons swell on hover and dip on press, with a burst of light.
+
+    The press is quick (60 ms) so that even a short click shows; the release eases back.
+    With animations off the same states appear at once.
+    """
+    move = 'cubic-bezier(0.22, 1, 0.36, 1)'
+    release = (f'transition: -gtk-icon-transform 220ms {move}, background-color 180ms {move}, '
+               f'background-image 260ms {move};') if animate else 'transition: none;'
+    press = (f'transition: -gtk-icon-transform 60ms {move}, background-color 60ms {move}, '
+             f'background-image 60ms {move};') if animate else 'transition: none;'
+    return f"""
+    .cos button, .cos button image {{ {release} }}
+    .cos button:hover image {{ -gtk-icon-transform: scale(1.08); }}
+    .cos .cos-dock button:hover image {{ -gtk-icon-transform: scale(1.18); }}
+    .cos button:active, .cos button:active image,
+    .cos .cos-dock button:active image {{ {press} }}
+    .cos button:active image, .cos .cos-dock button:active image {{ -gtk-icon-transform: scale(0.86); }}
+    /* A wash laid over the button's own colour, so tiles, pills and switched-on toggles react too. */
+    .cos button:hover:not(:disabled) {{ background-image: linear-gradient(alpha({fg}, 0.09), alpha({fg}, 0.09)); }}
+    .cos button:active:not(:disabled) {{
+        background-image: radial-gradient(circle closest-side, alpha({fg}, 0.28), alpha({fg}, 0.12)); }}
+    .cos scale slider {{ {release} }}
+    """
+
+
 def css(current):
     dark = current != 'light'
     surface = surface_style()
-    # Nearly opaque: the compositor does not blur shell windows, so see-through text stays unreadable.
-    alpha = 0.95 if surface == 'glass-hybrid' else 0.96
+    # Frosted glass needs a blurred backdrop: without it, see-through text is unreadable.
+    frosted = surface == 'glass-hybrid' and blur_active()
+    alpha = 0.48 if frosted else 0.95 if surface == 'glass-hybrid' else 0.96
     chosen = settings()
     solidity = int(chosen['opacity']) / 100
     alpha *= solidity
@@ -189,6 +233,7 @@ def css(current):
     bg = (f'linear-gradient(160deg, rgba({top},{min(alpha + 0.14 * solidity, 0.96):.2f}), '
           f'rgba({base},{alpha}) 45%, rgba({base},{alpha}) 75%, rgba({top},{min(alpha + 0.06 * solidity, 0.95):.2f}))')
     solid = bg
+    rim = 'rgba(255,255,255,0.12)' if dark else 'rgba(255,255,255,0.75)'
     fg = palette['fg']
     line = palette['border_subtle']
     hover = palette['bg_hover']
@@ -243,6 +288,7 @@ def css(current):
     .cos-top button {{ min-height: 19px; min-width: 20px; padding: 0 8px; border-radius: 10px; font-weight: 500; }}
     .cos-context {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 12px; padding: 6px; color: {fg}; }}
     .cos-context button {{ padding: 6px 10px; border-radius: 7px; }}
+    .cos-context button.kb {{ box-shadow: inset 0 0 0 1px {fg}; }}
     .cos-context separator {{ background: {line}; min-height: 1px; margin: 4px 6px; }}
 
     .cos-card {{ box-shadow: 0 2px 6px rgba(0,0,0,0.18),
@@ -338,6 +384,11 @@ def css(current):
     .cos .cos-dock {{ box-shadow: 0 2px 5px rgba(0,0,0,0.16), inset 0 1px 0 {shine}; }}
     .cos .cos-dock.full {{ box-shadow: none; }}
     """
+    if frosted:     # a light edge is what makes blurred glass read as a pane
+        css_text += f"""
+    .cos-start, .cos-panel, .cos-menu, .cos-context {{ border-color: {rim}; }}
+    """
+    css_text += reaction_css(fg, chosen['animations'])
     scale = prefs.CORNER_SCALE[chosen['corners']]
     if scale != 1:
         css_text = re.sub(r'border-radius: (\d+)px', lambda m: f'border-radius: {round(int(m[1]) * scale)}px', css_text)
@@ -347,10 +398,30 @@ def css(current):
 GLASS = {'cos-dock': 22, 'cos-start': 20, 'cos-menu': 14, 'cos-context': 12, 'cos-top': 0, 'cos-card': 22, 'cos-panel': 22}
 
 
+SHAPER = []
+
+
+def set_shape(gdk_window, rectangles, scale=1):
+    if not SHAPER:
+        SHAPER.append(WindowShaper())
+    if rectangles is not None:
+        rectangles = [tuple(value * scale for value in r) for r in rectangles]
+    return SHAPER[0].apply(gdk_window.get_xid(), rectangles)
+
+
 def clip_to_glass(window, *_):
-    """Without a compositor, shape the window to its cards so the margins are not black."""
+    """Shape a shell window to its cards.
+
+    Needed without a compositor (the margins would be black) and with blur (picom blurs the whole
+    window shape, so the transparent margins would show as a frosted rectangle).
+    """
     gdk_win = window.get_window()
     if gdk_win is None:
+        return False
+    if window.get_screen().is_composited() and not blur_active():
+        if getattr(window, '_glass_key', None) is not None:
+            window._glass_key = None
+            set_shape(gdk_win, None)
         return False
     shapes = []
     scale = prefs.CORNER_SCALE[settings()['corners']]
@@ -380,23 +451,21 @@ def clip_to_glass(window, *_):
     key = tuple(shapes)
     if not key or key == getattr(window, '_glass_key', None):
         return False
-    region = cairo.Region()
+    rectangles = []
     for x, y, width, height, r in shapes:
         if r == 0:
-            region.union(cairo.RectangleInt(x, y, width, height))
+            rectangles.append((x, y, width, height))
             continue
-        mid_h = height - 2 * r
-        if mid_h > 0:
-            region.union(cairo.RectangleInt(x, y + r, width, mid_h))
+        if height > 2 * r:
+            rectangles.append((x, y + r, width, height - 2 * r))
         for edge in range(r):
             inset = r - int((r * r - (r - edge - 0.5) ** 2) ** 0.5)
             w = width - 2 * inset
             if w > 0:
-                region.union(cairo.RectangleInt(x + inset, y + edge, w, 1))
-                region.union(cairo.RectangleInt(x + inset, y + height - 1 - edge, w, 1))
-    if not region.is_empty():
+                rectangles.append((x + inset, y + edge, w, 1))
+                rectangles.append((x + inset, y + height - 1 - edge, w, 1))
+    if rectangles and set_shape(gdk_win, rectangles, window.get_scale_factor()):
         window._glass_key = key
-        gdk_win.shape_combine_region(region, 0, 0)
     return False
 
 
@@ -521,9 +590,8 @@ def transparent(window):
         window.set_visual(visual)
     window.get_style_context().add_class('cos')
     window.get_style_context().add_class('neu-hybrid' if surface_style() == 'neu-hybrid' else 'glass-hybrid')
-    if not screen.is_composited():
-        window.connect('size-allocate', clip_to_glass)
-        window.connect('draw', clip_to_glass)
+    window.connect('size-allocate', clip_to_glass)
+    window.connect('draw', clip_to_glass)
 
 
 
@@ -1055,6 +1123,7 @@ class DockBar:
 class Dock:
     def __init__(self, app):
         self.animations = settings()['animations']
+        self.focus_blur = settings()['focus_blur']
         self.app = app
         self.apps = all_apps()
         self.catalog_cache = None
@@ -1286,10 +1355,15 @@ class Dock:
         if file.get_basename() == 'dock.json':      # an imported profile brings its own pins
             self.pins = self.load_pins()
             self.queue()
-        if file.get_basename() == 'settings.json' and settings()['animations'] != self.animations:
-            self.animations = settings()['animations']
-            spawn(['meowos-profile', 'start'])
-        if file.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json'):
+        if file.get_basename() == 'settings.json':
+            effects = settings()['animations'], settings()['focus_blur']
+            if effects != (self.animations, self.focus_blur):
+                self.animations, self.focus_blur = effects
+                spawn(['meowos-profile', 'start'])
+        if file.get_basename() == 'blur-active':
+            blur_active(reread=True)
+        if file.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json',
+                                   'blur-active'):
             self.apply_settings()
             if self._config_timer:
                 GLib.source_remove(self._config_timer)
@@ -2817,11 +2891,16 @@ def connectors(root='/sys/class/drm'):
 class Desktop:
     """Paints the wallpaper and owns the right-click menu on every connected monitor."""
 
+    FADE_MS = 360
+
     def __init__(self, dock):
         self.dock = dock
         self.menu = None
         self.grabbed = False
         self.caches = {}
+        self.previous = {}          # the outgoing wallpaper while it cross-fades
+        self.fade_started = 0
+        self.fade_timer = 0
         self.wins = []
         self.win = None
         self._wallpaper_path = self.path()
@@ -2860,7 +2939,10 @@ class Desktop:
     def path(self):
         chosen = load('wallpaper.json', '')
         if chosen and os.path.exists(chosen):
-            return chosen
+            # A pair such as glass-dunes-light/-dark follows the theme.
+            paired = re.sub(r'-(light|dark)(\.\w+)$', lambda m: f'-{"light" if mode() == "light" else "dark"}{m[2]}',
+                            chosen)
+            return paired if os.path.exists(paired) else chosen
         return os.path.join(WALLS, 'light.svg' if mode() == 'light' else 'dark.svg')
 
     def draw(self, widget, cr):
@@ -2877,8 +2959,25 @@ class Desktop:
                 surface = self.caches[key] = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, widget.get_window())
             except (GLib.Error, TypeError, ZeroDivisionError):
                 return False
+        done = (GLib.get_monotonic_time() - self.fade_started) / (self.FADE_MS * 1000)
+        old = next((s for (_p, w, h), s in self.previous.items() if (w, h) == (width, height)), None)
+        if old is not None and done < 1:
+            cr.set_source_surface(old, (width - old.get_width()) // 2, (height - old.get_height()) // 2)
+            cr.paint()
         cr.set_source_surface(surface, (width - surface.get_width()) // 2, (height - surface.get_height()) // 2)
-        cr.paint()
+        if old is not None and done < 1:
+            cr.paint_with_alpha(done * done * (3 - 2 * done))
+        else:
+            cr.paint()
+        return False
+
+    def fade_step(self):
+        for win in self.wins:
+            win.queue_draw()
+        if GLib.get_monotonic_time() - self.fade_started < self.FADE_MS * 1000:
+            return True
+        self.previous = {}
+        self.fade_timer = 0
         return False
 
     def press(self, _widget, event):
@@ -2895,15 +2994,18 @@ class Desktop:
         box.get_style_context().add_class('cos-card')
         box.set_size_request(230, -1)
 
-        def button(icon, text, action, row=None):
-            item = Gtk.Button(tooltip_text=None if text else icon)
+        items = []      # every button, in the order the arrow keys walk them
+
+        def button(icon, text, action, row=None, parent=None, keep=False):
+            item = Gtk.Button(can_focus=False)   # the arrow keys below move the selection
             content = Gtk.Box(spacing=12, halign=Gtk.Align.START if text else Gtk.Align.CENTER)
             content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
             if text:
                 content.add(Gtk.Label(label=text))
             item.add(content)
-            item.connect('clicked', lambda *_: (self.close(), action()))
-            (row or box).pack_start(item, row is not None, row is not None, 0)
+            item.connect('clicked', lambda *_: action() if keep else (self.close(), action()))
+            (row or parent or box).pack_start(item, row is not None, row is not None, 0)
+            items.append(item)
             return item
 
         def start(*command):
@@ -2918,6 +3020,23 @@ class Desktop:
                                   ('view-refresh-symbolic', 'Refresh', self.refresh)):
             button(icon, '', action, quick).set_tooltip_text(tip)
         box.add(Gtk.Separator())
+        new = button('list-add-symbolic', 'New', lambda: expand(not choices.get_visible()), keep=True)
+        arrow = Gtk.Image.new_from_icon_name('pan-end-symbolic', Gtk.IconSize.MENU)
+        new.get_child().set_halign(Gtk.Align.FILL)
+        new.get_child().pack_end(arrow, False, False, 0)
+        choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, margin_start=24)
+        nested = [button('folder-new-symbolic', 'Folder', self.new_folder, parent=choices),
+                  button('text-x-generic-symbolic', 'Text file', self.new_text_file, parent=choices)]
+        choices.show_all()
+        choices.hide()
+        choices.set_no_show_all(True)       # stays folded when the whole menu is shown
+        box.add(choices)
+
+        def expand(open_):
+            choices.set_visible(open_)
+            GLib.idle_add(fit)
+            arrow.set_from_icon_name('pan-down-symbolic' if open_ else 'pan-end-symbolic', Gtk.IconSize.MENU)
+
         button('utilities-terminal-symbolic', 'Open terminal here', start('xfce4-terminal', '--working-directory', home))
         button('dialog-password-symbolic', 'Root terminal', start('xfce4-terminal', '--title=Root', '-x', 'sudo', '-i'))
         button('utilities-system-monitor-symbolic', 'Running processes', start('xfce4-terminal', '-x', 'top'))
@@ -2925,9 +3044,13 @@ class Desktop:
         button('preferences-desktop-wallpaper-symbolic', 'Change wallpaper', start('meowos-wallpaper'))
         button('video-display-symbolic', 'Display settings', start('meowos-settings', 'display'))
         button('preferences-desktop-appearance-symbolic', 'Personalize', start('meowos-settings', 'personalize'))
+        other = 'light' if mode() != 'light' else 'dark'
+        button('weather-clear-symbolic' if other == 'light' else 'weather-clear-night-symbolic',
+               f'{other.title()} mode', start('meowos-theme', other))
         button('emblem-system-symbolic', 'Settings', start('meowos-settings'))
         box.add(Gtk.Separator())
         button('system-lock-screen-symbolic', 'Lock screen', start('xflock4'))
+        button('system-shutdown-symbolic', 'Power', start('meowos-power'))
         win.add(box)
         box.show_all()
         width, height = box.get_preferred_width()[1], box.get_preferred_height()[1]
@@ -2943,7 +3066,52 @@ class Desktop:
             win.get_window(), Gdk.SeatCapabilities.ALL, True, None, None, None)
         self.grabbed = status == Gdk.GrabStatus.SUCCESS
         win.connect('button-press-event', lambda w, e: self.outside(w, e))
-        win.connect('key-press-event', lambda _w, e: e.keyval == Gdk.KEY_Escape and (self.close() or True))
+        selected = [None]
+
+        def select(item):
+            if selected[0]:
+                selected[0].get_style_context().remove_class('kb')
+            selected[0] = item
+            if item:
+                item.get_style_context().add_class('kb')
+
+        def key(_window, event):
+            current, name = selected[0], Gdk.keyval_name(event.keyval)
+            live = [item for item in items if item not in nested or choices.get_visible()]
+            if name == 'Escape':
+                self.close()
+            elif name in ('Down', 'Up', 'Tab', 'ISO_Left_Tab'):
+                step = 1 if name in ('Down', 'Tab') else -1
+                at = live.index(current) if current in live else (-1 if step > 0 else 0)
+                select(live[(at + step) % len(live)])
+            elif name in ('Home', 'End'):
+                select(live[0 if name == 'Home' else -1])
+            elif name in ('Left', 'Right') and current in live[:4]:
+                select(live[(live.index(current) + (1 if name == 'Right' else -1)) % 4])
+            elif name == 'Right' and current is new:
+                expand(True)
+                select(nested[0])
+            elif name == 'Left' and (current is new or current in nested):
+                expand(False)
+                select(new)
+            elif name in ('Return', 'KP_Enter', 'space') and current in live:
+                current.clicked()
+            else:
+                return False
+            return True
+
+        def fit():
+            # The window follows the submenu: it gives the space back, and never runs off the screen.
+            need = box.get_preferred_height()[1] + box.get_margin_top() + box.get_margin_bottom()
+            win.resize(1, 1)
+            rest_x, rest_y = win._rest
+            higher = max(area.y + top_pad, min(rest_y, area.y + area.height - need))
+            if higher != rest_y:
+                win._rest = (rest_x, higher)
+                win.move(rest_x, higher)
+            return False
+
+        win.connect('key-press-event', key)
 
     def outside(self, win, event):
         x, y = win.get_position()
@@ -2967,8 +3135,23 @@ class Desktop:
         os.mkdir(path)
         spawn(['rustyfiles', os.path.expanduser('~')])
 
+    def new_text_file(self):
+        base = os.path.join(os.path.expanduser('~'), 'New text file')
+        path, number = base + '.txt', 2
+        while os.path.exists(path):
+            path, number = f'{base} {number}.txt', number + 1
+        with open(path, 'x'):
+            pass
+        spawn(['xdg-open', path])
+
     def refresh(self):
-        self._wallpaper_path = self.path()
+        path = self.path()
+        if path != self._wallpaper_path and settings()['animations']:
+            self.previous = dict(self.caches)
+            self.fade_started = GLib.get_monotonic_time()
+            if not self.fade_timer:
+                self.fade_timer = GLib.timeout_add(30, self.fade_step)
+        self._wallpaper_path = path
         self.caches.clear()
         for win in self.wins:
             win.queue_draw()
