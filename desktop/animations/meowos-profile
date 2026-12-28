@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # meowos-profile eco|balanced|smooth|auto|start   (exactly one compositor at a time)
-set -u
+set -u -o pipefail
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
 mkdir -p "$conf"
 
@@ -15,22 +15,25 @@ software_renderer() {
        $renderer_lc == *swrast* || $renderer_lc == *software* ]]
 }
 
+ram_mb() { awk '/MemTotal/{print int($2/1024)}' /proc/meminfo; }
+
+# Automatic: the only machines that need something other than Balanced are the very small ones.
 detect() {
-    local ram virt=0 renderer
-    ram=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
-    systemd-detect-virt -q && virt=1
-    if ((ram < 900)); then echo eco
-    elif ((ram < 3000 || virt)) || ! compgen -G '/dev/dri/renderD*' >/dev/null; then echo balanced
-    elif renderer=$(gl_renderer) && software_renderer "$renderer"; then echo balanced
-    else echo smooth; fi
+    if (($(ram_mb) < 900)); then echo eco; else echo balanced; fi
 }
 
 choice=${1:-start}
 case $choice in
     eco | balanced | smooth | auto) echo "$choice" >"$conf/profile" ;;
-    start) choice=$(cat "$conf/profile" 2>/dev/null || echo auto) ;;
+    start) ;;
     *) echo "usage: meowos-profile eco|balanced|smooth|auto|start" >&2; exit 2 ;;
 esac
+# One switch at a time. Each run applies what the file says once it has the lock, so after quick
+# repeated clicks the last choice wins.
+exec 9>"${XDG_RUNTIME_DIR:-$conf}/meowos-profile.lock"
+command -v flock >/dev/null 2>&1 && flock -w 30 9
+choice=$(cat "$conf/profile" 2>/dev/null || echo auto)
+
 # The CPU side of the mode: Power saver runs cooler and slower, Performance the opposite.
 # Hardware without a performance level (most VMs, many desktops) stays on balanced.
 power() {
@@ -44,47 +47,87 @@ case $choice in
 esac
 
 [[ $choice == auto ]] && choice=$(detect)
+echo "$choice" >"$conf/profile-active"      # for the parts of the shell that follow the mode
 
 # Settings > Taskbar > Animations off: keep the compositor, but make window motion instant.
 still() {
     grep -qs '"animations": *false' "$conf/settings.json"
 }
 
-wm() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
-pkill -x -u "$(id -u)" picom
-for _ in $(seq 1 20); do
-    pgrep -x -u "$(id -u)" picom >/dev/null || break
-    sleep 0.1
-done
-
-# picom draws the shadows, the focus effect and the window animations. Fall back to
-# xfwm4's compositor if it cannot start on this GPU.
-start_picom() {
-    wm false
-    picom "$@" --daemon || wm true
+# Performance mode plays every window animation in 70% of the time.
+quicken() {
+    awk '{
+        out = ""; rest = $0
+        while (match(rest, /duration = [0-9.]+/)) {
+            out = out substr(rest, 1, RSTART - 1) sprintf("duration = %.3f", substr(rest, RSTART + 11, RLENGTH - 11) * 0.7)
+            rest = substr(rest, RSTART + RLENGTH)
+        }
+        print out rest
+    }'
 }
 
+wm() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
+running() { pgrep -x -u "$(id -u)" picom >/dev/null; }
+
+stop_picom() {
+    pkill -x -u "$(id -u)" picom
+    for _ in $(seq 1 20); do
+        running || return 0
+        sleep 0.1
+    done
+    pkill -KILL -x -u "$(id -u)" picom
+    sleep 0.1
+}
+
+# picom draws the shadows, the focus effect and the window animations. xfwm4 takes a moment to let
+# go of the screen after wm false, and picom refuses to start until it has: so try a few times.
+try_picom() {
+    for _ in $(seq 1 8); do
+        if picom "$@" --daemon 9>&-; then       # the daemon must not keep our lock
+            sleep 0.3
+            running && return 0
+        fi
+        sleep 0.2
+    done
+    return 1
+}
+
+# A GPU whose OpenGL fails still gets the effects through XRender; xfwm4 is the last resort.
+start_picom() {
+    wm false
+    try_picom "$@" && return
+    [[ " $* " != *" --backend xrender "* ]] && try_picom "$@" --backend xrender && return
+    wm true
+}
+
+stop_picom
 case $choice in
     eco) wm true ;;
     balanced | smooth)
         # Without a GPU every effect is drawn by the processor: through llvmpipe a dragged window
         # manages about 15 frames a second, through XRender it keeps up. Performance mode too.
-        software=0
+        software=0 virt=0
+        systemd-detect-virt -q && virt=1
         renderer=$(gl_renderer)
         if ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer" ||
-            { [[ $choice == balanced ]] && systemd-detect-virt -q; }; then
+            { [[ $choice == balanced ]] && ((virt)); }; then
             software=1
         fi
+        # Blur is the costliest effect: only Balanced has it, and only on real graphics hardware
+        # with memory to spare. Performance never draws it.
         edits=()
-        [[ $choice == balanced ]] || ((software)) &&
+        if [[ $choice == smooth ]] || ((software)) || (($(ram_mb) < 3000)); then
             edits+=(-e 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/')
+        fi
         still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
         base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
         config=$base
-        if ((${#edits[@]})); then
+        if ((${#edits[@]})) || [[ $choice == smooth ]]; then
             config=$conf/picom-$choice.conf
             tmp=$(mktemp "$conf/picom.XXXXXX")
-            if sed -E "${edits[@]}" "$base" >"$tmp"; then
+            filter="cat"
+            [[ $choice == smooth ]] && ! still && filter=quicken
+            if sed -E "${edits[@]}" -e '' "$base" | "$filter" >"$tmp"; then
                 mv -f "$tmp" "$config"
             else
                 rm -f "$tmp"
@@ -94,7 +137,7 @@ case $choice in
         options=(--config "$config")
         if ((software)); then
             options+=(--backend xrender)
-        elif [[ $choice == balanced ]]; then
+        else
             options+=(--backend glx)
         fi
         start_picom "${options[@]}" ;;

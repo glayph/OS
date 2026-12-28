@@ -449,6 +449,7 @@ def popup_motion(window, x, y, from_top=False):
         return
     window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
     travel = -18 if from_top else 28
+    pace = 0.7 if current_profile() == 'smooth' else 1.0
 
     def frame(progress):
         eased = 1 - (1 - progress) ** 4         # quick start, soft landing
@@ -465,7 +466,7 @@ def popup_motion(window, x, y, from_top=False):
         return False
 
     def mapped(*_):
-        animate_window(window, POPUP_OPEN_MS, frame)
+        animate_window(window, POPUP_OPEN_MS * pace, frame)
         GLib.timeout_add(POPUP_OPEN_MS * 4, settle)
 
     window.realize()
@@ -2078,7 +2079,7 @@ def battery():
     return ''
 
 
-PROFILES = ('eco', 'balanced', 'smooth')
+PROFILES = {'balanced': 'Balanced', 'smooth': 'Performance', 'eco': 'Power saver', 'auto': 'Automatic'}
 
 
 def current_profile():
@@ -2087,7 +2088,7 @@ def current_profile():
             value = handle.read().strip()
     except OSError:
         value = ''
-    return value if value in PROFILES else 'balanced'
+    return value if value in PROFILES else 'auto'
 
 
 def keep_awake(on):
@@ -2358,7 +2359,8 @@ class ControlCenter:
             command('nmcli', 'radio', 'all', 'off' if on else 'on')
             self.state['wifi'] = not on
         elif name == 'performance':
-            profile = PROFILES[(PROFILES.index(current_profile()) + 1) % len(PROFILES)]
+            names = list(PROFILES)      # step from what the tile shows: the file lags behind quick clicks
+            profile = names[(names.index(self.state.get('profile', current_profile())) + 1) % len(names)]
             self.state['profile'] = profile
             spawn(['meowos-profile', profile])
         else:                                   # one-shot actions, not switches
@@ -2396,7 +2398,7 @@ class ControlCenter:
                 elif name in ('mute', 'mic') and name in state and state[name] is None:
                     sensitive, on, text = False, False, 'No device'
                 elif name == 'performance':
-                    on, text = False, state.get('profile', current_profile()).title()
+                    on, text = False, PROFILES[state.get('profile', current_profile())]
                 elif name in ('screenshot', 'tasks', 'wallpaper'):
                     on, text = False, 'Open' if name != 'screenshot' else 'Capture'
                 if button.state_label is not None:

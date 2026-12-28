@@ -150,7 +150,7 @@ def _primary_monitor_geometry(display):
 def power_saver():
     config = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
     try:
-        with open(os.path.join(config, 'meowos', 'profile')) as f:
+        with open(os.path.join(config, 'meowos', 'profile-active')) as f:
             return f.read().strip() == 'eco'
     except OSError:
         return False

@@ -15,7 +15,7 @@ CATALOG = {
     'awake': ('Keep awake', 'view-reveal-symbolic', 1),
     'airplane': ('Airplane', 'airplane-mode-symbolic', 2),
     'screenshot': ('Screenshot', 'camera-photo-symbolic', 2),
-    'performance': ('Effects', 'preferences-system-symbolic', 2),
+    'performance': ('Power mode', 'preferences-system-symbolic', 2),
     'tasks': ('Tasks', 'view-list-symbolic', 1),
     'wallpaper': ('Wallpaper', 'image-x-generic-symbolic', 1),
 }

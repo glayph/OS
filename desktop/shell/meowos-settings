@@ -364,6 +364,13 @@ def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=Non
     return box
 
 
+def power_note():
+    levels = run('powerprofilesctl', 'list')
+    if levels and 'performance:' not in levels:
+        return "Effects only for Performance: this computer's processor has no performance level"
+    return 'Performance: fastest, no blur. Power saver: cooler, no animations'
+
+
 def dropdown(choices, active, action):
     widget = Gtk.ComboBoxText()
     for key, label in choices:
@@ -1465,7 +1472,7 @@ def personalize():
                  row('Power mode', dropdown([('eco', 'Power saver'), ('balanced', 'Balanced'),
                                              ('smooth', 'Performance'), ('auto', 'Automatic')],
                                             read('profile', 'auto'), lambda v: spawn('meowos-profile', v)),
-                     'Processor speed and visual effects'))
+                     power_note()))
     desktop = group(look, windows, top_bar, dock,
                     row('Control center tiles', button('Edit…', 'meowos-dock', '--customize')),
                     heading='Desktop')

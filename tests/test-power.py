@@ -9,19 +9,30 @@ ROOT = Path(__file__).resolve().parent.parent
 with tempfile.TemporaryDirectory() as temporary:
     tools = Path(temporary) / 'bin'
     tools.mkdir()
-    for name, body in {'powerprofilesctl': f'echo "$2" >>"{temporary}/log"', 'pkill': 'exit 0',
-                       'pgrep': 'exit 1', 'xfconf-query': 'exit 0',
-                       'picom': f'echo "$*" >>"{temporary}/picom"', 'timeout': 'shift; exec "$@"',
+    # picom fails while xfwm4 still holds the screen: the first two starts here.
+    picom = (f'echo "$*" >>"{temporary}/picom"; [ $(wc -l <"{temporary}/picom") -gt 2 ] || exit 1; '
+             f'touch "{temporary}/running"')
+    for name, body in {'powerprofilesctl': f'echo "$2" >>"{temporary}/log"',
+                       'pkill': f'rm -f "{temporary}/running"', 'pgrep': f'test -e "{temporary}/running"',
+                       'xfconf-query': f'echo "$*" >>"{temporary}/wm"', 'picom': picom,
+                       'timeout': 'shift; exec "$@"',
                        'glxinfo': 'echo "OpenGL renderer string: llvmpipe (LLVM 19)"'}.items():
         (tools / name).write_text(f'#!/bin/sh\n{body}\n')
         (tools / name).chmod(0o755)
     env = {**os.environ, 'PATH': f'{tools}:{os.environ["PATH"]}', 'XDG_CONFIG_HOME': temporary,
+           'XDG_RUNTIME_DIR': temporary,
            'MEOWOS_PICOM_CONF': str(ROOT / 'desktop/animations/picom.conf')}
     for mode, wanted in (('eco', 'power-saver'), ('balanced', 'balanced'), ('smooth', 'performance')):
         subprocess.run(['bash', str(ROOT / 'desktop/animations/meowos-profile'), mode], env=env,
                        capture_output=True, timeout=30)
         assert (Path(temporary) / 'log').read_text().split()[-1] == wanted, mode
+        active = (Path(temporary) / 'meowos/profile-active').read_text().strip()
+        assert active == mode, (mode, active)
     # Without a GPU no mode may use GL: a dragged window would crawl.
     calls = (Path(temporary) / 'picom').read_text().splitlines()
-    assert len(calls) == 2 and all('--backend xrender' in call for call in calls), calls
+    assert len(calls) == 4 and all('--backend xrender' in call for call in calls), calls
+    # The retries succeeded, so xfwm4's plain compositor was only ever switched on by Power saver.
+    assert (Path(temporary) / 'wm').read_text().count('-s true') == 1
+    quick = (Path(temporary) / 'meowos/picom-smooth.conf').read_text()
+    assert 'duration = 0.084' in quick and 'blur-background = true' not in quick
 print('power modes: PASS')
