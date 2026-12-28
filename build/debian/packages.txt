@@ -30,3 +30,5 @@ qt5ct qt6ct calamares squashfs-tools rsync grub2-common efibootmgr os-prober e2f
 chromium chromium-sandbox
 # AppImage apps
 libfuse2t64
+# Light and dark for apps that do not use GTK themes
+xdg-desktop-portal xdg-desktop-portal-gtk dconf-gsettings-backend

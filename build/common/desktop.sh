@@ -85,6 +85,7 @@ cp "$D/wallpapers/light.svg" "$D/wallpapers/dark.svg" "$R/usr/share/backgrounds/
 install -Dm755 "$D/themes/meowos-theme" "$R/usr/local/bin/meowos-theme"
 # Universal XFWM decorations own server-side titlebars; Qt receives a shared widget style.
 install -Dm755 "$D/themes/meowos-qt-theme.sh" "$R/etc/profile.d/90-meowos-qt-theme.sh"
+install -Dm644 "$D/themes/xfce-portals.conf" "$R/etc/xdg/xdg-desktop-portal/xfce-portals.conf"
 install -Dm755 "$D/themes/meowos-qt-xsession" "$R/etc/X11/Xsession.d/95meowos-qt-theme"
 install -d "$R/etc/environment.d"
 printf 'QT_QPA_PLATFORMTHEME=qt6ct\nQT_STYLE_OVERRIDE=Fusion\nQT_QUICK_CONTROLS_STYLE=Fusion\n' \

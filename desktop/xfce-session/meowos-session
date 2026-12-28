@@ -41,7 +41,7 @@ key '<Primary><Shift><Super>Right' move_window_right_workspace_key
 # Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
 command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
 # Auto theme: a systemd user timer, so nothing of ours stays resident.
-systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS
+systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP
 systemctl --user is-active -q meowos-auto.timer ||
     systemd-run --user -q --unit=meowos-auto --on-calendar='*-*-* 07,19:00:00' /usr/local/bin/meowos-theme apply
 # Offer updates and drivers shortly after login, then every few hours.
