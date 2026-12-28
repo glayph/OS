@@ -1,4 +1,5 @@
 """What this PC could use: pending updates and missing driver packages. Needs no privileges."""
+import fcntl
 import glob
 import os
 import re
@@ -10,12 +11,33 @@ HELPER = '/usr/local/libexec/meowos-update-helper'
 ARCH = shutil.which('pacman') is not None and shutil.which('apt-get') is None
 
 
-def output(*command):
+def query(*command):
+    """(exit code, output); the code is None when the command could not run at all."""
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=120,
-                              env={**os.environ, 'LANG': 'C.UTF-8'}).stdout
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120,
+                                env={**os.environ, 'LANG': 'C.UTF-8'})
     except (OSError, subprocess.SubprocessError):
-        return ''
+        return None, ''
+    return result.returncode, result.stdout
+
+
+def output(*command):
+    return query(*command)[1]
+
+
+LOCK = '/run/meowos-update.lock'
+
+
+def running():
+    """True while the root helper is at work, whoever started it."""
+    try:
+        with open(LOCK) as lock:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)     # released when the file closes
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
 
 
 def helper_command(*arguments):
@@ -25,13 +47,20 @@ def helper_command(*arguments):
 
 
 def upgrades():
-    """[(package, new version)] that 'upgrade' would install."""
+    """[(package, new version)] that 'upgrade' would install, or None if that could not be found out."""
     if ARCH:
         # checkupdates looks at a fresh copy of the package lists; "pacman -Qu" only knows the lists
         # of the last installation, so it kept answering "up to date".
-        tool = ('checkupdates',) if shutil.which('checkupdates') else ('pacman', '-Qu')
-        return re.findall(r'^(\S+) \S+ -> (\S+)', output(*tool), re.M)
-    text = output('apt-get', '-s', '--no-install-recommends', 'upgrade', '--with-new-pkgs')
+        if shutil.which('checkupdates'):
+            code, text = query('checkupdates')
+            good = (0, 2)                   # 2: nothing to update
+        else:
+            code, text = query('pacman', '-Qu')
+            good = (0, 1)
+        return re.findall(r'^(\S+) \S+ -> (\S+)', text, re.M) if code in good else None
+    code, text = query('apt-get', '-s', '--no-install-recommends', 'upgrade', '--with-new-pkgs')
+    if code != 0:
+        return None
     return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
 
 

@@ -1651,6 +1651,9 @@ class UpdatePage(Gtk.Box):
         self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
         self.updates = _load_updates()
         self.busy = False
+        self.generation = 0             # only the newest look at the system may fill the page
+        self.message = 'Press “Check for updates” to get the newest list.'
+        self.read_at = self.heard_at = 0.0
         self.check = Gtk.Button(label='Check for updates')
         self.check.connect('clicked', lambda *_: self.run('Checking for updates…', 'check'))
         self.setup = Gtk.Button(label='Set up this PC')
@@ -1665,9 +1668,42 @@ class UpdatePage(Gtk.Box):
                                   row('Secure Boot', self.secure_boot)))
         for widget in (group(software), self.progress, self.lists, advanced):
             self.add(widget)
-        self.refresh('Press “Check for updates” to get the newest list.')
+        self.connect('map', self.shown)
+        if self.updates.running():
+            self.follow()
+        else:
+            self.refresh(self.message)
+
+    def shown(self, *_):
+        """Coming back to the page: something may have been installed or started elsewhere."""
+        if self.busy:
+            return
+        if self.updates.running():
+            self.follow()
+        elif time.monotonic() - self.read_at > 60:
+            self.refresh(self.message)
+
+    def follow(self):
+        """An update started by an earlier window or page is still going: wait for it."""
+        self.start('An update is already running. This page refreshes when it is done.')
+
+        def poll():
+            if self._destroyed:
+                return False
+            if self.updates.running():
+                return True
+            self.finish('The update that was running has ended.')
+            return False
+        GLib.timeout_add_seconds(2, poll)
 
     def refresh(self, message):
+        self.generation += 1
+        generation = self.generation
+        self.message = message
+        self.read_at = time.monotonic()
+        if message != 'Checked just now.':
+            self.status.set_text(message)
+
         def probe():
             sb = 'Unknown'
             try:
@@ -1677,15 +1713,29 @@ class UpdatePage(Gtk.Box):
             return (self.updates.upgrades(), self.updates.drivers(), self.updates.unsupported(),
                     self.updates.restart_needed(), sb)
 
-        later(probe, lambda found: self.fill(message, *found), owner=self)
+        def show(found):
+            if generation == self.generation:
+                self.fill(message, *found)
+
+        later(probe, show, owner=self)
 
     def fill(self, message, upgrades, drivers, unsupported, restart, secure_boot_state='Unknown'):
         if self._destroyed:
             return
         for child in self.lists.get_children():
             child.destroy()
-        if message == 'Checked just now.':
-            message = f'{len(upgrades)} updates are available.' if upgrades else 'Your PC is up to date.'
+        unread = upgrades is None
+        upgrades = upgrades or []
+        count = f'{len(upgrades)} update' + ('' if len(upgrades) == 1 else 's')
+        if unread:
+            failed = 'The list of updates could not be read.'
+            message = failed if message == 'Checked just now.' else f'{message} {failed}'
+        elif message == 'Checked just now.':
+            if upgrades:
+                message = count + (' is available.' if len(upgrades) == 1 else ' are available.')
+            else:
+                message = 'Your software is up to date.' if drivers else 'Your PC is up to date.'
+            self.message = message
         if restart:
             message += ' Restart your PC to finish.'
         self.status.set_text(message)
@@ -1710,7 +1760,7 @@ class UpdatePage(Gtk.Box):
             rows = [row(name, value(version[:28]), icon=False) for name, version in upgrades[:100]]
             if len(upgrades) > 100:
                 rows.append(row(f'and {len(upgrades) - 100} more'))
-            self.lists.add(group(row(f'{len(upgrades)} updates', install),
+            self.lists.add(group(row(count, install),
                                  expander('Show the list', *rows)))
         if unsupported:
             self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
@@ -1719,14 +1769,29 @@ class UpdatePage(Gtk.Box):
     def run(self, message, *arguments):
         if self.busy:
             return
+        self.start(message)
+        threading.Thread(target=self.work, args=(arguments,), daemon=True).start()
+
+    def start(self, message):
+        """Show that work is going on and keep a second job from starting."""
         self.busy = True
+        self.generation += 1            # a look still under way must not overwrite this
         self.check.set_sensitive(False)
         self.setup.set_sensitive(False)
         self.lists.set_sensitive(False)
         self.status.set_text(message)
         self.progress.set_fraction(0)
         self.progress.show()
-        threading.Thread(target=self.work, args=(arguments,), daemon=True).start()
+        self.heard_at = 0.0
+
+        def heartbeat():
+            # pacman, and apt while it unpacks large files, can be silent for minutes.
+            if self._destroyed or not self.busy:
+                return False
+            if time.monotonic() - self.heard_at > 2:
+                self.progress.pulse()
+            return True
+        GLib.timeout_add(250, heartbeat)
 
     def work(self, arguments):
         error = ''
@@ -1766,6 +1831,7 @@ class UpdatePage(Gtk.Box):
             return False
         try:
             self.progress.set_fraction(float(percent) / 100)
+            self.heard_at = time.monotonic()
         except ValueError:
             return False
         self.status.set_text(('Downloading: ' if stage == 'dlstatus' else 'Installing: ') + text)

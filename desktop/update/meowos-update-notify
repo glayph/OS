@@ -21,15 +21,16 @@ except (OSError, subprocess.SubprocessError):
     sys.exit()
 os.makedirs(os.path.dirname(state), exist_ok=True)
 open(state, 'w').close()
-count = len(updates.upgrades()) + len(updates.drivers())
+count = len(updates.upgrades() or []) + len(updates.drivers())
 if count:
     title = 'Finish setting up your PC' if first else 'Updates are available'
     try:
         chosen = subprocess.run(['notify-send', '-t', '15000', '-a', 'Update & Security',
                                  '-u', 'critical' if first else 'normal',
                                  '-i', 'software-update-available', '-A', 'open=Open updates', title,
-                                 f'{count} items are ready. Nothing is installed until you allow it.'],
-                                capture_output=True, text=True, timeout=30).stdout.strip()
+                                 f'{count} {"item is" if count == 1 else "items are"} ready. Nothing is installed until you allow it.'],
+                                # notify-send waits for the click; giving up early leaves a dead button.
+                                capture_output=True, text=True, timeout=3600).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         chosen = ''
     if chosen == 'open':

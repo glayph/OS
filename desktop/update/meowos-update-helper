@@ -20,8 +20,17 @@ APT = ['apt-get', '-o', 'DPkg::Lock::Timeout=120', '-o', 'Dpkg::Options::=--forc
        '-o', 'Dpkg::Options::=--force-confold', '--no-install-recommends', '--no-remove']
 
 
+def say(text, end='\n'):
+    """Report to whoever is watching. If they have gone (Settings was closed), carry on regardless:
+    an exception here would cut the pipe to apt or pacman and stop it in the middle of installing."""
+    try:
+        print(text, end=end, flush=True)
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def fail(code, message):
-    print('error:' + message, flush=True)
+    say('error:' + message)
     sys.exit(code)
 
 
@@ -30,7 +39,7 @@ def stream(command):
                                stderr=subprocess.STDOUT, text=True, errors='replace')
     seen = deque(maxlen=200)
     for line in process.stdout:
-        print(line, end='', flush=True)
+        say(line, end='')
         seen.append(line)
     return process.wait(), ''.join(seen)
 
@@ -82,7 +91,8 @@ def check():
             return
         fail(1, 'The update list could not be refreshed.')
     code, output = stream(APT[:3] + ['update'])
-    if offline(output):
+    # One broken extra source must not look like having no internet: fail only if none answered.
+    if offline(output) and not re.search(r'^(Hit|Get):', output, re.M):
         fail(3, 'Could not reach the Debian servers. Check your internet connection.')
     if code:
         fail(1, 'The update list could not be refreshed.')
@@ -221,7 +231,7 @@ def main(arguments):
         change(['install'] + arguments[1:])
     else:
         fail(1, 'Unknown command.')
-    print('done', flush=True)
+    say('done')
 
 
 if __name__ == '__main__':
