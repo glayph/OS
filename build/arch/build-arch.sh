@@ -119,7 +119,7 @@ if [[ -d $fw ]]; then
         ueagle-atm vsc myricom slicoss tigon qcom ti-connectivity amlogic meson imx nxp arm)
 fi
 rm -rf "${R:?}"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/var/log/journal/* "$R"/tmp/* \
-    "${R:?}"/usr/share/{doc,man,info,gtk-doc,help}/* "${R:?}"/usr/share/zoneinfo/{right,posix}/* "${R:?}"/usr/include/*
+    "$R"/usr/share/{doc,man,info,gtk-doc,help}/* "$R"/usr/share/zoneinfo/{right,posix}/* "$R"/usr/include/*
 find "$R/usr/lib" -type f -name '*.a' -delete
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 in_root gpgconf --homedir /etc/pacman.d/gnupg --kill all || true
