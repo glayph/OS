@@ -1367,6 +1367,7 @@ def backup_rows():
     def reload_everything(window):
         forget_applied()
         retheme('apply')
+        spawn('meowos-profile', 'start')     # the power mode was replaced or cleared too
         window.rebuild()
 
     def export(widget):
