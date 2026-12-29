@@ -148,9 +148,11 @@ def remove_appimage(desktop_file):
         os.remove(target)
     elif target and os.path.dirname(os.path.realpath(target)) == os.path.realpath(PORTABLE_DIR):
         shutil.rmtree(target, ignore_errors=True)
-    if os.path.isfile(shortcut_path(desktop_file)):
-        os.remove(shortcut_path(desktop_file))
-    os.remove(desktop_file)
+    shortcut = shortcut_path(desktop_file)
+    if os.path.lexists(shortcut):
+        os.remove(shortcut)
+    if os.path.lexists(desktop_file):
+        os.remove(desktop_file)
 
 
 def _inside(root, path, root_real=None):
@@ -427,7 +429,7 @@ def personal(entry):
     """A menu entry in the user's own folder with no packaged app behind it."""
     name = os.path.basename(entry or '')
     return (bool(entry) and system_entry(entry) == entry and not name.startswith('meowos')
-            and os.path.dirname(os.path.abspath(entry)) == os.path.join(DATA, 'applications'))
+            and os.path.dirname(os.path.realpath(entry)) == os.path.realpath(os.path.join(DATA, 'applications')))
 
 
 def remove_leftovers(entry):

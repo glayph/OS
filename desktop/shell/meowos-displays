@@ -40,7 +40,7 @@ def plan(outputs):
 
 
 MODE = re.compile(r'^\s+(\d+x\d+)\s+(\d.*)$')
-RATE = re.compile(r'(\d+\.\d+)([* +]*)')
+RATE = re.compile(r'(\d+(?:\.\d+)?)([* +]*)')
 
 
 def fastest(query):
@@ -105,15 +105,21 @@ def main(mode):
     status = 0
     if args:
         try:
-            status = subprocess.run(['xrandr', *args], timeout=10).returncode
-        except (OSError, subprocess.SubprocessError):
+            result = subprocess.run(['xrandr', *args], capture_output=True, text=True, timeout=10)
+            status = result.returncode
+            if status != 0 and result.stderr.strip():
+                print(f'meowos-displays: {result.stderr.strip()}', file=sys.stderr)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f'meowos-displays: {exc}', file=sys.stderr)
             status = 1
     faster = fastest(output('xrandr', '--query') if args else query)       # after the layout: --auto picks 60 Hz again
     if faster:
         try:
-            subprocess.run(['xrandr', *faster], timeout=10)
-        except (OSError, subprocess.SubprocessError):
-            pass
+            result = subprocess.run(['xrandr', *faster], capture_output=True, text=True, timeout=10)
+            if result.returncode != 0 and result.stderr.strip():
+                print(f'meowos-displays: {result.stderr.strip()}', file=sys.stderr)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f'meowos-displays: {exc}', file=sys.stderr)
     if mode == '--hotplug':
         output('meowos-theme', 'apply')     # an automatic scale follows the new screen
     return status

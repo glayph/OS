@@ -78,7 +78,13 @@ def _read_json(path, fallback):
     try:
         with open(path, encoding='utf-8') as handle:
             return json.load(handle)
-    except (OSError, ValueError):
+    except ValueError:
+        try:
+            os.replace(path, path + '.bak')
+        except OSError:
+            pass
+        return fallback
+    except OSError:
         return fallback
 
 
@@ -88,6 +94,8 @@ def write_text_atomic(path, text):
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, path)
     except BaseException:
         if os.path.exists(temporary):
@@ -159,33 +167,42 @@ def import_profile(profile, conf=None):
     if isinstance(version, bool) or version != 1:
         raise ValueError('not a Meow OS profile')
     conf = conf or config_dir()
+    os.makedirs(conf, exist_ok=True)
     settings = {**DEFAULTS, **clean(profile.get('settings'))}
     settings_path = os.path.join(conf, 'settings.json')
-    write_text_atomic(settings_path, json.dumps(settings))
-    _invalidate_load_cache(settings_path)
-    theme = profile.get('theme') if isinstance(profile.get('theme'), dict) else {}
-    for name, pattern in THEME_FILES.items():
-        value = theme.get(name)
-        path = os.path.join(conf, name)
-        if isinstance(value, str) and re.fullmatch(pattern, value):
-            write_text_atomic(path, value + '\n')
-        elif os.path.exists(path):
-            os.unlink(path)
-    pins = profile.get('pins')
-    if isinstance(pins, list):
-        write_text_atomic(os.path.join(conf, 'dock.json'), json.dumps([p for p in pins if isinstance(p, str)]))
+    lock_path = settings_path + '.lock'
+    with open(lock_path, 'a+', encoding='utf-8') as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        write_text_atomic(settings_path, json.dumps(settings))
+        _invalidate_load_cache(settings_path)
+        theme = profile.get('theme') if isinstance(profile.get('theme'), dict) else {}
+        for name, pattern in THEME_FILES.items():
+            value = theme.get(name)
+            path = os.path.join(conf, name)
+            if isinstance(value, str) and re.fullmatch(pattern, value):
+                write_text_atomic(path, value + '\n')
+            elif os.path.exists(path):
+                os.unlink(path)
+        pins = profile.get('pins')
+        if isinstance(pins, list):
+            write_text_atomic(os.path.join(conf, 'dock.json'), json.dumps([p for p in pins if isinstance(p, str)]))
 
 
 def reset(conf=None):
     """Back to the shipped look. Pinned apps, photo and name are personal data and stay."""
     conf = conf or config_dir()
-    for name in ('settings.json', *THEME_FILES):
-        path = os.path.join(conf, name)
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
-    _invalidate_load_cache(os.path.join(conf, 'settings.json'))
+    os.makedirs(conf, exist_ok=True)
+    settings_path = os.path.join(conf, 'settings.json')
+    lock_path = settings_path + '.lock'
+    with open(lock_path, 'a+', encoding='utf-8') as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        for name in ('settings.json', *THEME_FILES):
+            path = os.path.join(conf, name)
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+        _invalidate_load_cache(settings_path)
 
 
 def month_grid(year, month, week_start='sunday'):

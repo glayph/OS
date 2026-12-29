@@ -145,6 +145,12 @@ class Power:
         if event.keyval == Gdk.KEY_Escape:
             Gtk.main_quit()
             return True
+        if event.keyval == Gdk.KEY_Home:
+            self.buttons[0].grab_focus()
+            return True
+        if event.keyval == Gdk.KEY_End:
+            self.buttons[-1].grab_focus()
+            return True
         step = {Gdk.KEY_Up: -1, Gdk.KEY_Down: 1}.get(event.keyval)
         if step:
             focused = self.win.get_focus()

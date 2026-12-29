@@ -72,13 +72,12 @@ power() {
     command -v powerprofilesctl >/dev/null 2>&1 || return 0
     powerprofilesctl set "$1" >/dev/null 2>&1 || powerprofilesctl set balanced >/dev/null 2>&1 || true
 }
+[[ $choice == auto ]] && choice=$(detect)
 case $choice in
     eco) power power-saver ;;
     smooth) power performance ;;
     *) power balanced ;;
 esac
-
-[[ $choice == auto ]] && choice=$(detect)
 echo "$choice" >"$conf/profile-active"      # for the parts of the shell that follow the mode
 
 # Kernel and device tunables need root; the report says what this computer let us change.
@@ -86,7 +85,14 @@ helper=${MEOWOS_POWER_HELPER:-/usr/local/libexec/meowos-power-helper}
 if [[ -x $helper ]]; then
     as_root=(pkexec --disable-internal-agent)
     [[ -n ${MEOWOS_POWER_HELPER:-} ]] && as_root=()
-    timeout 10s "${as_root[@]}" "$helper" "$choice" 9>&- 2>/dev/null | sort -u >"$conf/power-report"
+    report_tmp=$(mktemp "$conf/power-report.XXXXXX") || report_tmp=""
+    if [[ -n $report_tmp ]]; then
+        if timeout 10s "${as_root[@]}" "$helper" "$choice" 9>&- 2>/dev/null | sort -u >"$report_tmp" && [[ -s $report_tmp ]]; then
+            mv -f "$report_tmp" "$conf/power-report"
+        else
+            rm -f "$report_tmp"
+        fi
+    fi
 fi
 
 # Background work: our own update check and anything else in background.slice.

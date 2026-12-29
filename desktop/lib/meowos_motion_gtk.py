@@ -178,18 +178,12 @@ class Driver:
         if not self._step(clock.get_frame_time()) or not widget.get_mapped():
             self._leader, self._tick = None, 0       # returning False removes this callback
             return False
-        if self._timer:
-            GLib.source_remove(self._timer)
-        self._timer_ms = WATCHDOG_MS
-        self._timer = GLib.timeout_add(WATCHDOG_MS, self._on_timer)
         return True
 
     def _on_timer(self):
         now = GLib.get_monotonic_time()
         if self._tick and now - self._last < STALL_US:
-            self._timer_ms = WATCHDOG_MS
-            self._timer = GLib.timeout_add(WATCHDOG_MS, self._on_timer)
-            return False                             # frame clock is active; re-arm watchdog
+            return True                              # frame clock is active; keep watchdog alive without churn
         if self._tick:
             self._drop_leader()
         timer = self._timer

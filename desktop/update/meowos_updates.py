@@ -46,20 +46,50 @@ def helper_command(*arguments):
     return ([] if os.geteuid() == 0 else ['pkexec']) + [helper, *arguments]
 
 
+LAST_ERROR = ''
+
+
+def last_checked():
+    """Epoch timestamp of the last successful package check, or None."""
+    for path in ('/var/lib/apt/periodic/update-stamp', '/var/cache/meowos-updates.stamp',
+                 '/var/lib/pacman/sync/core.db'):
+        try:
+            return os.path.getmtime(path)
+        except OSError:
+            continue
+    return None
+
+
 def upgrades():
     """[(package, new version)] that 'upgrade' would install, or None if that could not be found out."""
+    global LAST_ERROR
+    LAST_ERROR = ''
     if ARCH:
         # checkupdates looks at a fresh copy of the package lists; "pacman -Qu" only knows the lists
         # of the last installation, so it kept answering "up to date".
-        if shutil.which('checkupdates'):
-            code, text = query('checkupdates')
-            good = (0, 2)                   # 2: nothing to update
-        else:
-            code, text = query('pacman', '-Qu')
-            good = (0, 1)
-        return re.findall(r'^(\S+) \S+ -> (\S+)', text, re.M) if code in good else None
-    code, text = query('apt-get', '-s', '--no-install-recommends', 'upgrade', '--with-new-pkgs')
+        cmd = ('checkupdates',) if shutil.which('checkupdates') else ('pacman', '-Qu')
+        good = (0, 2) if cmd[0] == 'checkupdates' else (0, 1)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120,
+                                    env={**os.environ, 'LANG': 'C.UTF-8'})
+            code, text, err = result.returncode, result.stdout, result.stderr.strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            LAST_ERROR = str(exc)
+            return None
+        if code not in good:
+            LAST_ERROR = err or f'{cmd[0]} exited with code {code}'
+            return None
+        return re.findall(r'^(\S+) \S+ -> (\S+)', text, re.M)
+    try:
+        result = subprocess.run(('apt-get', '-s', '--no-install-recommends', 'upgrade', '--with-new-pkgs'),
+                                capture_output=True, text=True, timeout=120,
+                                env={**os.environ, 'LANG': 'C.UTF-8'})
+        code, text, err = result.returncode, result.stdout, result.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        LAST_ERROR = str(exc)
+        return None
     if code != 0:
+        LAST_ERROR = err or f'apt-get exited with code {code}'
         return None
     return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
 

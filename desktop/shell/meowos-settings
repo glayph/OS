@@ -10,6 +10,7 @@ import platform
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -182,8 +183,13 @@ def saved():
 
 
 def save(key, value):
-    prefs.save(key, value, CONF)
+    try:
+        prefs.save(key, value, CONF)
+    except OSError as error:
+        print(f'meowos-settings: could not save {key}: {error}', file=sys.stderr)
+        return False
     _invalidate_settings_cache()
+    return True
 
 
 def real_name():
@@ -213,7 +219,7 @@ def css(dark):
     accent = read('accent')
     if not re.fullmatch(r'#[0-9a-fA-F]{6}', accent):
         accent = palette['accent']
-    default = accent == palette['accent']
+    default = accent.lower() == palette['accent'].lower()
     accent_fg = palette['accent_fg'] if default else best_foreground(accent)
     selected = f'alpha({accent}, 0.14)'
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
@@ -232,6 +238,9 @@ def css(dark):
     .cs .side list row:focus {{ background: alpha({fg}, 0.09); }}
     .cs .side.mini list row {{ padding: 5px 2px; margin: 1px 6px; }}
     .cs .side.mini list row:selected {{ box-shadow: inset 2px 0 0 {accent}; }}
+    .cs .card.flash {{ box-shadow: 0 0 0 2px {accent}; }}
+    .cs .chip-ok {{ background: alpha(#22c55e, 0.16); color: {'#86efac' if dark else '#166534'}; }}
+    .cs .chip-warn {{ background: alpha(#f59e0b, 0.16); color: {'#fcd34d' if dark else '#92400e'}; }}
     .cs button.profile {{ background: transparent; border-color: transparent; padding: 8px 10px; margin: 10px 8px 6px; }}
     .cs button.profile:hover {{ background: alpha({fg}, 0.06); }}
     .cs .side.mini button.profile {{ padding: 4px; margin: 10px 4px 6px; }}
@@ -575,14 +584,29 @@ def avatar_widget(size):
 
 def save_photo(source):
     """Centre-crop to a square and store as ~/.face."""
+    if not source or not os.path.isfile(source):
+        raise ValueError('No image selected')
+    if os.path.getsize(source) > 25 * 1024 * 1024:
+        raise ValueError('Image is larger than 25 MB')
     image = GdkPixbuf.Pixbuf.new_from_file(source)
     image = image.apply_embedded_orientation() or image
     side = min(image.get_width(), image.get_height())
+    if side <= 0:
+        raise ValueError('Invalid image dimensions')
     square = image.new_subpixbuf((image.get_width() - side) // 2, (image.get_height() - side) // 2, side, side)
+    scaled = square.scale_simple(256, 256, GdkPixbuf.InterpType.BILINEAR)
+    if scaled is None:
+        raise ValueError('Could not resize image')
     target = prefs.avatar_path()
-    temporary = target + '.tmp'
-    square.scale_simple(256, 256, GdkPixbuf.InterpType.BILINEAR).savev(temporary, 'png', [], [])
-    os.replace(temporary, target)
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(target), prefix='.face.')
+    os.close(fd)
+    try:
+        scaled.savev(temporary, 'png', [], [])
+        os.replace(temporary, target)
+    except BaseException:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
 
 
 def choose_file(parent, title, action, patterns=None, suggested=None):
@@ -630,7 +654,7 @@ def memory_use():
                 if len(parts) >= 2:
                     info[parts[0].rstrip(':')] = int(parts[1])
         total, available = info['MemTotal'], info['MemAvailable']
-        return 1 - available / total, f'{(total - available) / 1048576:.1f} of {total / 1048576:.1f} GB'
+        return 1 - available / total, f'{(total - available) / 1048576:.1f} of {total / 1048576:.1f} GiB'
     except (OSError, KeyError, ValueError, ZeroDivisionError):
         return 0, 'Unavailable'
 
@@ -638,7 +662,7 @@ def memory_use():
 def storage_use():
     try:
         disk = shutil.disk_usage('/')
-        return disk.used / disk.total, f'{disk.free / 1e9:.0f} GB free'
+        return disk.used / disk.total, f'{disk.free / (1024 ** 3):.0f} GiB free'
     except (OSError, ZeroDivisionError):
         return 0, 'Unavailable'
 
@@ -662,7 +686,7 @@ def is_administrator():
             names.add(grp.getgrgid(gid).gr_name)
         except KeyError:
             continue
-    return bool(names.intersection({'sudo', 'wheel'}))
+    return bool(names.intersection({'sudo', 'wheel', 'admin'}))
 
 
 def accounts():
@@ -705,40 +729,116 @@ def accounts():
 
             later(lambda: save_photo(source), done, owner=who, on_error=failed)
 
+    photo_busy = {'saving': False}
+    remove_btn = Gtk.Button(label='Remove', sensitive=os.path.exists(prefs.avatar_path()))
+
+    def refresh_photo_state():
+        remove_btn.set_sensitive(not photo_busy['saving'] and os.path.exists(prefs.avatar_path()))
+
     def remove_photo(_button):
+        if photo_busy['saving']:
+            return
         try:
             os.unlink(prefs.avatar_path())
-        except FileNotFoundError:
+        except OSError:
             pass
         _AVATAR_CACHE.clear()
         refresh_identity()
+        refresh_photo_state()
+
+    def change_photo_wrapped(widget):
+        source = choose_file(widget.get_toplevel(), 'Choose a photo', Gtk.FileChooserAction.OPEN,
+                             ('*.png', '*.jpg', '*.jpeg', '*.webp', '*.PNG', '*.JPG', '*.JPEG'))
+        if source:
+            photo_busy['saving'] = True
+            widget.set_sensitive(False)
+            remove_btn.set_sensitive(False)
+
+            def done(_res):
+                photo_busy['saving'] = False
+                _AVATAR_CACHE.clear()
+                widget.set_sensitive(True)
+                refresh_identity()
+                refresh_photo_state()
+
+            def failed(_error):
+                photo_busy['saving'] = False
+                widget.set_sensitive(True)
+                refresh_photo_state()
+                tell(widget.get_toplevel(), 'That picture could not be used.')
+
+            later(lambda: save_photo(source), done, owner=who, on_error=failed)
 
     photo = Gtk.Box(spacing=6)
-    for label, action in (('Change…', change_photo), ('Remove', remove_photo)):
-        item = Gtk.Button(label=label)
-        item.connect('clicked', action)
-        photo.add(item)
+    change_btn = Gtk.Button(label='Change…')
+    change_btn.connect('clicked', change_photo_wrapped)
+    remove_btn.connect('clicked', remove_photo)
+    photo.add(change_btn)
+    photo.add(remove_btn)
 
     rename = Gtk.Box(spacing=6)
     entry = Gtk.Entry(text=real_name(), width_chars=18, max_length=48)
-    apply = Gtk.Button(label='Save')
+    apply = Gtk.Button(label='Save', sensitive=False)
+
+    def sync_save_btn(*_):
+        apply.set_sensitive(entry.get_text().strip() != real_name())
 
     def save_name(*_):
-        prefs.set_display_name(entry.get_text(), CONF)
+        try:
+            prefs.set_display_name(entry.get_text(), CONF)
+        except OSError as error:
+            tell(entry.get_toplevel(), f'Could not save display name: {error.strerror or error}')
+            return
         entry.set_text(real_name())
         refresh_identity()
+        sync_save_btn()
+    entry.connect('changed', sync_save_btn)
     apply.connect('clicked', save_name)
     entry.connect('activate', save_name)
     rename.add(entry)
     rename.add(apply)
 
+    def launch_passwd(widget):
+        script = 'passwd; printf "\nPress Enter to close. "; read _'
+        for term, args in (
+            ('xfce4-terminal', ('--title=Change password', '-x', 'sh', '-c', script)),
+            ('gnome-terminal', ('--', 'sh', '-c', script)),
+            ('x-terminal-emulator', ('-e', 'sh', '-c', script)),
+            ('xterm', ('-e', 'sh', '-c', script)),
+        ):
+            if shutil.which(term):
+                spawn(term, *args)
+                return
+        tell(widget.get_toplevel(), 'No terminal application was found to run passwd.')
+
+    passwd_btn = Gtk.Button(label='Change…')
+    passwd_btn.connect('clicked', launch_passwd)
+
+    clear_recent_btn = Gtk.Button(label='Clear')
+
+    def clear_recent(widget):
+        recent = os.path.join(GLib.get_user_data_dir(), 'recently-used.xbel')
+        try:
+            os.unlink(recent)
+            clear_recent_btn.set_label('Cleared')
+            clear_recent_btn.set_sensitive(False)
+        except FileNotFoundError:
+            clear_recent_btn.set_label('Empty')
+            clear_recent_btn.set_sensitive(False)
+        except OSError as error:
+            tell(widget.get_toplevel(), f'Could not clear recent files: {error.strerror or error}')
+
+    clear_recent_btn.connect('clicked', clear_recent)
+    telemetry_chip = styled(Gtk.Label(label='Disabled', valign=Gtk.Align.CENTER), 'chip', 'chip-ok')
+
     return [group(who,
                   expander('Account options',
                            row('Display name', rename),
                            row('Photo', photo),
-                           row('Password', button('Change…', 'xfce4-terminal', '--title=Change password',
-                                                  '-x', 'sh', '-c',
-                                                  'passwd; printf "\\nPress Enter to close. "; read _')), opened=True))]
+                           row('Password', passwd_btn), opened=True)),
+            group(row('Recent files history', clear_recent_btn, 'Clears the desktop recently-used list'),
+                  row('Telemetry & tracking', telemetry_chip, 'Meow OS sends no usage analytics'),
+                  heading='Privacy')]
 
 
 @functools.lru_cache(maxsize=1)
@@ -758,8 +858,10 @@ def processor_name():
     try:
         with open('/proc/cpuinfo') as f:
             for line in f:
-                if line.startswith('model name'):
-                    return line.split(':', 1)[1].strip()
+                if line.startswith(('model name', 'Hardware', 'Processor', 'uarch')):
+                    val = line.split(':', 1)[1].strip()
+                    if val:
+                        return val
     except (OSError, IndexError):
         pass
     return platform.machine()
@@ -808,20 +910,55 @@ POWER_MODES = [('smooth', 'High Performance'), ('balanced', 'Balanced'), ('eco',
                ('auto', 'Automatic')]
 
 
+def _battery_info():
+    base = '/sys/class/power_supply'
+    try:
+        names = sorted(n for n in os.listdir(base) if n.startswith('BAT'))
+    except OSError:
+        return None
+    if not names:
+        return None
+    bat = os.path.join(base, names[0])
+    def _read(name):
+        try:
+            with open(os.path.join(bat, name)) as f:
+                return f.read().strip()
+        except OSError:
+            return ''
+    cap = _read('capacity')
+    if not cap.isdigit():
+        return None
+    status = _read('status') or 'Unknown'
+    health = ''
+    full, design = _read('energy_full') or _read('charge_full'), _read('energy_full_design') or _read('charge_full_design')
+    if full.isdigit() and design.isdigit() and int(design) > 0:
+        health = f' · Health {round(int(full) * 100 / int(design))}%'
+    return int(cap), f'{status}{health}'
+
+
 def power_mode_row():
-    widget = dropdown(POWER_MODES, read('profile', 'auto'), lambda _v: None)
-    handler = widget.connect('changed', lambda w: spawn('meowos-profile', w.get_active_id()))
+    widget = dropdown(POWER_MODES, read('profile', 'auto'), lambda v: spawn('meowos-profile', v))
+    chip = styled(Gtk.Label(label=(read('profile-active') or read('profile', 'auto')).title(),
+                            valign=Gtk.Align.CENTER), 'chip')
+    controls = Gtk.Box(spacing=8)
+    controls.add(chip)
+    controls.add(widget)
 
     def follow(*_):                 # the Control Center tile and an import change the mode too
-        widget.handler_block(handler)
         widget.set_active_id(read('profile', 'auto'))
-        widget.handler_unblock(handler)
+        chip.set_label((read('profile-active') or read('profile', 'auto')).title())
     widget.mode_watch = Gio.File.new_for_path(os.path.join(CONF, 'profile')).monitor_file(
         Gio.FileMonitorFlags.WATCH_MOVES, None)
     widget.mode_watch.connect('changed', follow)
-    widget.connect('destroy', lambda *_: widget.mode_watch.cancel())
+    widget.active_watch = Gio.File.new_for_path(os.path.join(CONF, 'profile-active')).monitor_file(
+        Gio.FileMonitorFlags.WATCH_MOVES, None)
+    widget.active_watch.connect('changed', follow)
+    def cleanup(*_):
+        widget.mode_watch.cancel()
+        widget.active_watch.cancel()
+    widget.connect('destroy', cleanup)
     widget.connect('map', follow)
-    item = row('Power mode', widget, 'Checking power capabilities…')
+    item = row('Power mode', controls, 'Checking power capabilities…')
     item._destroyed = False
     item.connect('destroy', lambda *_: setattr(item, '_destroyed', True))
     later(power_note, lambda note: item.note_label.set_text(note), owner=item)
@@ -832,29 +969,53 @@ def power():
     report = read('power-report')
     applied = [group(expander('What this mode changed on this computer',
                               *[row(line, icon=False) for line in report.splitlines()]))] if report else []
-    return [group(power_mode_row()), *applied, group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'),
+    bat = _battery_info()
+    bat_cards = []
+    if bat is not None:
+        cap, detail = bat
+        bat_cards.append(group(usage_row('Battery', cap / 100.0, f'{cap}% · {detail}'), heading='Battery'))
+    return [*bat_cards, group(power_mode_row()), *applied,
+            group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'),
                   row('Up time', value(uptime_text())))]
 
 
 def about():
     mem_fraction, memory = memory_use()
-    disk_fraction, disk_usage = storage_use()
     try:
         disk = shutil.disk_usage('/')
-        disk_text = f'{disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB'
-    except OSError:
-        disk_text = 'Unavailable'
-    processor = value(processor_name())
+        disk_fraction = disk.used / disk.total
+        disk_usage = f'{disk.free / (1024 ** 3):.0f} GiB free'
+        disk_text = f'{disk.free / (1024 ** 3):.1f} GiB free of {disk.total / (1024 ** 3):.1f} GiB'
+    except (OSError, ZeroDivisionError):
+        disk_fraction, disk_usage, disk_text = 0, 'Unavailable', 'Unavailable'
+    host = platform.node() or 'This PC'
+    os_label = system_name()
+    cpu_text = processor_name()
+    kernel = platform.release()
+    processor = value(cpu_text)
     processor.set_ellipsize(Pango.EllipsizeMode.END)
     processor.set_max_width_chars(36)
-    return [hero(platform.node() or 'This PC', system_name(), 'about'),
-            group(row('Device name', value(platform.node())),
-                  row('Operating system', value(system_name())),
+    processor.set_tooltip_text(cpu_text)
+    spec_values = [value(host), value(os_label), processor, value(memory), value(disk_text), value(kernel)]
+    for lbl in spec_values:
+        lbl.set_selectable(True)
+    copy_btn = Gtk.Button(label='Copy specs')
+    def copy_specs(*_):
+        summary = (f'Device: {host}\nOS: {os_label}\nProcessor: {cpu_text}\n'
+                   f'Memory: {memory}\nStorage: {disk_text}\nKernel: {kernel}')
+        Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(summary, -1)
+        copy_btn.set_label('Copied')
+        GLib.timeout_add_seconds(2, lambda: (copy_btn.set_label('Copy specs'), False)[1])
+    copy_btn.connect('clicked', copy_specs)
+    return [hero(host, os_label, 'about'),
+            group(row('Device name', spec_values[0]),
+                  row('Operating system', spec_values[1]),
                   expander('Hardware and kernel',
-                           row('Processor', processor),
-                           row('Memory', value(memory)),
-                           row('Storage', value(disk_text)),
-                           row('Kernel', value(platform.release())), opened=True),
+                           row('Processor', spec_values[2]),
+                           row('Memory', spec_values[3]),
+                           row('Storage', spec_values[4]),
+                           row('Kernel', spec_values[5]), opened=True),
+                  row('Copy specifications', copy_btn, 'Copies a summary to your clipboard'),
                   heading='Device specifications'),
             group(usage_row('Storage', disk_fraction, disk_usage),
                   usage_row('Memory', mem_fraction, memory), heading='Usage')]
@@ -1175,23 +1336,26 @@ def wallpaper_cards():
     outer.add(head)
     flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=8, row_spacing=8,
                        min_children_per_line=2, max_children_per_line=5, homogeneous=True)
-    names = sorted(n for n in os.listdir(WALL_DIR) if n.endswith('.svg')) if os.path.isdir(WALL_DIR) else []
-    for name in names[:10]:
+    exts = ('.svg', '.png', '.jpg', '.jpeg', '.webp')
+    names = sorted(n for n in os.listdir(WALL_DIR)
+                   if n.lower().endswith(exts) and n != 'greeter.jpg') if os.path.isdir(WALL_DIR) else []
+    for name in names:
         path = os.path.abspath(os.path.join(WALL_DIR, name))
 
         def draw(cr, w, h, path=path):
             pixbuf = picture(path, w, h)
-            rounded(cr, 0, 0, w, h, 7)
+            rounded(cr, 1.5, 1.5, w - 3, h - 3, 7)
             if pixbuf:
                 Gdk.cairo_set_source_pixbuf(cr, pixbuf, -(pixbuf.get_width() - w) / 2,
                                             -(pixbuf.get_height() - h) / 2)
             cr.fill_preserve()
             if current_wallpaper() == path:
                 paint_colour(cr, accent_colour())
-                cr.set_line_width(5)
+                cr.set_line_width(3)
                 cr.stroke()
             cr.new_path()
-        item = styled(Gtk.Button(tooltip_text=name[:-4].replace('-', ' ').title()), 'choice')
+        label_name = os.path.splitext(name)[0].replace('-', ' ').title()
+        item = styled(Gtk.Button(tooltip_text=label_name), 'choice')
         item.add(canvas(100, 62, draw))
         item.connect('clicked', lambda _w, p=path: debounced_spawn('wallpaper', ('meowos-wallpaper', 'set', p)))
         flow.add(item)
@@ -1201,7 +1365,8 @@ def wallpaper_cards():
 
 def gauge(title, fraction, text, key):
     """A ring that shows how full something is."""
-    box = styled(Gtk.Box(spacing=16), 'card', 'item')
+    unavailable = (text == 'Unavailable')
+    box = Gtk.Box(spacing=16)
 
     def draw(cr, w, h):
         cr.set_line_width(7)
@@ -1209,16 +1374,22 @@ def gauge(title, fraction, text, key):
         paint_colour(cr, '#ffffff' if is_dark() else '#000000', 0.1)
         cr.arc(w / 2, h / 2, w / 2 - 5, 0, 6.2832)
         cr.stroke()
-        paint_colour(cr, accent_colour())
-        cr.arc(w / 2, h / 2, w / 2 - 5, -1.5708, -1.5708 + 6.2832 * max(0.01, min(fraction, 1)))
-        cr.stroke()
+        if not unavailable:
+            paint_colour(cr, accent_colour())
+            cr.arc(w / 2, h / 2, w / 2 - 5, -1.5708, -1.5708 + 6.2832 * max(0.01, min(fraction, 1)))
+            cr.stroke()
     box.add(canvas(64, 64, draw))
     words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=2)
     words.add(Gtk.Label(label=title, xalign=0))
-    words.add(styled(Gtk.Label(label=f'{round(fraction * 100)}%', xalign=0), 'hero-title'))
+    words.add(styled(Gtk.Label(label='—' if unavailable else f'{round(fraction * 100)}%', xalign=0), 'hero-title'))
     words.add(styled(Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END), 'note'))
     box.pack_start(words, True, True, 0)
-    return searchable(box, title, text)
+    if key:
+        btn = styled(Gtk.Button(), 'card', 'shortcut')
+        btn.add(box)
+        btn.connect('clicked', lambda w: w.get_toplevel().select(key))
+        return searchable(btn, title, text)
+    return searchable(styled(box, 'card', 'item'), title, text)
 
 
 def tile_button(title, note, key):
@@ -1287,28 +1458,43 @@ def home():
 
 
 def display():
-    return [group(row('Night light', setting_switch('night'),
+    scale_dd = dropdown([('auto', 'Automatic'), ('100', '100%'), ('110', '110%'), ('125', '125%'),
+                         ('150', '150%'), ('175', '175%'), ('200', '200%')], read('scale', 'auto'),
+                        lambda v: retheme('tune', 'scale', v))
+    def follow_scale(*_):
+        scale_dd.set_active_id(read('scale', 'auto'))
+    scale_watch = Gio.File.new_for_path(os.path.join(CONF, 'scale')).monitor_file(
+        Gio.FileMonitorFlags.WATCH_MOVES, None)
+    scale_watch.connect('changed', follow_scale)
+    scale_dd.connect('destroy', lambda *_: scale_watch.cancel())
+    dpi_chip = styled(Gtk.Label(label='Auto' if read('scale', 'auto') == 'auto' else f"{read('scale', 'auto')}%",
+                                valign=Gtk.Align.CENTER), 'chip')
+    scale_box = Gtk.Box(spacing=8)
+    scale_box.add(dpi_chip)
+    scale_box.add(scale_dd)
+    return [group(row('Interface scale', scale_box, 'Adjusts text and UI size'),
+                  row('Resolution and monitors', button('Open', 'xfce4-display-settings'), 'Arrange screens and refresh rate'),
+                  heading='Scale & layout'),
+            group(row('Night light', setting_switch('night'),
                       'Warmer colours in the evening'),
-                  row('Interface scale', dropdown([('auto', 'Automatic'), ('100', '100%'), ('110', '110%'), ('125', '125%'),
-                                                   ('150', '150%'), ('175', '175%'), ('200', '200%')], read('scale', 'auto'),
-                                                  lambda v: retheme('tune', 'scale', v))),
-                  row('Resolution and monitors', button('Open', 'xfce4-display-settings')))]
+                  heading='Colour')]
 
 
-def sound():
+def _volume_channel(title, target, is_source=False):
     scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
-    # Let compact layouts shrink naturally; a fixed 240px scale forced the
-    # Sound page beyond the viewport on 640px and smaller screens.
     scale.set_draw_value(False)
-    # Inside a row the slider only gets its minimum width, which was zero: an unusable dot.
     scale.set_size_request(140, -1)
     scale.set_hexpand(True)
     scale.set_sensitive(False)
+    pct = Gtk.Label(label='—', width_chars=4, xalign=1, valign=Gtk.Align.CENTER)
+    slider_box = Gtk.Box(spacing=8, hexpand=True)
+    slider_box.pack_start(scale, True, True, 0)
+    slider_box.pack_end(pct, False, False, 0)
     mute = Gtk.Switch(sensitive=False, valign=Gtk.Align.CENTER)
-    output = row('Output volume', scale, 'Looking for a sound device\u2026')
+    output = row(title, slider_box, 'Looking for a sound device…')
     note = output.note_label
     scale._destroyed = False
-    state = {'timer': 0, 'busy': False, 'pending': None, 'muted': False}
+    state = {'timer': 0, 'busy': False, 'pending': None, 'muted': False, 'syncing': False}
 
     def on_destroy(*_):
         scale._destroyed = True
@@ -1329,10 +1515,10 @@ def sound():
                 dispatch(nxt)
 
         def apply(value=level):
-            if float(value) > 0 and state['muted']:   # moving the slider unmutes, or it seems to do nothing
+            if float(value) > 0 and state['muted']:
                 state['muted'] = False
-                run('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '0')
-            run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', value)
+                run('wpctl', 'set-mute', target, '0')
+            run('wpctl', 'set-volume', target, value)
         later(apply, done, owner=scale)
 
     def flush():
@@ -1347,37 +1533,80 @@ def sound():
         return False
 
     def on_changed(_s):
-        if scale.get_value() > 0:
+        if state['syncing']:
+            return
+        if scale.get_value() > 0 and mute.get_active():
+            state['syncing'] = True
             mute.set_active(False)
-        note.set_text(f'{round(scale.get_value())}%')
+            state['syncing'] = False
+            state['muted'] = False
+        pct.set_text(f'{round(scale.get_value())}%')
         if state['timer']:
             GLib.source_remove(state['timer'])
         state['timer'] = GLib.timeout_add(50, flush)
 
     def on_mute(widget, _pspec):
+        if state['syncing']:
+            return
         muted = widget.get_active()
         state['muted'] = muted
         state_ = '1' if muted else '0'
-        later(lambda: run('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', state_), lambda _r: None, owner=scale)
+        later(lambda: run('wpctl', 'set-mute', target, state_), lambda _r: None, owner=scale)
 
     def fill(parts):
+        if len(parts) < 2 or parts[0] != 'Volume:':
+            note.set_text('No microphone found' if is_source else 'No sound device found')
+            return
         try:
             level = float(parts[1])
-        except (IndexError, ValueError):
-            note.set_text('No sound device found')
+        except ValueError:
+            note.set_text('No microphone found' if is_source else 'No sound device found')
             return
-        scale.set_value(level * 100)
-        note.set_text(f'{round(level * 100)}%')
+        shown = min(100, round(level * 100))
+        state['syncing'] = True
+        scale.set_value(shown)
+        pct.set_text(f'{shown}%')
+        note.set_text('Muted' if '[MUTED]' in parts else 'Ready')
         muted = '[MUTED]' in parts
         state['muted'] = muted
         mute.set_active(muted)
+        state['syncing'] = False
         scale.set_sensitive(True)
         mute.set_sensitive(True)
         scale.connect('value-changed', on_changed)
         mute.connect('notify::active', on_mute)
 
-    later(lambda: run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@').split(), fill, owner=scale)
-    return [group(output, row('Mute', mute), heading='Output')]
+    later(lambda: run('wpctl', 'get-volume', target).split(), fill, owner=scale)
+    mute_label = 'Mute microphone' if is_source else 'Mute'
+    return group(output, row(mute_label, mute), heading='Input' if is_source else 'Output')
+
+
+def sound():
+    groups = [_volume_channel('Output volume', '@DEFAULT_AUDIO_SINK@', False),
+              _volume_channel('Input volume', '@DEFAULT_AUDIO_SOURCE@', True)]
+    if _has_blueman():
+        groups.append(group(row('Bluetooth devices', button('Open', 'blueman-manager'), 'Pair and manage audio devices'),
+                            heading='Bluetooth'))
+    elif shutil.which('bluetoothctl'):
+        bt_switch = Gtk.Switch(sensitive=False, valign=Gtk.Align.CENTER)
+        bt_row = row('Bluetooth', bt_switch, 'Checking adapter…')
+        def fill_bt(out):
+            if 'Powered: yes' in out:
+                bt_switch.set_active(True)
+                bt_row.note_label.set_text('On')
+            elif 'Powered: no' in out:
+                bt_switch.set_active(False)
+                bt_row.note_label.set_text('Off')
+            else:
+                bt_row.note_label.set_text('No Bluetooth adapter found')
+                return
+            bt_switch.set_sensitive(True)
+            bt_switch.connect('notify::active', lambda sw, *_: later(
+                lambda: run('bluetoothctl', 'power', 'on' if sw.get_active() else 'off'),
+                lambda *_: bt_row.note_label.set_text('On' if sw.get_active() else 'Off'), owner=bt_row))
+        later(lambda: run('bluetoothctl', 'show'), fill_bt, owner=bt_row)
+        groups.append(group(bt_row, heading='Bluetooth'))
+    return groups
 
 
 def signal_icon(network):
@@ -1445,8 +1674,8 @@ class WifiPanel(Gtk.Box):
     def scan_failed(self, _error):
         self.probing = False
         self.scan.set_label('Scan')
-        self.scan.set_sensitive(True)
         usable = bool(self.state and self.state['available'] and self.state['hardware'])
+        self.scan.set_sensitive(usable and bool(self.state and self.state['enabled']))
         self.radio.set_sensitive(usable)
         self.summary.set_text('Could not read Wi-Fi networks. Press Scan to try again.')
 
@@ -1461,7 +1690,7 @@ class WifiPanel(Gtk.Box):
         self.radio.set_sensitive(usable)
         self.scan.set_sensitive(usable and state['enabled'])
         active = next((n['ssid'] for n in state['networks'] if n['active']), '')
-        if state['error'] and not state['available']:
+        if state['error']:
             note = state['error']
         elif not state['available']:
             note = 'No Wi-Fi adapter found. A driver may be available in Update & Security.'
@@ -1485,7 +1714,12 @@ class WifiPanel(Gtk.Box):
         self.summary.set_text(f'Turning Wi-Fi {target}\u2026')
         self.expanded = None
 
-        def done(_result):
+        def done(result):
+            if isinstance(result, tuple) and result[0] != 0:
+                self.radio.set_sensitive(True)
+                self.summary.set_text(result[2].strip() if len(result) > 2 and result[2].strip() else 'Could not change Wi-Fi state.')
+                self.refresh()
+                return
             self.refresh(rescan=target == 'on')
             self.changed()
             if target == 'on':          # the adapter needs a few seconds before it sees networks
@@ -1499,7 +1733,7 @@ class WifiPanel(Gtk.Box):
     def render(self, force=False):
         state = self.state
         signature = (state['enabled'], self.expanded, self.busy, tuple(self.messages.items()),
-                     tuple((n['ssid'], n['active'], n['signal'] // 25, n['security'], n['ssid'] in state['saved'])
+                     tuple((n['ssid'], n['active'], n['signal'] // 25, n['security'], state['saved'].get(n['ssid'], ''))
                            for n in state['networks']))
         if signature == self.shown and not force:
             return
@@ -1589,10 +1823,14 @@ class WifiPanel(Gtk.Box):
         entries = Gtk.Box(spacing=6)
         name = Gtk.Entry(placeholder_text='Network name', hexpand=True)
         secret = Gtk.Entry(placeholder_text='Password (empty if open)', visibility=False, hexpand=True)
+        secret.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, 'view-reveal-symbolic')
+        secret.connect('icon-press', lambda entry, *_: entry.set_visibility(not entry.get_visibility()))
 
         def submit():
-            if name.get_text():
-                self.join(name.get_text(), secret.get_text(), hidden=True)
+            ssid = name.get_text().strip()
+            if ssid:
+                self.join(ssid, secret.get_text(), hidden=True)
+        name.connect('activate', lambda *_: submit())
         secret.connect('activate', lambda *_: submit())
         entries.add(name)
         entries.add(secret)
@@ -1647,6 +1885,7 @@ class WifiPanel(Gtk.Box):
             self.busy = None
             if result[0] != 0:
                 self.messages[ssid] = netctl.explain(result[2])
+            self.render(force=True)
             self.refresh()
             self.changed()
         def failed(_error):
@@ -1810,7 +2049,6 @@ def personalize():
                                       read('surface-style', 'glass-hybrid'),
                                       lambda v: debounced_spawn('theme-style', ('meowos-theme', 'style',
                                                                 'glass' if v == 'glass-hybrid' else 'neu')))),
-        row('Custom colour', picker),
         row('Glass coverage', choice('glass', [('standard', 'Standard'), ('full', 'All apps')]),
             'All apps is heavier and can tint pictures'),
         row('Focus blur', toggle('focus_blur')),
@@ -1826,7 +2064,7 @@ def personalize():
     # Without 3D graphics these have no visible effect: show that instead of a live-looking switch.
     if read('software-render') == '1':
         def grey_out(widget):
-            if getattr(widget, 'title', None) in ('Animations', 'Glass coverage', 'Focus blur'):
+            if getattr(widget, 'title', None) in ('Animations', 'Reduce motion', 'Glass coverage', 'Focus blur'):
                 widget.set_sensitive(False)
                 widget.set_tooltip_text('Needs 3D graphics, which this computer does not have')
             elif isinstance(widget, Gtk.Container):
@@ -1840,15 +2078,16 @@ def personalize():
                     if read('software-render') == '1' else 'Blur behind title bars, menus and the desktop bars')
     frosted = setting_switch('frosted')
     frosted.set_sensitive(read('software-render') != '1')
+    accent_row = Gtk.Box(spacing=10)
+    accent_row.pack_start(swatches, True, True, 0)
+    accent_row.pack_end(picker, False, False, 0)
     looks = group(theme_cards(), row('Frosted glass', frosted, frosted_note),
-                  row('Accent colour', swatches), wallpaper_cards())
-    main = group(
-                 power_mode_row())
+                  row('Accent colour', accent_row), wallpaper_cards())
     desktop = group(look, windows, top_bar, dock,
                     row('Control center tiles', button('Edit…', 'meowos-dock', '--tiles')),
                     heading='Desktop')
     backup = group(expander('Backup and reset', *backup_rows()))
-    return [preview, looks, main, desktop, backup]
+    return [preview, looks, desktop, backup]
 
 
 APP_FILTERS = (('all', 'All'), ('removable', 'Can uninstall'), ('system', 'System'), ('appimage', 'Portable'))
@@ -1903,14 +2142,15 @@ def apps():
                     os.remove(entry)
                 else:
                     result = subprocess.run(meowos_updates.helper_command('remove', package),
-                                            capture_output=True, text=True, errors='replace')
+                                            capture_output=True, text=True, errors='replace', timeout=180)
                     if result.returncode in (126, 127):
                         return 'Permission was not given, so nothing changed.'
                     if result.returncode:
                         found = [line[6:] for line in result.stdout.splitlines() if line.startswith('error:')]
-                        return (found or ['The app could not be removed.'])[0]
+                        return (found or [result.stderr.strip() or 'The app could not be removed.'])[0]
                 # Here, not in done(): the page is rebuilt while packages are being removed.
-                meowos_apps.remove_leftovers(entry)
+                if kind != 'appimage':
+                    meowos_apps.remove_leftovers(entry)
             except OSError as error:
                 return str(error)
             return ''
@@ -1930,13 +2170,13 @@ def apps():
                 detail = 'Your own documents are kept.'
             if ask(window, f'Uninstall {name}?', detail):
                 item.note_label.set_text('Removing…')
-                later(work, done, on_error=lambda error: done(str(error)))
+                later(work, done, owner=box, on_error=lambda error: done(str(error)))
             else:
                 reset()
 
         button.set_sensitive(False)
         if kind == 'package':
-            later(lambda: meowos_apps.removal_plan(package), confirm,
+            later(lambda: meowos_apps.removal_plan(package), confirm, owner=box,
                   on_error=lambda error: done(str(error)))
         else:
             confirm(([], ''))
@@ -1960,9 +2200,18 @@ def apps():
     box.section, box.rows = '', []
     box._destroyed = False
     box.connect('destroy', lambda *_: setattr(box, '_destroyed', True))
+    toolbar = Gtk.Box(spacing=10)
     chips = segments(APP_FILTERS, app_filter, choose)
     chips.set_halign(Gtk.Align.START)
-    box.add(chips)
+    app_search = Gtk.SearchEntry(placeholder_text='Filter apps…', width_chars=16)
+    def on_app_search(*_):
+        q = app_search.get_text().strip().lower()
+        for item in box.rows:
+            refilter(item, q)
+    app_search.connect('search-changed', on_app_search)
+    toolbar.pack_start(chips, True, True, 0)
+    toolbar.pack_end(app_search, False, False, 0)
+    box.add(toolbar)
     loading = row('Loading applications…', note='Reading the installed application list')
     box.add(loading)
 
@@ -2131,7 +2380,6 @@ class UpdatePage(Gtk.Box):
         self.generation += 1
         generation = self.generation
         self.message = message
-        self.read_at = time.monotonic()
         if message != 'Checked just now.':
             self.status.set_text(message)
 
@@ -2146,6 +2394,7 @@ class UpdatePage(Gtk.Box):
 
         def show(found):
             if generation == self.generation:
+                self.read_at = time.monotonic()
                 self.fill(message, *found)
 
         def failed(_error):
@@ -2198,6 +2447,9 @@ class UpdatePage(Gtk.Box):
                                  expander('Show the list', *rows)))
         if unsupported:
             self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
+        if not unread and not upgrades and not drivers and not unsupported:
+            self.lists.add(group(row("You're up to date", styled(Gtk.Label(label='All good', valign=Gtk.Align.CENTER), 'chip', 'chip-ok'),
+                                     'No pending software updates or missing drivers.')))
         self.lists.show_all()
 
     def run(self, message, *arguments):
@@ -2255,8 +2507,14 @@ class UpdatePage(Gtk.Box):
             code, error = 1, str(problem)
         if code in (126, 127):
             error = 'Permission was not given, so nothing changed.'
+        elif code == 3:
+            error = error or 'No internet connection or package server unreachable.'
+        elif code == 4:
+            error = error or 'Another package manager is currently running.'
+        elif code == 5:
+            error = error or 'Not enough free disk space to complete this update.'
         done = 'Checked just now.' if arguments[0] == 'check' else 'Installation finished.'
-        GLib.idle_add(self.finish, done if code == 0 else error or 'Something went wrong. Try again.')
+        GLib.idle_add(self.finish, done if code == 0 else error or 'Something went wrong. Try again.', code == 0)
 
     def pulse(self):
         if not self._destroyed:
@@ -2267,14 +2525,14 @@ class UpdatePage(Gtk.Box):
         if self._destroyed:
             return False
         try:
-            self.progress.set_fraction(float(percent) / 100)
+            self.progress.set_fraction(max(0.0, min(1.0, float(percent) / 100)))
             self.heard_at = time.monotonic()
         except ValueError:
             return False
         self.status.set_text(('Downloading: ' if stage == 'dlstatus' else 'Installing: ') + text)
         return False
 
-    def finish(self, message):
+    def finish(self, message, ok=True):
         if self._destroyed:
             return False
         self.busy = False
@@ -2285,7 +2543,10 @@ class UpdatePage(Gtk.Box):
         self.setup.set_sensitive(True)
         self.lists.set_sensitive(True)
         self.progress.hide()
-        self.refresh(message)
+        if ok:
+            self.refresh(message)
+        else:
+            self.status.set_text(message)
         return False
 
 
@@ -2306,23 +2567,25 @@ NAVIGATION = [p for p in PAGES if p[0] not in PARENTS]
 
 # Every setting, for the sidebar search: page -> what can be changed or done there.
 INDEX = {
-    'accounts': ['Display name', 'Photo', 'Password', 'Lock screen', 'Sign out or shut down'],
-    'about': ['Device name', 'Operating system', 'Processor', 'Memory', 'Storage', 'Kernel'],
-    'power': ['Power mode', 'Power and battery', 'Up time'],
+    'home': ['Home', 'Overview', 'Quick settings'],
+    'system': ['System', 'Display', 'Sound', 'Bluetooth', 'Power and battery', 'About'],
+    'accounts': ['Display name', 'Photo', 'Password', 'Lock screen', 'Sign out or shut down', 'Privacy', 'Recent files', 'Telemetry'],
+    'about': ['Device name', 'Operating system', 'Processor', 'Memory', 'Storage', 'Kernel', 'Copy specifications'],
+    'power': ['Battery', 'Power mode', 'Power and battery', 'Up time'],
     'display': ['Night light', 'Interface scale', 'Resolution and monitors'],
-    'sound': ['Output volume', 'Mute'],
-    'network': ['Wi-Fi', 'Internet', 'Advanced network settings'],
-    'personalize': ['Theme', 'Accent colour', 'Wallpaper', 'Power mode', 'Surface style', 'Custom colour', 'Corners',
-                    'Panel opacity', 'Frosted glass', 'Glass coverage', 'Focus blur', 'Pointer size', 'Window buttons', 'Height', 'Date and clock position',
-                    'Show date', '24-hour clock', 'Show seconds', 'Week starts on', 'Dock size', 'Alignment',
-                    'Floating dock', 'Animations', 'Reduce motion', 'Control center tiles', 'Export your setup', 'Import a setup',
-                    'Reset to defaults'],
-    'apps': ['Uninstall apps'],
+    'sound': ['Output volume', 'Input volume', 'Microphone', 'Mute', 'Bluetooth'],
+    'network': ['Wi-Fi', 'Internet', 'Hidden network', 'Advanced network settings'],
+    'personalize': ['Theme', 'Accent colour', 'Wallpaper', 'Surface style', 'Custom colour', 'Corners',
+                    'Panel opacity', 'Frosted glass', 'Glass coverage', 'Focus blur', 'Pointer size', 'Window buttons',
+                    'Top bar and clock', 'Height', 'Date and clock position', 'Show date', '24-hour clock', 'Show seconds',
+                    'Week starts on', 'Dock', 'Dock size', 'Alignment', 'Floating dock', 'Animations', 'Reduce motion',
+                    'Control center tiles', 'Backup and reset', 'Export your setup', 'Import a setup', 'Reset to defaults'],
+    'apps': ['Uninstall apps', 'Filter apps'],
     'update': ['Complete setup', 'Software updates', 'Secure Boot'],
 }
 # The top bar's own button on each page: (label, command); no command means reload the page.
-PAGE_ACTIONS = {'about': ('Task Manager', ('meowos-tasks',)), 'network': ('Refresh', ()), 'sound': ('Refresh', ()),
-                'apps': ('Refresh', ())}
+PAGE_ACTIONS = {'about': ('Task Manager', ('meowos-tasks',)), 'display': ('Refresh', ()),
+                'network': ('Refresh', ()), 'sound': ('Refresh', ()), 'power': ('Refresh', ()), 'apps': ('Refresh', ())}
 CONTENT_WIDTH = 820
 MINI_SIDEBAR = 56
 SIDEBAR_STATE = os.path.join(CONF, 'settings-sidebar')
@@ -2383,6 +2646,7 @@ class Window(Gtk.ApplicationWindow):
         self.search = Gtk.SearchEntry(placeholder_text='Find a setting', width_chars=10, no_show_all=True)
         styled(self.search, 'side-search')
         self.search.connect('search-changed', lambda *_: self.search_all())
+        self.search.connect('key-press-event', self._on_search_key)
         side.add(self.search)
         self.find_button = Gtk.Button.new_from_icon_name('edit-find-symbolic', Gtk.IconSize.MENU)
         self.find_button.set_tooltip_text('Search all settings')
@@ -2391,11 +2655,20 @@ class Window(Gtk.ApplicationWindow):
         self.find_button.connect('clicked', lambda *_: (self.set_collapsed(False), self.search.grab_focus()))
         styled(self.find_button, 'flat')
         side.add(self.find_button)
-        self.results = Gtk.ListBox(no_show_all=True)
+        self.results = Gtk.ListBox()
+        self.results_scroller = Gtk.ScrolledWindow(
+            hscrollbar_policy=Gtk.PolicyType.NEVER,
+            vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+            max_content_height=320,
+            propagate_natural_height=True,
+            no_show_all=True,
+        )
+        self.results_scroller.add(self.results)
+        self.results.show_all()
         self._results_ready = False
         self._search_query = ''
         self.results.connect('row-activated', self.open_result)
-        side.add(self.results)
+        side.pack_start(self.results_scroller, False, False, 0)
 
         self.side = Gtk.ListBox()
         self.stack = Gtk.Stack(transition_duration=TOKENS['page.switch'].duration_ms)
@@ -2561,25 +2834,57 @@ class Window(Gtk.ApplicationWindow):
             item._meowos_text.set_visible(not small)
             item.get_child().set_halign(Gtk.Align.CENTER if small else Gtk.Align.FILL)
 
+    def _on_search_key(self, _entry, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.search.set_text('')
+            selected = self.side.get_selected_row()
+            if selected:
+                selected.grab_focus()
+            return True
+        if event.keyval in (Gdk.KEY_Down, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            for child in self.results.get_children():
+                if child.get_visible() and getattr(child, 'key', None):
+                    if event.keyval == Gdk.KEY_Down:
+                        self.results.select_row(child)
+                        child.grab_focus()
+                    else:
+                        self.open_result(self.results, child)
+                    return True
+        return False
+
     def search_all(self):
         query = self.search.get_text().strip().lower()
         self._search_query = query
         if not self._results_ready:
             labels = {p[0]: p[1] for p in PAGES}
             for key, names in INDEX.items():
+                page_label = labels.get(key, key.title())
                 for name in names:
                     item = Gtk.ListBoxRow()
                     item.key, item.name = key, name
-                    item._search_key = name.lower()
-                    text = Gtk.Label(label=f'{name}  ·  {labels[key]}', xalign=0, ellipsize=Pango.EllipsizeMode.END)
+                    item._search_key = f'{name} {page_label}'.lower()
+                    text = Gtk.Label(label=f'{name}  ·  {page_label}', xalign=0, ellipsize=Pango.EllipsizeMode.END)
                     item.add(text)
                     item.set_tooltip_text(text.get_text())
                     item.show_all()
                     self.results.add(item)
-            self.results.set_filter_func(lambda r: bool(self._search_query) and self._search_query in r._search_key)
+            empty = Gtk.ListBoxRow(selectable=False, activatable=False)
+            empty.key = None
+            empty._search_key = ''
+            empty.add(styled(Gtk.Label(label='No matching settings', xalign=0), 'note'))
+            empty.show_all()
+            self._search_empty = empty
+            self.results.add(empty)
+            self.results.set_filter_func(lambda r: bool(self._search_query) and r.key is not None and self._search_query in r._search_key)
             self._results_ready = True
         self.results.invalidate_filter()
-        self.results.set_visible(bool(query))
+        has_match = bool(query) and any(
+            getattr(r, 'key', None) is not None and query in r._search_key
+            for r in self.results.get_children()
+        )
+        if hasattr(self, '_search_empty'):
+            self._search_empty.set_visible(bool(query) and not has_match)
+        self.results_scroller.set_visible(bool(query))
         self.side.set_visible(not query)
 
     def open_result(self, _list, item):
@@ -2701,7 +3006,9 @@ class App(Gtk.Application):
                 if f is None:
                     return
                 name = f.get_basename()
-                if name not in ('applied', 'applied-style', 'surface-style', 'accent', 'wallpaper.json', 'mode'):
+                if name not in ('applied', 'applied-style', 'surface-style', 'accent', 'wallpaper.json',
+                                'wallpaper-live', 'mode', 'settings.json', 'display-name',
+                                'profile-active', 'power-report'):
                     return
                 _invalidate_theme_cache()
                 if self.window and not self.window._destroyed:
@@ -2716,7 +3023,8 @@ class App(Gtk.Application):
             self.watch.connect('changed', on_conf_changed)
             self.window = Window(self)
         arguments = line.get_arguments()[1:]
-        self.window.select(arguments[0] if arguments else 'home')
+        target = arguments[0] if arguments else (self.window.current or 'home')
+        self.window.select(target)
         self.window.present()
         selected = self.window.side.get_selected_row()
         if selected:                # or the search box takes focus and hides its hint

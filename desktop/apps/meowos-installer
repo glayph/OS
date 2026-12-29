@@ -36,9 +36,11 @@ class Installer(Gtk.Window):
         box.add(self.title_label)
         self.version_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
         self.about_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
+        self.file_label = Gtk.Label(label=name, xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
+        self.file_label.set_opacity(0.65)
         box.add(self.version_label)
         box.add(self.about_label)
-        box.add(Gtk.Label(label=name, xalign=0, wrap=True, max_width_chars=46))
+        box.add(self.file_label)
         self.folder = self.shortcut = None
         if self.kind == 'appimage':
             box.add(Gtk.Label(label='Install location', xalign=0))
@@ -85,8 +87,11 @@ class Installer(Gtk.Window):
         actions.add(self.open_button)
         box.add(actions)
         self.busy = False
+        self.pulse = 0
+        self.set_default_size(420, -1)
         self.connect('delete-event', lambda *_: self.busy)
-        self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
+        self.connect('destroy', lambda *_: (setattr(self, '_destroyed', True),
+                                            self.pulse and GLib.source_remove(self.pulse)))
         if not self.kind:
             self.status.set_text('Snap files are not supported on this system.' if lower.endswith('.snap') else
                                  'This file cannot be installed here. Windows programs (.exe, .msi) do not run.')
@@ -109,6 +114,8 @@ class Installer(Gtk.Window):
             return False
         self.app_name = name or os.path.basename(self.path)
         self.title_label.set_markup(f'<b><big>{GLib.markup_escape_text(self.app_name or "Unknown app")}</big></b>')
+        if self.app_name != os.path.basename(self.path):
+            self.file_label.show()
         if version:
             self.version_label.set_text(version)
             self.version_label.show()
@@ -157,9 +164,11 @@ class Installer(Gtk.Window):
                 code, entries = 0, install_user(self.kind, self.path)
             else:
                 command = updates.helper_command('install-file', os.path.abspath(self.path))
-                result = subprocess.run(command, capture_output=True, text=True, errors='replace')
+                result = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=600)
                 code = result.returncode
                 error = next((line[6:] for line in result.stdout.splitlines() if line.startswith('error:')), '')
+                if code and not error and result.stderr.strip():
+                    error = result.stderr.strip().splitlines()[-1]
                 if code in (126, 127):
                     error = 'Permission was not given, so nothing changed.'
                 elif code == 0:
@@ -171,7 +180,11 @@ class Installer(Gtk.Window):
 
     def finish(self, code, error, entries):
         self.busy = False
-        GLib.source_remove(self.pulse)
+        if self.pulse:
+            GLib.source_remove(self.pulse)
+            self.pulse = 0
+        if self._destroyed:
+            return False
         self.bar.hide()
         self.close_button.set_sensitive(True)
         self.close_button.set_label('Close')

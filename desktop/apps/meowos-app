@@ -195,7 +195,13 @@ class Shell(Gtk.Window):
                 except OSError:
                     pass
                 raise
-        self.guard(write)
+        threading.Thread(target=lambda: self._write_prefs_safe(write), daemon=True).start()
+
+    def _write_prefs_safe(self, write):
+        try:
+            write()
+        except (OSError, ValueError) as error:
+            GLib.idle_add(self.status.set_text, f'Failed: {error}')
 
     def on_key(self, _w, event):
         mods = int(event.state & Gtk.accelerator_get_default_mod_mask())
@@ -403,18 +409,33 @@ class Editor(Shell):
         self.title()
 
     def load(self, path):
+        self.status.set_text(f'Opening {os.path.basename(path)}…')
+
         def read():
-            if not os.path.exists(path):
-                return self.set(path, '')
-            with open(path, 'rb') as f:
-                if b'\0' in f.read(8192):
-                    raise OSError('this is not a text file')
-            with open(path, encoding='utf-8', newline='') as f:
-                text = f.read()
-            if '\0' in text:
-                raise OSError('this is not a text file')
+            try:
+                if not os.path.exists(path):
+                    text, error = '', None
+                else:
+                    with open(path, 'rb') as f:
+                        if b'\0' in f.read(8192):
+                            raise OSError('this is not a text file')
+                    with open(path, encoding='utf-8', newline='') as f:
+                        text = f.read()
+                    if '\0' in text:
+                        raise OSError('this is not a text file')
+                    error = None
+            except (OSError, UnicodeError) as problem:
+                text, error = None, problem
+            GLib.idle_add(done, text, error)
+
+        def done(text, error):
+            if error is not None:
+                self.status.set_text(f'Failed: {error}')
+                return False
             self.set(path, text)
-        self.guard(read)
+            return False
+
+        threading.Thread(target=read, daemon=True).start()
 
     def new(self):
         if self.discard():
@@ -749,7 +770,24 @@ class Photos(Shell):
             kind = 'jpeg' if ext in ('.jpg', '.jpeg') else 'png'
             if ext not in ('.jpg', '.jpeg', '.png'):
                 path = free_name(path + '.png')
-            self.guard(lambda: self.original.savev(path, kind, [], []))
+            pixbuf = self.original
+            self.status.set_text(f'Saving {os.path.basename(path)}…')
+
+            def work():
+                try:
+                    pixbuf.savev(path, kind, [], [])
+                    error = None
+                except (OSError, GLib.Error) as problem:
+                    error = problem
+                GLib.idle_add(done, error)
+
+            def done(error):
+                if self._destroyed:
+                    return False
+                self.status.set_text(f'Failed: {error}' if error is not None else f'Saved {os.path.basename(path)}')
+                return False
+
+            threading.Thread(target=work, daemon=True).start()
 
     def wallpaper(self):
         if not self.original:

@@ -16,7 +16,9 @@ from meowos_layout import fit_window_size, is_compact_layout, sidebar_width  # n
 
 CSS = b"""
 .side { padding: 10px 8px; background: alpha(@theme_fg_color, 0.04); }
-.side row { border-radius: 8px; padding: 10px 14px; }
+.side row { border-radius: 8px; padding: 10px 14px; margin: 2px 0; }
+.side row:selected { background: alpha(@theme_selected_bg_color, 0.16); box-shadow: inset 3px 0 0 @theme_selected_bg_color; }
+.side row:selected label { font-weight: 600; }
 .side list { background: transparent; }
 .main { padding: 16px 18px; }
 .main.compact { padding: 8px; }
@@ -480,6 +482,7 @@ class TaskManager(Gtk.ApplicationWindow):
         self.processes.search.set_width_chars(9 if compact else 18)
         for row in self.navigation:
             row._meowos_label.set_visible(not compact)
+            row.get_child().set_halign(Gtk.Align.CENTER if compact else Gtk.Align.FILL)
         for page in (self.processes, self.performance):
             style = page.get_style_context()
             style.add_class('compact') if compact else style.remove_class('compact')

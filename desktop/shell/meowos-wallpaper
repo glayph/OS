@@ -106,8 +106,13 @@ def stop_async(forget=True):
 def set_still(path):
     stop()
     os.makedirs(CONF, exist_ok=True)
-    with open(os.path.join(CONF, 'wallpaper.json'), 'w') as f:
+    target = os.path.join(CONF, 'wallpaper.json')
+    tmp = f'{target}.{os.getpid()}.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(os.path.abspath(path), f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, target)
 
 
 def start_live(path):

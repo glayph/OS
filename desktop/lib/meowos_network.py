@@ -24,13 +24,14 @@ def check_connectivity():
             break
         route_error = error or route_error
     code, nm_state, _ = _run(["nmcli", "-t", "networking", "connectivity", "check"], 4)
-    _, dns_output, _ = _run(["nmcli", "-g", "IP4.DNS,IP6.DNS", "device", "show"], 3)
+    dns_code, dns_output, _ = _run(["nmcli", "-g", "IP4.DNS,IP6.DNS", "device", "show"], 3)
     dns_servers = []
-    for line in dns_output.splitlines():
-        for entry in line.split(" | "):
-            value = entry.replace("\\:", ":").strip()
-            if value:
-                dns_servers.append(value)
+    if dns_code == 0:
+        for line in dns_output.splitlines():
+            for entry in line.split(" | "):
+                value = entry.replace("\\:", ":").strip()
+                if value and value not in dns_servers:
+                    dns_servers.append(value)
     report = {"status": "limited", "message": "Could not verify internet access",
               "detail": "", "route": route,
               "dns_servers": dns_servers,
@@ -95,8 +96,10 @@ def parse_networks(output):
     best = {}
     for line in output.splitlines():
         fields = split_terse(line)
-        if len(fields) != 4 or not fields[3]:
-            continue                                  # hidden networks have no name
+        if len(fields) != 4:
+            continue
+        if not fields[3]:
+            fields[3] = "(Hidden network)"
         in_use, signal, security, ssid = fields
         entry = {"ssid": ssid, "active": in_use.strip() == "*",
                  "signal": int(signal) if signal.isdigit() else 0,
@@ -125,13 +128,15 @@ def saved_profiles(run=_run):
         if len(lines) == len(uuids):
             for uuid, ssid in zip(uuids, lines):
                 if ssid:
-                    saved[split_terse(ssid)[0] if "\\" in ssid else ssid] = uuid
+                    name = split_terse(ssid)[0] if "\\" in ssid else ssid
+                    saved.setdefault(name, uuid)
             return saved
     for uuid in uuids:
         code_ssid, ssid, _ = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
                                   "uuid", uuid], 4)
         if code_ssid == 0 and ssid:
-            saved[split_terse(ssid)[0] if "\\" in ssid else ssid] = uuid
+            name = split_terse(ssid)[0] if "\\" in ssid else ssid
+            saved.setdefault(name, uuid)
     return saved
 
 
@@ -159,10 +164,46 @@ def wifi_snapshot(rescan=False, run=_run):
                                    "--rescan", "yes" if rescan else "auto"], 25)
         if code == 0:
             state["networks"] = parse_networks(output)
+            state["saved"] = saved_profiles(run)
         else:
             state["error"] = error
-        state["saved"] = saved_profiles(run)
     return state
+
+
+def ethernet_snapshot(run=_run):
+    """List wired Ethernet interfaces with state and active connection name."""
+    code, output, _ = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"], 4)
+    if code != 0:
+        return []
+    devices = []
+    for line in output.splitlines():
+        fields = split_terse(line)
+        if len(fields) == 4 and fields[1] == "ethernet":
+            devices.append({
+                "device": fields[0],
+                "state": fields[2],
+                "connection": "" if fields[3] in ("", "--") else fields[3],
+                "connected": fields[2] == "connected",
+            })
+    return devices
+
+
+def airplane_status(run=_run):
+    """True when both Wi-Fi and WWAN radios are disabled."""
+    code, output, _ = run(["nmcli", "-t", "-f", "WIFI,WWAN", "radio", "all"], 4)
+    if code != 0 or not output:
+        return None
+    fields = split_terse(output.splitlines()[0])
+    if len(fields) < 1:
+        return None
+    return all(flag.strip().lower() == "disabled" for flag in fields if flag.strip())
+
+
+def set_airplane(enabled, run=_run):
+    """Enable or disable airplane mode via nmcli radio all."""
+    state = "off" if enabled else "on"
+    code, _, error = run(["nmcli", "radio", "all", state], 6)
+    return code == 0, "" if code == 0 else (error or "Could not update radio state.")
 
 
 def is_enterprise(security):

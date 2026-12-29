@@ -5,6 +5,7 @@ import pwd
 import stat
 import subprocess
 import sys
+import threading
 import time
 
 import gi
@@ -403,12 +404,33 @@ class Greeter:
         width, height = self.screen_size
         return session.cover_surface(path, width, height, [self.area])
 
-    def prepare_picture(self):
-        if self.picture is None:
+    def prepare_picture(self, sync=False):
+        if self.picture is not None:
+            return False
+        if sync:
             try:
                 self.picture = self.desktop_picture()
             except (GLib.Error, TypeError, ZeroDivisionError, OSError) as error:
                 print(f'meowos-greeter: transition picture unavailable: {error}', file=sys.stderr)
+            return False
+        if getattr(self, '_preparing_pic', False):
+            return False
+        self._preparing_pic = True
+
+        def work():
+            pic = None
+            try:
+                pic = self.desktop_picture()
+            except (GLib.Error, TypeError, ZeroDivisionError, OSError) as error:
+                print(f'meowos-greeter: transition picture unavailable: {error}', file=sys.stderr)
+            def done():
+                self._preparing_pic = False
+                if self.picture is None and pic is not None:
+                    self.picture = pic
+                return False
+            GLib.idle_add(done)
+
+        threading.Thread(target=work, daemon=True).start()
         return False
 
     def leave(self):
@@ -416,7 +438,8 @@ class Greeter:
         if self.is_locked:              # unlocking returns to open windows, not to bare wallpaper
             self.start_session(None)
             return
-        self.prepare_picture()
+        if self.picture is None:
+            self.prepare_picture(sync=True)
         if self.picture is not None:
             x, y, width, height = self.area
             self.next_wall.set_from_pixbuf(Gdk.pixbuf_get_from_surface(self.picture, x, y, width, height))
