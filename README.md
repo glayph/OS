@@ -99,7 +99,7 @@ uses a tty login and `startx`, GPT, systemd-boot on UEFI and GRUB on BIOS.
 ## Design and performance
 
 - Inter font, 4 px spacing scale, shared light/dark palette with WCAG contrast tests.
-- Motion: 240 ms open, 160 ms close, 360 ms minimise toward the dock icon; no compositor animation while dragging. See [docs/ANIMATION-SYSTEM.md](docs/ANIMATION-SYSTEM.md).
+- Motion: 120 ms open, 100 ms close, 220 ms minimise toward the dock icon; no compositor animation while dragging. See [docs/ANIMATION-SYSTEM.md](docs/ANIMATION-SYSTEM.md).
 - zram (zstd) instead of disk swap. `eco` runs without a compositor; `balanced` drops blur.
 - Thumbnail cache capped at 32; slow commands run off the UI thread.
 - X11 only. GTK/XFWM cannot restyle apps that draw their own title bars.

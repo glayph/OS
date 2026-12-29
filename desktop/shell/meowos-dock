@@ -252,12 +252,8 @@ def reaction_css(fg, animate):
     .cos scale slider {{ {release} }}
     .cos .cos-flyout button.month-title:focus:not(:hover) {{ background: transparent; }}
     """ + ("""
-    @keyframes cos-bounce { from { -gtk-icon-transform: translateY(0px); } to { -gtk-icon-transform: translateY(-5px); } }
-    .cos .cos-dock button.launching image { animation: cos-bounce 320ms ease-out infinite alternate; }
-    @keyframes cos-wiggle { 0% { -gtk-icon-transform: rotate(0deg); } 30% { -gtk-icon-transform: rotate(-14deg) scale(1.1); }
-                            65% { -gtk-icon-transform: rotate(9deg); } 100% { -gtk-icon-transform: rotate(0deg); } }
-    .cos-context button:hover image, .cos .circle:hover image, .cos .round:hover image,
-    .cos button.qs:hover image { animation: cos-wiggle 360ms ease-out; }
+    @keyframes cos-launching { from { opacity: 1; } to { opacity: 0.4; } }
+    .cos .cos-dock button.launching image { animation: cos-launching 360ms steps(3, end) infinite alternate; }
     """ if animate else "")
 
 
@@ -1101,8 +1097,8 @@ class DockBar:
                 other.get_style_context().add_class('near')
         return False      # the preview's own handlers still run
 
-    def bounce(self, app_id):
-        """Bounces the icon until the app's window replaces the button, or 6 seconds pass."""
+    def mark_launching(self, app_id):
+        """Blinks the icon until the app's window replaces the button, or 6 seconds pass."""
         button = self.buttons.get(app_id)
         if button is None:
             return
@@ -1802,9 +1798,9 @@ class Dock:
                           and b.buttons[app_id].get_style_context().has_class('running') for b in self.bars)
             try:
                 info.launch([], Gdk.Display.get_default().get_app_launch_context())
-                if not running:       # a new window of a running app keeps its button, so no bounce
+                if not running:       # a new window of a running app keeps its button, so nothing blinks
                     for bar in self.bars:
-                        bar.bounce(app_id)
+                        bar.mark_launching(app_id)
             except GLib.Error as error:
                 print('meowos-dock:', error.message, file=sys.stderr)
 

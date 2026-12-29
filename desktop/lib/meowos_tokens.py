@@ -2,7 +2,7 @@
 
 The shell runs them through meowos_motion; desktop/animations/generate_motion.py writes the
 window-manager ones into picom.conf. Change a value here, run the generator, done.
-Style: macOS-like. Unhurried, long soft landings; only window opening springs a little.
+Style: dark-first, 2010-era tactile. Short, decelerating, no visible bounce.
 """
 from typing import NamedTuple
 
@@ -10,16 +10,15 @@ from meowos_curves import CubicBezier, Spring, Steps, linear
 
 CHROME, SURFACE = 0, 1                       # scheduler lanes: lower runs first
 
-OUT = CubicBezier(0.22, 1.0, 0.36, 1.0)      # arrive: quick start, soft landing
+OUT = CubicBezier(0.18, 0.72, 0.24, 1.0)      # arrive: quick start, soft landing
 IN = CubicBezier(0.4, 0.0, 1.0, 1.0)         # leave: accelerate away
 TRAVEL = CubicBezier(0.28, 0.0, 0.22, 1.0)   # minimise / restore across the screen
 SMOOTH = CubicBezier(0.4, 0.0, 0.6, 1.0)     # cross-fades
-SPRINGY = CubicBezier(0.3, 1.25, 0.4, 1.0)  # window open: a light overshoot, like a spring
 BLINK = Steps(3)                             # crisp stepped state changes
 
 SPRINGS = {
-    'snap': Spring(stiffness=1600, damping=76),    # selection highlights
-    'glide': Spring(stiffness=900, damping=60),    # anything a pointer can drag
+    'snap': Spring(stiffness=900, damping=57),    # selection highlights
+    'glide': Spring(stiffness=420, damping=41),    # anything a pointer can drag
 }
 
 
@@ -39,19 +38,19 @@ def _tokens(*items):
 
 TOKENS = _tokens(
     # Windows: drawn by picom (generate_motion.py).
-    Token('window.open', 240, SPRINGY, reduced='fade', lane=SURFACE),
-    Token('window.close', 160, IN, reduced='fade', lane=SURFACE),
-    Token('window.minimize', 360, TRAVEL, lane=SURFACE),
-    Token('window.restore', 320, OUT, lane=SURFACE),
-    Token('menu.open', 140, OUT, reduced='fade'),
-    Token('menu.close', 120, IN, reduced='fade'),
-    Token('toast.enter', 220, OUT, reduced='fade'),
-    Token('toast.exit', 160, IN, reduced='fade'),
+    Token('window.open', 120, OUT, reduced='fade', lane=SURFACE),
+    Token('window.close', 100, IN, reduced='fade', lane=SURFACE),
+    Token('window.minimize', 220, TRAVEL, lane=SURFACE),
+    Token('window.restore', 200, OUT, lane=SURFACE),
+    Token('menu.open', 100, OUT, reduced='fade'),
+    Token('menu.close', 80, IN, reduced='fade'),
+    Token('toast.enter', 160, OUT, reduced='fade'),
+    Token('toast.exit', 120, IN, reduced='fade'),
     # Shell surfaces: drawn through meowos_motion.
-    Token('popup.open', 220, OUT, reduced='fade'),
-    Token('popup.close', 140, IN, reduced='fade'),
-    Token('panel.open', 160, OUT, reduced='fade'),
-    Token('panel.close', 120, IN, reduced='fade'),
+    Token('popup.open', 160, OUT, reduced='fade'),
+    Token('popup.close', 100, IN, reduced='fade'),
+    Token('panel.open', 100, OUT, reduced='fade'),
+    Token('panel.close', 80, IN, reduced='fade'),
     Token('switcher.reveal', 90, linear, reduced='fade'),
     Token('focus.shift', 120, OUT, spring='snap'),
     Token('control.follow', 140, OUT, spring='snap'),
