@@ -37,7 +37,7 @@ THEME_FILES = {
     'mode': r'light|dark|auto',
     'accent': r'#[0-9a-fA-F]{6}',
     'surface-style': r'glass-hybrid|neu-hybrid',
-    'scale': r'100|110|125',
+    'scale': r'auto|100|110|125|150|175|200',
     'cursor-size': r'24|32|48',
     'window-buttons': r'left|right',
 }

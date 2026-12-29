@@ -47,3 +47,13 @@ with tempfile.TemporaryDirectory() as conf:
     prefs.set_display_name('', conf)
     assert prefs.display_name('fallback', conf) == 'fallback'
 print('preferences ok')
+
+# Every interface scale the Settings page offers must survive export and import.
+import tempfile as _tempfile  # noqa: E402
+for _scale in ('auto', '100', '125', '150', '200'):
+    with _tempfile.TemporaryDirectory() as _a, _tempfile.TemporaryDirectory() as _b:
+        prefs.write_text_atomic(os.path.join(_a, 'scale'), _scale + '\n')
+        prefs.import_profile(prefs.export_profile(_a), _b)
+        with open(os.path.join(_b, 'scale')) as _f:
+            assert _f.read().strip() == _scale
+print('scale round trip ok')
