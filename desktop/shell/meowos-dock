@@ -217,7 +217,13 @@ def reaction_css(fg, animate):
     .cos button:active:not(:disabled) {{
         background-image: radial-gradient(circle closest-side, alpha({fg}, 0.28), alpha({fg}, 0.12)); }}
     .cos scale slider {{ {release} }}
-    """
+    .cos .cos-flyout button.month-title:focus:not(:hover) {{ background: transparent; }}
+    """ + ("""
+    @keyframes cos-wiggle { 0% { -gtk-icon-transform: rotate(0deg); } 30% { -gtk-icon-transform: rotate(-14deg) scale(1.1); }
+                            65% { -gtk-icon-transform: rotate(9deg); } 100% { -gtk-icon-transform: rotate(0deg); } }
+    .cos-context button:hover image, .cos .circle:hover image, .cos .round:hover image,
+    .cos button.qs:hover image { animation: cos-wiggle 360ms ease-out; }
+    """ if animate else "")
 
 
 def css(current):
@@ -1766,7 +1772,8 @@ class StartMenu:
     def tile(self, info):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         box.add(self.icon(info, 28))
-        box.add(Gtk.Label(label=title(info), ellipsize=Pango.EllipsizeMode.END,
+        box.add(Gtk.Label(label=title(info), ellipsize=Pango.EllipsizeMode.END, wrap=True, lines=2,
+                          wrap_mode=Pango.WrapMode.WORD_CHAR, justify=Gtk.Justification.CENTER,
                           width_chars=9, max_width_chars=9))
         button = Gtk.Button(tooltip_text=info.get_description() or title(info))
         button.get_style_context().add_class('app')
@@ -3065,7 +3072,7 @@ class Desktop:
         area = monitor_area_at(x, y)
         top_pad = TOPBAR
         x = max(area.x, min(x, area.x + area.width - width))
-        y = max(area.y + top_pad, min(y, area.y + area.height - height))
+        y = max(area.y + top_pad, min(y, area.y + area.height - BAR - height))
         win.set_title('meowos-context')
         popup_motion(win, x, y, from_top=True)
         win.show_all()
@@ -3113,7 +3120,7 @@ class Desktop:
             need = box.get_preferred_height()[1] + box.get_margin_top() + box.get_margin_bottom()
             win.resize(1, 1)
             rest_x, rest_y = win._rest
-            higher = max(area.y + top_pad, min(rest_y, area.y + area.height - need))
+            higher = max(area.y + top_pad, min(rest_y, area.y + area.height - BAR - need))
             if higher != rest_y:
                 win._rest = (rest_x, higher)
                 win.move(rest_x, higher)

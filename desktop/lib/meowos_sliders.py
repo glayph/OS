@@ -212,7 +212,7 @@ class VectorSlider(Gtk.Scale):
             colour = (0.96, 0.96, 0.98, alpha) if dark else (0.11, 0.11, 0.13, alpha)
             draw_volume(cr, self.shown, colour, self.muted)
         cr.restore()
-        cr.set_source_rgba(*self.tint, 1.0)
+        cr.set_source_rgba(*((fg.red, fg.green, fg.blue, 0.2) if self.unavailable else (*self.tint, 1.0)))
         cr.set_line_width(2 if self.has_visible_focus() else 1)
         cr.arc(centre, middle, radius - 1, 0, 2 * math.pi)
         cr.stroke()
