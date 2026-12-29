@@ -2002,8 +2002,7 @@ class Window(Gtk.ApplicationWindow):
         side.add(self.results)
 
         self.side = Gtk.ListBox()
-        self.animate = saved().get('animations', True)
-        self.stack = Gtk.Stack(transition_duration=200 if self.animate else 0)
+        self.stack = Gtk.Stack(transition_duration=200)
         self.built = set()
         for key, label, icon, _build in PAGES:
             scroller = Gtk.ScrolledWindow(
@@ -2224,7 +2223,7 @@ class Window(Gtk.ApplicationWindow):
 
     def transition_to(self, key):
         """Sub-pages slide sideways; top-level pages rise from below."""
-        if not self.animate or not self.current or self.current == key:
+        if not saved()['animations'] or not self.current or self.current == key:
             return Gtk.StackTransitionType.NONE
         if PARENTS.get(key) == self.current:
             return Gtk.StackTransitionType.SLIDE_LEFT
