@@ -1136,6 +1136,7 @@ class Dock:
         self.animations = settings()['animations']
         self.focus_blur = settings()['focus_blur']
         self.glass = settings()['glass']
+        self.frosted = settings()['frosted']
         self.app = app
         self.apps = all_apps()
         self.catalog_cache = None
@@ -1374,9 +1375,9 @@ class Dock:
             self.pins = self.load_pins()
             self.queue()
         if file.get_basename() == 'settings.json':
-            effects = settings()['animations'], settings()['focus_blur'], settings()['glass']
-            if effects != (self.animations, self.focus_blur, self.glass):
-                self.animations, self.focus_blur, self.glass = effects
+            effects = tuple(settings()[key] for key in ('animations', 'focus_blur', 'glass', 'frosted'))
+            if effects != (self.animations, self.focus_blur, self.glass, self.frosted):
+                self.animations, self.focus_blur, self.glass, self.frosted = effects
                 spawn(['meowos-profile', 'start'])
         if file.get_basename() == 'blur-active':
             blur_active(reread=True)

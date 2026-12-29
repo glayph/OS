@@ -16,7 +16,8 @@ OPTIONS = {
     'float': (True, None),
     'animations': (True, None),
     'focus_blur': (False, None),
-    'glass': ('standard', ('off', 'standard', 'full')),
+    'frosted': (True, None),
+    'glass': ('standard', ('off', 'standard', 'full')),     # 'off' is from older versions
     'clock24': (True, None),
     'night': (False, None),
     'dock_align': ('center', ('center', 'left')),
@@ -64,6 +65,10 @@ def clean(data):
                 result[key] = value
         elif isinstance(value, str) and value in allowed:
             result[key] = value
+    # "Glass effect: Off" used to be the way to switch frosted glass off.
+    if result.get('glass') == 'off':
+        result.setdefault('frosted', False)
+        result['glass'] = 'standard'
     return result
 
 

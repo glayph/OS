@@ -54,7 +54,13 @@ still() {
     grep -qs '"animations": *false' "$conf/settings.json"
 }
 
-# Settings > Personalize > Glass effect (off, standard, full) and Focus blur.
+# Settings > Personalize > Frosted glass (on/off), Glass coverage (standard, full) and Focus blur.
+# A file written by an older version says "glass": "off" and has no "frosted" key.
+frosted() {
+    grep -qs '"frosted": *false' "$conf/settings.json" && return 1
+    grep -qs '"frosted": *true' "$conf/settings.json" && return 0
+    [[ $(glass) != off ]]
+}
 glass() {
     local value
     value=$(grep -os '"glass": *"[a-z]*"' "$conf/settings.json" | grep -o '[a-z]*"$')
@@ -152,15 +158,15 @@ case $choice in
         # Blur is the costliest effect: only Balanced has it, and only on real graphics hardware
         # with memory to spare. Performance never draws it.
         edits=()
-        if [[ $choice == smooth ]] || (($(ram_mb) < 3000)) || [[ $(glass) == off ]]; then
-            edits+=(-e 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/')
-            edits+=(-e 's/^([[:space:]]*blur-background)[[:space:]]*=[[:space:]]*true; *\}/\1 = false; }/')
-            edits+=(-e 's/^[[:space:]]*shader[[:space:]]*=.*\.glsl"; *\}/}/')
-            edits+=(-e '/^[[:space:]]*(frame-)?opacity = 0\.[0-9]+;$/d')
-        else
+        if frosted; then
             [[ $(glass) == full ]] || edits+=(-e '/# >all-apps/,/# <all-apps/d')
-            focus || edits+=(-e '/# >focus$/,/# <focus$/d')
+        else                        # only the glass goes: focus blur, shadows and motion stay
+            edits+=(-e 's/blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/g')
+            edits+=(-e '/# >all-apps/,/# <all-apps/d')
+            edits+=(-e 's#^[[:space:]]*shader[[:space:]]*=.*/(title|glass|sidebar)\.glsl"; *\}#}#')
+            edits+=(-e '/^[[:space:]]*(frame-)?opacity = 0\.[0-9]+;$/d')
         fi
+        focus || edits+=(-e '/# >focus$/,/# <focus$/d')
         still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
         base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
         config=$base

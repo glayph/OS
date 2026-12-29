@@ -33,10 +33,11 @@ assert "'/# >all-apps/,/# <all-apps/d'" in profile and "'/# >focus$/,/# <focus$/
 sys.path.insert(0, str(ROOT / 'desktop/lib'))
 import meowos_prefs  # noqa: E402
 assert meowos_prefs.DEFAULTS['glass'] == 'standard' and meowos_prefs.DEFAULTS['focus_blur'] is False
-assert meowos_prefs.clean({'glass': 'bogus'}) == {} and meowos_prefs.clean({'glass': 'off'}) == {'glass': 'off'}
+assert meowos_prefs.clean({'glass': 'bogus'}) == {} and meowos_prefs.clean({'glass': 'off'}) == {'glass': 'standard', 'frosted': False}
 # GDK's shape call had no effect on composited windows, so the shell shapes through Xlib.
 assert 'gdk_win.shape_combine_region(' not in dock and 'class WindowShaper:' in (
     ROOT / 'desktop/lib/meowos_x11.py').read_text(encoding='utf-8')
+assert meowos_prefs.clean({'glass': 'off', 'frosted': True}) == {'glass': 'standard', 'frosted': True}
 print('PASS  focus blur and window shaping contract')
 
 # Only a window's own kind of surface turns to glass (dark text on a light window stays solid),

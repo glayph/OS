@@ -48,5 +48,5 @@ with tempfile.TemporaryDirectory() as temporary:
     assert len(calls) == 3 and all('--backend glx' in call for call in calls), calls
     assert (Path(temporary) / 'meowos/software-render').read_text().strip() == '0'
     quick = (Path(temporary) / 'meowos/picom-smooth.conf').read_text()
-    assert 'duration = 0.084' in quick and 'blur-background = true' not in quick
+    assert 'duration = 0.084' in quick and 'blur-background = true' in quick
 print('power modes: PASS')

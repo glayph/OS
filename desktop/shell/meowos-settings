@@ -39,7 +39,7 @@ ICONS = {
     'Mute': 'audio-volume-muted-symbolic', 'Wi-Fi': 'network-wireless-symbolic',
     'Advanced network settings': 'network-wired-symbolic', 'Theme': 'weather-clear-night-symbolic',
     'Accent colour': 'applications-graphics-symbolic', 'Wallpaper': 'preferences-desktop-wallpaper-symbolic',
-    'Power mode': 'power-profile-balanced-symbolic', 'Control center tiles': 'view-grid-symbolic',
+    'Frosted glass': 'weather-fog-symbolic', 'Power mode': 'power-profile-balanced-symbolic', 'Control center tiles': 'view-grid-symbolic',
     'Style': 'preferences-desktop-appearance-symbolic', 'Windows and pointer': 'input-mouse-symbolic',
     'Top bar and clock': 'preferences-system-time-symbolic', 'Dock': 'view-app-grid-symbolic',
     'Backup and reset': 'document-save-symbolic', 'Device name': 'computer-symbolic',
@@ -1499,7 +1499,7 @@ def personalize():
                                       lambda v: spawn('meowos-theme', 'style',
                                                       'glass' if v == 'glass-hybrid' else 'neu'))),
         row('Custom colour', picker),
-        row('Glass effect', choice('glass', [('off', 'Off'), ('standard', 'Standard'), ('full', 'All apps')]),
+        row('Glass coverage', choice('glass', [('standard', 'Standard'), ('full', 'All apps')]),
             'All apps is heavier and can tint pictures'),
         row('Focus blur', toggle('focus_blur')),
         row('Corners', choice('corners', [('round', 'Round'), ('soft', 'Soft'), ('square', 'Square')])),
@@ -1513,7 +1513,10 @@ def personalize():
 
     preview = styled(Gtk.Box(), 'card', 'feature')
     preview.set_center_widget(desktop_preview(384, 224))
-    looks = group(theme_cards(), row('Accent colour', swatches), wallpaper_cards())
+    frosted_note = ('This computer has no 3D graphics, so the blur cannot be drawn'
+                    if read('software-render') == '1' else 'Blur behind title bars, menus and the desktop bars')
+    looks = group(theme_cards(), row('Frosted glass', setting_switch('frosted'), frosted_note),
+                  row('Accent colour', swatches), wallpaper_cards())
     main = group(
                  row('Power mode', dropdown([('eco', 'Power saver'), ('balanced', 'Balanced'),
                                              ('smooth', 'Performance'), ('auto', 'Automatic')],
@@ -1919,7 +1922,7 @@ INDEX = {
     'sound': ['Output volume', 'Mute'],
     'network': ['Wi-Fi', 'Internet', 'Advanced network settings'],
     'personalize': ['Theme', 'Accent colour', 'Wallpaper', 'Power mode', 'Surface style', 'Custom colour', 'Corners',
-                    'Panel opacity', 'Glass effect', 'Focus blur', 'Pointer size', 'Window buttons', 'Height', 'Date and clock position',
+                    'Panel opacity', 'Frosted glass', 'Glass coverage', 'Focus blur', 'Pointer size', 'Window buttons', 'Height', 'Date and clock position',
                     'Show date', '24-hour clock', 'Show seconds', 'Week starts on', 'Dock size', 'Alignment',
                     'Floating dock', 'Animations', 'Control center tiles', 'Export your setup', 'Import a setup',
                     'Reset to defaults'],
