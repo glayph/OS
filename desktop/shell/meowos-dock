@@ -208,7 +208,8 @@ def reaction_css(fg, animate):
     return f"""
     .cos button, .cos button image {{ {release} }}
     .cos button:hover image {{ -gtk-icon-transform: scale(1.08); }}
-    .cos .cos-dock button:hover image {{ -gtk-icon-transform: scale(1.18); }}
+    .cos .cos-dock button.near image {{ -gtk-icon-transform: scale(1.14); }}
+    .cos .cos-dock button:hover image {{ -gtk-icon-transform: scale(1.30); }}
     .cos button:active, .cos button:active image,
     .cos .cos-dock button:active image {{ {press} }}
     .cos button:active image, .cos .cos-dock button:active image {{ -gtk-icon-transform: scale(0.86); }}
@@ -219,6 +220,8 @@ def reaction_css(fg, animate):
     .cos scale slider {{ {release} }}
     .cos .cos-flyout button.month-title:focus:not(:hover) {{ background: transparent; }}
     """ + ("""
+    @keyframes cos-bounce { from { -gtk-icon-transform: translateY(0px); } to { -gtk-icon-transform: translateY(-7px); } }
+    .cos .cos-dock button.launching image { animation: cos-bounce 320ms ease-out infinite alternate; }
     @keyframes cos-wiggle { 0% { -gtk-icon-transform: rotate(0deg); } 30% { -gtk-icon-transform: rotate(-14deg) scale(1.1); }
                             65% { -gtk-icon-transform: rotate(9deg); } 100% { -gtk-icon-transform: rotate(0deg); } }
     .cos-context button:hover image, .cos .circle:hover image, .cos .round:hover image,
@@ -231,7 +234,7 @@ def css(current):
     surface = surface_style()
     # Frosted glass needs a blurred backdrop: without it, see-through text is unreadable.
     frosted = surface == 'glass-hybrid' and blur_active()
-    alpha = 0.48 if frosted else 0.95 if surface == 'glass-hybrid' else 0.96
+    alpha = 0.42 if frosted else 0.95 if surface == 'glass-hybrid' else 0.96
     chosen = settings()
     solidity = int(chosen['opacity']) / 100
     alpha *= solidity
@@ -243,11 +246,11 @@ def css(current):
     bg = (f'linear-gradient(160deg, rgba({top},{min(alpha + 0.14 * solidity, 0.96):.2f}), '
           f'rgba({base},{alpha}) 45%, rgba({base},{alpha}) 75%, rgba({top},{min(alpha + 0.06 * solidity, 0.95):.2f}))')
     solid = bg
-    rim = 'rgba(255,255,255,0.12)' if dark else 'rgba(255,255,255,0.75)'
+    rim = 'rgba(255,255,255,0.22)' if dark else 'rgba(255,255,255,0.90)'
     fg = palette['fg']
     line = palette['border_subtle']
     hover = palette['bg_hover']
-    shine = 'rgba(255,255,255,0.06)' if dark else 'rgba(255,255,255,0.7)'
+    shine = 'rgba(255,255,255,0.12)' if dark else 'rgba(255,255,255,0.85)'
     tint = accent(current)
     on_tint = palette['accent_fg'] if tint == palette['accent'] else best_foreground(tint)
     css_text = f"""
@@ -1002,8 +1005,30 @@ class DockBar:
         box.add(image)
         box.add(dot)
         button.add(box)
+        button.connect('enter-notify-event', lambda w, _e: self.magnify(w, True))
+        button.connect('leave-notify-event', lambda w, _e: self.magnify(w, False))
         button.connect('clicked', lambda *_: action())
         return button
+
+    def magnify(self, button, on):
+        """The icons beside the hovered one swell too, like a wave along the dock."""
+        row = [b for b in self.head.get_children() + self.items.get_children() if isinstance(b, Gtk.Button)]
+        for other in row:
+            other.get_style_context().remove_class('near')
+        if on and button in row:
+            at = row.index(button)
+            for other in row[max(0, at - 1):at] + row[at + 1:at + 2]:
+                other.get_style_context().add_class('near')
+        return False      # the preview's own handlers still run
+
+    def bounce(self, app_id):
+        """Bounces the icon until the app's window replaces the button, or 6 seconds pass."""
+        button = self.buttons.get(app_id)
+        if button is None:
+            return
+        context = button.get_style_context()
+        context.add_class('launching')
+        GLib.timeout_add(6000, lambda: context.remove_class('launching'))
 
     def place(self):
         area = self.area
@@ -1634,8 +1659,13 @@ class Dock:
         info = self.apps.get(app_id)
         if info:
             self.remember(app_id)
+            running = any(b.buttons.get(app_id) is not None
+                          and b.buttons[app_id].get_style_context().has_class('running') for b in self.bars)
             try:
                 info.launch([], Gdk.Display.get_default().get_app_launch_context())
+                if not running:       # a new window of a running app keeps its button, so no bounce
+                    for bar in self.bars:
+                        bar.bounce(app_id)
             except GLib.Error as error:
                 print('meowos-dock:', error.message, file=sys.stderr)
 

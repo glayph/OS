@@ -54,8 +54,8 @@ def to_dock(trigger, role, start, end, opacity):
 def windows():
     opening = f'''      {{ triggers = [ "open" ];
         var-p = {{ curve = "{c('window.open')}"; duration = {s('window.open')}; start = 0; end = 1; }};
-{centre('0.97 + 0.03 * var-p')}
-        opacity = {{ duration = {s('window.open', 0.75)}; start = 0; end = "window-raw-opacity"; }};
+{centre('0.90 + 0.10 * var-p')}
+        opacity = {{ duration = {s('window.open', 0.5)}; start = 0; end = "window-raw-opacity"; }};
         blur-opacity = "opacity";
         shadow-opacity = "opacity"; }}'''
     closing = f'''      {{ triggers = [ "close" ];

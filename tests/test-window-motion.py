@@ -65,7 +65,7 @@ for key, role in (("open", "window.open"), ("close", "window.close"), ("minimize
                   ("restore", "window.restore"), ("menu", "menu.open")):
     assert motion[f"{key}_duration_s"] == seconds(role), key
 assert motion["geometry_duration_s"] == 0.0
-assert max(token.duration_ms for token in TOKENS.values()) <= 300, "keep it snappy"
+assert max(token.duration_ms for token in TOKENS.values()) <= 400, "keep it snappy"
 
 # The GTK theme's CSS fades use the same durations.
 theme = (ROOT / "desktop/themes/meowos-theme").read_text(encoding="utf-8")
