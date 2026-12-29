@@ -50,6 +50,21 @@ class DockTargetPublisher:
             self.failed = True
             return False
 
+    def flag(self, xid, name, on):
+        """Sets or removes a CARDINAL 1 property that picom rules can match."""
+        if self.connection is None:
+            return
+        try:
+            window = self.connection.create_resource_object('window', int(xid))
+            atom = self.connection.intern_atom(name)
+            if on:
+                window.change_property(atom, Xatom.CARDINAL, 32, [1], X.PropModeReplace)
+            else:
+                window.delete_property(atom)
+            self.connection.flush()
+        except (OSError, ValueError, TypeError, error.XError):
+            self.failed = True
+
     def close(self):
         if self.connection is not None:
             try:

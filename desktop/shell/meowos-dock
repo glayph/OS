@@ -576,7 +576,8 @@ class SnapAssist:
 
     EDGE = 28          # deep enough to reach from a title bar held below the top bar
 
-    def __init__(self, work_area, offer):
+    def __init__(self, work_area, offer, moving=lambda xid, on: None):
+        self.moving = moving           # tells picom to drop blur while a window is dragged or resized
         self.work_area = work_area     # monitor geometry -> the space between its bars
         self.offer = offer             # suggests a window for the space left free
         self.sizes = {}                # xid -> client size at its last geometry change
@@ -668,12 +669,14 @@ class SnapAssist:
         if size != before:         # an edge is being dragged: resizing must never snap
             self.cancel()
             self.resizing = xid
+            self.moving(xid, True)
             GLib.timeout_add(50, self.wait_for_release)
             return
         if self.window is None or self.window.get_xid() != xid:
             self.cancel()
             self.window = window
             self.size = size
+            self.moving(xid, True)
             self.snapped.pop(xid, None)
         if not self.timer:
             self.timer = GLib.timeout_add(16, self.tick)
@@ -683,6 +686,8 @@ class SnapAssist:
         state = self.pointer_state()
         if state is not None and state[2] & Gdk.ModifierType.BUTTON1_MASK:
             return True
+        if self.resizing is not None:
+            self.moving(self.resizing, False)
         self.resizing = None
         return False
 
@@ -760,6 +765,7 @@ class SnapAssist:
 
         found = self.monitor_at(x, y)
         self.timer = 0
+        self.moving(window.get_xid(), False)
         self.window = None
         self.hide_preview()
         if found is None or window.is_minimized():
@@ -861,6 +867,8 @@ class SnapAssist:
         if self.timer:
             GLib.source_remove(self.timer)
             self.timer = 0
+        if self.window is not None:
+            self.moving(self.window.get_xid(), False)
         self.window = None
         self.hide_preview()
 
@@ -1139,7 +1147,8 @@ class Dock:
         self._dock_target_timer = 0
         self._dock_targets = {}
         self.screen = Wnck.Screen.get_default()
-        self.snap_assist = SnapAssist(self.work_area, self.offer_partner)
+        self.snap_assist = SnapAssist(self.work_area, self.offer_partner,
+                                      lambda xid, on: self.target_publisher.flag(xid, '_MEOWOS_MOVING', on))
         self.screen.force_update()
         self.screen.connect('window-opened', self.on_window_opened)
         self.screen.connect('window-closed', self.on_window_closed)
