@@ -60,18 +60,18 @@ or `paint=True`, so its cost is visible at the call site.
 
 | Role | ms | Curve or spring | Reduced motion |
 |---|---|---|---|
-| `window.open` | 120 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
-| `window.close` | 100 | cubic-bezier(0.4, 0, 1, 1) | fade |
-| `window.minimize` | 220 | cubic-bezier(0.28, 0, 0.22, 1) | none |
-| `window.restore` | 200 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
-| `menu.open` | 100 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
-| `menu.close` | 80 | cubic-bezier(0.4, 0, 1, 1) | fade |
-| `toast.enter` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
-| `toast.exit` | 120 | cubic-bezier(0.4, 0, 1, 1) | fade |
-| `popup.open` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
-| `popup.close` | 100 | cubic-bezier(0.4, 0, 1, 1) | fade |
-| `panel.open` | 100 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
-| `panel.close` | 80 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `window.open` | 240 | cubic-bezier(0.3, 1.25, 0.4, 1) | fade |
+| `window.close` | 160 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `window.minimize` | 360 | cubic-bezier(0.28, 0, 0.22, 1) | none |
+| `window.restore` | 320 | cubic-bezier(0.22, 1, 0.36, 1) | none |
+| `menu.open` | 140 | cubic-bezier(0.22, 1, 0.36, 1) | fade |
+| `menu.close` | 120 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `toast.enter` | 220 | cubic-bezier(0.22, 1, 0.36, 1) | fade |
+| `toast.exit` | 160 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `popup.open` | 220 | cubic-bezier(0.22, 1, 0.36, 1) | fade |
+| `popup.close` | 140 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `panel.open` | 160 | cubic-bezier(0.22, 1, 0.36, 1) | fade |
+| `panel.close` | 120 | cubic-bezier(0.4, 0, 1, 1) | fade |
 | `switcher.reveal` | 90 | linear | fade |
 | `focus.shift` | 120 | spring snap | none |
 | `control.follow` | 140 | spring snap | none |
@@ -79,16 +79,18 @@ or `paint=True`, so its cost is visible at the call site.
 | `gesture.settle` | 180 | spring glide | none |
 | `wallpaper.fade` | 300 | cubic-bezier(0.4, 0, 0.6, 1) | fade |
 | `splash.fade` | 160 | cubic-bezier(0.4, 0, 0.6, 1) | fade |
-| `greeter.enter` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `greeter.enter` | 160 | cubic-bezier(0.22, 1, 0.36, 1) | fade |
 | `greeter.error` | 300 | linear | none |
-| `page.switch` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
-| `reveal` | 140 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
-| `control.press` | 60 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
-| `control.release` | 180 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
+| `page.switch` | 160 | cubic-bezier(0.22, 1, 0.36, 1) | fade |
+| `reveal` | 140 | cubic-bezier(0.22, 1, 0.36, 1) | none |
+| `control.press` | 60 | cubic-bezier(0.22, 1, 0.36, 1) | none |
+| `control.release` | 180 | cubic-bezier(0.22, 1, 0.36, 1) | none |
 
 `none` means jump to the end. For spring tokens the duration is nominal; the spring decides.
 After changing window, menu or toast tokens run `python3 desktop/animations/generate_motion.py`
 and update `design-system.json`; `test-window-motion.py` fails otherwise.
+
+The current values follow a macOS-like style, including a slight overshoot on `window.open`.
 
 ## Behaviour
 
@@ -119,6 +121,7 @@ animations by role and lane, frames, dropped, deferred, errors and spring settle
 | CSS and `Gtk.Stack` durations | read from tokens (GTK still runs them) | re-pointed |
 
 Polling timers that do not animate (snap-assist pointer poll, debounces) stay as they were.
+The animated icon frame sequences in Settings run their own 16 ms timer, outside the scheduler.
 
 Rollback: the work is in the commits titled `Motion ...`; `git revert` them newest first.
 Before release: build both ISOs, then on real hardware check open, close, minimise, Alt+Tab,

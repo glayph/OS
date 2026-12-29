@@ -119,13 +119,13 @@ class Driver:
             self._stop()
 
     def _release_idle(self):
+        if not self.scheduler.active:
+            self._stop()                  # first: an idle driver has no leader to keep watched
         for key, (widget, handler) in list(self._watched.items()):
             if not self.scheduler.owns(widget) and widget is not self._leader:
                 del self._watched[key]
                 if widget.handler_is_connected(handler):
                     widget.disconnect(handler)
-        if not self.scheduler.active:
-            self._stop()
 
     def _mapped_owner(self):
         for owner in self.scheduler.owners():
