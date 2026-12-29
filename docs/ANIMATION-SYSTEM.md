@@ -1,0 +1,147 @@
+# Animation system
+
+Stack: X11, XFCE (xfwm4), picom 12.5 with Meow OS patches, and a Python / GTK 3 shell.
+Two renderers, one source of values:
+
+- **picom** draws application windows, menus and notifications.
+- **the shell** draws its own surfaces through `meowos_motion`.
+
+## Layout
+
+```
+desktop/lib/meowos_curves.py          cubic-bezier, steps, analytic spring, velocity-keeping handoff
+desktop/lib/meowos_tokens.py          role -> duration, curve or spring, reduced-motion fallback, lane
+desktop/lib/meowos_motion.py          FrameClock, Scheduler, Governor, Inspector, VelocityTracker (no GTK)
+desktop/lib/meowos_motion_gtk.py      frame source, teardown, settings policy
+desktop/animations/generate_motion.py tokens -> animation blocks in picom.conf
+desktop/animations/meowos-profile     picom variants: animations off, reduce motion, no glass
+tests/test-motion-core.py             engine tests (no display)
+tests/test-motion-gtk.py              driver tests (Xvfb)
+```
+
+## Data flow
+
+```
+                        meowos_tokens.py
+                    (only place with timings)
+                  /                           \
+     generate_motion.py                  meowos_motion.Scheduler <--- Governor
+              |                            ^   ^        |              ^
+         picom.conf                        |   |        | update(value)| frame interval
+              |                            |   |        v              |
+  meowos-profile <--- settings.json ---> Policy |   shell surfaces      |
+              |       software-render           |        |             |
+              v                                 |        v             |
+            picom                     meowos_motion_gtk.Driver --------+
+        (windows, menus,               GdkFrameClock (vsync) of a mapped owner,
+         notifications)                16 ms timer if nothing is drawing; none when idle
+```
+
+## Interfaces
+
+```python
+scheduler.animate(owner, prop, target, role, update,
+                  start=None, velocity=None, done=None, lane=None,
+                  layout=False, shader=False, paint=False)
+scheduler.retarget(owner, prop, target)      # keeps position and speed
+scheduler.cancel(owner, prop)                # no callbacks
+scheduler.cancel_owner(owner)                # teardown
+scheduler.set_mode(FULL | REDUCED | OFF, low_power=None)
+scheduler.tick(now, cadence=0.0)             # seconds; True while work remains
+scheduler.snapshot()                         # counters for debugging
+
+motion.animate(...), motion.fade(window, target, role)    # GTK; widgets are torn down on destroy
+```
+
+`opacity`, `x`, `y` and `scale` need no flag. Anything else must say `layout=True`, `shader=True`
+or `paint=True`, so its cost is visible at the call site.
+
+## Tokens
+
+| Role | ms | Curve or spring | Reduced motion |
+|---|---|---|---|
+| `window.open` | 120 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `window.close` | 100 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `window.minimize` | 220 | cubic-bezier(0.28, 0, 0.22, 1) | none |
+| `window.restore` | 200 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
+| `menu.open` | 100 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `menu.close` | 80 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `toast.enter` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `toast.exit` | 120 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `popup.open` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `popup.close` | 100 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `panel.open` | 100 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `panel.close` | 80 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `switcher.reveal` | 90 | linear | fade |
+| `focus.shift` | 120 | spring snap | none |
+| `control.follow` | 140 | spring snap | none |
+| `workspace.switch` | 180 | spring glide | none |
+| `gesture.settle` | 180 | spring glide | none |
+| `wallpaper.fade` | 300 | cubic-bezier(0.4, 0, 0.6, 1) | fade |
+| `splash.fade` | 160 | cubic-bezier(0.4, 0, 0.6, 1) | fade |
+| `greeter.enter` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `greeter.error` | 300 | linear | none |
+| `page.switch` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
+| `reveal` | 140 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
+| `control.press` | 60 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
+| `control.release` | 180 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
+
+`none` means jump to the end. For spring tokens the duration is nominal; the spring decides.
+After changing window, menu or toast tokens run `python3 desktop/animations/generate_motion.py`
+and update `design-system.json`; `test-window-motion.py` fails otherwise.
+
+## Behaviour
+
+- **Delta time:** `dt` is clamped to 33 ms, so a hitch never skips motion past its path.
+- **Interruption:** springs keep position and velocity; timed curves continue on a Hermite segment.
+- **Priority:** chrome is updated before app surfaces; app drawing waits a frame when half the
+  budget is spent.
+- **Governor:** after 8 late frames in a row, decorative motion is skipped; after 8 more, app-surface
+  motion jumps and chrome runs twice as fast. 60 good frames restore one level.
+- **Settings:** Animations off or software rendering: no motion. Reduce motion: short fades only.
+
+## Debugging
+
+Start a shell process with `MEOWOS_MOTION_DEBUG=1`, then `kill -USR2 <pid>` to print active
+animations by role and lane, frames, dropped, deferred, errors and spring settle times. With it on,
+`motion.driver().scheduler.inspector.at(t)` returns the recorded values at time `t`.
+
+## Removal of the old system
+
+| Old | Now | State |
+|---|---|---|
+| `animate_window`, popup safety timeouts (dock) | `popup.open` / `popup.close` | removed |
+| `fade()` 16 ms timer (switcher, task view) | `panel.*`, `switcher.reveal` | removed |
+| exponential glide (Alt+Tab, sliders) | `focus.shift`, `control.follow` springs | removed |
+| wallpaper `fade_step` | `wallpaper.fade` | removed |
+| splash, power screen, greeter loops | `splash.fade`, `popup.open`, `greeter.*` | removed |
+| hand-written durations in picom.conf | generated blocks | removed |
+| CSS and `Gtk.Stack` durations | read from tokens (GTK still runs them) | re-pointed |
+
+Polling timers that do not animate (snap-assist pointer poll, debounces) stay as they were.
+
+Rollback: the work is in the commits titled `Motion ...`; `git revert` them newest first.
+Before release: build both ISOs, then on real hardware check open, close, minimise, Alt+Tab,
+popups, login, Reduce motion and Animations off, at 60 Hz and a higher refresh rate.
+
+## Tests
+
+| Case | Where |
+|---|---|
+| Same result at 40 to 240 fps | core |
+| Interrupt mid-flight, fling release | core |
+| Retarget and resize during motion | core, gtk |
+| 2 s hitch, sustained low fps, 30 Hz and 144 Hz screens | core |
+| Destroy mid-animation: no callbacks, sources or references | core, gtk |
+| Reduce motion, off, software rendering | core, gtk, test-power |
+
+## Limits
+
+- Window animations belong to picom: no springs or velocity handoff there.
+- `workspace.switch` is defined but unused: xfwm4 has no workspace slide.
+- No shell gesture uses `gesture.settle` yet; the velocity handoff is tested only in the engine.
+- The governor does not lower blur or shadows. That would mean restarting picom, and the project
+  rule is that load and power modes never change what is drawn.
+- `low_power` exists in the scheduler but Battery Saver does not set it, for the same reason.
+- The inspector has no on-screen view.
+- Not measured on real hardware.

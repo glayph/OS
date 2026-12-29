@@ -12,10 +12,7 @@
 
 ### Motion
 
-- Open: 200ms centre-origin scale and opacity ramp with a soft ease-out.
-- Close: 160ms centre-collapse and fade.
-- Minimize: 300ms zoom toward the actual application button in the Dock.
-- Restore: 280ms reverse path from the same Dock button.
+- Window timings: see [ANIMATION-SYSTEM.md](ANIMATION-SYSTEM.md).
 - Geometry animation is removed from normal/dialog windows so pointer-driven move and resize stays immediate. XFWM owns the geometry change.
 - Legacy Picom fading is disabled; per-trigger opacity curves own the animation. This avoids two clocks modifying the same window opacity.
 - Start Menu/Control Center/Dock and preview overlays are excluded from Picom's generic animation rules so GTK's own transitions do not stack with a compositor animation.

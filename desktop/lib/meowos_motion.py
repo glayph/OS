@@ -55,12 +55,13 @@ class Governor:
         self.level = 0
         self._late = self._good = 0
 
-    def observe(self, interval):
+    def observe(self, interval, budget=None):
         if interval <= 0:
             return self.level
-        if interval > self.budget * self.LATE:
+        budget = budget or self.budget
+        if interval > budget * self.LATE:
             self._late, self._good = self._late + 1, 0
-        elif interval < self.budget * self.ON_TIME:
+        elif interval < budget * self.ON_TIME:
             self._late, self._good = 0, self._good + 1
         else:
             self._late = self._good = 0
@@ -256,14 +257,19 @@ class Scheduler:
             self.finish(key)
 
     # -- the frame ---------------------------------------------------------------------------
-    def tick(self, now):
-        """Advances everything to `now` (seconds). Returns True while work remains."""
+    def tick(self, now, cadence=0.0):
+        """Advances everything to `now` (seconds). Returns True while work remains.
+
+        `cadence` is the step of a source slower than the screen (a fallback timer), so that its
+        own pace is not mistaken for late frames.
+        """
         dt, interval = self.clock.step(now)
         inspector = self.inspector
         if interval:
             inspector.frames += 1
-            inspector.dropped += max(0, round(interval / self.governor.budget) - 1)
-            self.governor.observe(interval)
+            budget = max(self.governor.budget, cadence)
+            inspector.dropped += max(0, round(interval / budget) - 1)
+            self.governor.observe(interval, budget)
         began = self.timer()
         if not self._running:
             self.clock.reset()                # idle: the next start must not see a huge step

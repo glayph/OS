@@ -166,9 +166,9 @@ class Driver:
         self._timer_ms = 0
         self.scheduler.clock.reset()
 
-    def _step(self, stamp_us):
+    def _step(self, stamp_us, cadence=0.0):
         self._last = GLib.get_monotonic_time()
-        more = self.scheduler.tick(stamp_us / 1e6)
+        more = self.scheduler.tick(stamp_us / 1e6, cadence)
         self._release_idle()
         return more
 
@@ -187,7 +187,7 @@ class Driver:
         if self._tick:
             self._drop_leader()
         timer = self._timer
-        more = self._step(now)
+        more = self._step(now, FRAME_MS / 1000)
         if not more or self._timer != timer:         # stopped, possibly restarted by a callback
             return False
         if not self._tick:

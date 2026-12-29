@@ -36,7 +36,7 @@ The source of truth is `desktop/themes/design-system.json`. The shell, Settings,
 | XFWM server titlebar | 28px, one universal Light and one Dark decoration |
 | Control target | 28px; lock-screen power actions retain 42px |
 | Start Menu target | 380 × 400px, clamped to work area |
-| Motion | 110 / 180 / 240ms fast/base/slow |
+| Motion | tokens in `desktop/lib/meowos_tokens.py`, see [ANIMATION-SYSTEM.md](ANIMATION-SYSTEM.md) |
 
 ## Layout ownership
 
@@ -56,7 +56,7 @@ The source of truth is `desktop/themes/design-system.json`. The shell, Settings,
 - Start Menu and Control Center use short transitions; changing a setting does not restart the shell.
 - Thumbnail cache is bounded; theme and CSS files are written only when contents change.
 - Eco removes the external compositor; Balanced suppresses background blur; Smooth enables the optional blur/animation profile.
-- When reduced motion is selected, menu and window transitions are disabled.
+- With Reduce motion, menus and windows only fade briefly; nothing travels or scales.
 
 ## Toolkit and new-app compatibility
 

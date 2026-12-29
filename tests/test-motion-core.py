@@ -152,6 +152,16 @@ for _ in range(100):
     slow.governor.observe(1 / 30)
 assert slow.governor.level == 0
 
+# A 16 ms fallback timer on a 144 Hz screen is not late either.
+fast = Scheduler(budget=1 / 144)
+now = 0.0
+for _ in range(6):
+    go(fast, Surface())
+    while fast.active:
+        fast.tick(now, cadence=0.016)
+        now += 0.016
+assert fast.governor.level == 0 and fast.inspector.dropped == 0
+
 # Lanes: chrome is drawn first; app surfaces wait when the frame is already spent.
 order = []
 cost = [0.0]
