@@ -157,6 +157,11 @@ class Thumbnails:
 
     def _grab_active_later(self, xid):
         self.active_timer = 0
+        # Reading a whole window back stalls the shell: never in the middle of a drag.
+        pointer = Gdk.Display.get_default().get_default_seat().get_pointer()
+        if Gdk.get_default_root_window().get_device_position(pointer)[3] & Gdk.ModifierType.BUTTON1_MASK:
+            self.active_timer = GLib.timeout_add(450, self._grab_active_later, xid)
+            return False
         self.grab_xid(xid)
         return False
 

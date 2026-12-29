@@ -104,6 +104,11 @@ focus() {
     grep -qs '"focus_blur": *true' "$conf/settings.json"
 }
 
+wm_shadows() {      # xfwm4 blends these on the processor when there is no GPU
+    for name in show_frame_shadow show_popup_shadow; do
+        xfconf-query -c xfwm4 -p "/general/$name" -n -t bool -s "$1" >/dev/null 2>&1 || true
+    done
+}
 wm() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
 running() { pgrep -x -u "$(id -u)" picom >/dev/null; }
 
@@ -170,9 +175,11 @@ if ((software)) || (($(ram_mb) < 900)); then
     stop_picom
     rm -f "$conf/picom-applied"
     mark_blur 0
+    wm_shadows false
     wm true
     exit 0
 fi
+wm_shadows true
 
 edits=()
 if frosted; then
