@@ -840,12 +840,12 @@ def theme_cards():
         inner.add(canvas(140, 86, draw))
         inner.add(Gtk.Label(label=label))
         item.add(inner)
-        item.set_active(read('mode', 'dark') == key)
+        item.set_active(read('mode', 'light') == key)
         choices[key] = item, item.connect('toggled', lambda w, k=key: w.get_active() and spawn('meowos-theme', k))
         box.add(styled(item, 'choice'))
 
     def follow(*_):                 # the mode can change elsewhere: dock, menu, timer, terminal
-        key = read('mode', 'dark')
+        key = read('mode', 'light')
         if key in choices and not choices[key][0].get_active():
             for item, handler in choices.values():
                 item.handler_block(handler)
