@@ -46,6 +46,8 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 
                 '/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__))]
 import meowos_windows  # noqa: E402
 import meowos_motion_gtk as motion  # noqa: E402
+from meowos_curves import bezier_css  # noqa: E402
+from meowos_tokens import TOKENS  # noqa: E402
 from meowos_layout import consume_theme_request, edge_strut, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
 from meowos_snap import PARTNER, Rect, client_rect, next_zone, rect_for_zone, zone_at  # noqa: E402
@@ -194,14 +196,15 @@ def blur_active(reread=False):
 def reaction_css(fg, animate):
     """Buttons answer the pointer: icons swell on hover and dip on press, with a burst of light.
 
-    The press is quick (60 ms) so that even a short click shows; the release eases back.
+    The press is quick (control.press) so that even a short click shows; the release eases back.
     With animations off the same states appear at once.
     """
-    move = 'cubic-bezier(0.22, 1, 0.36, 1)'
-    release = (f'transition: -gtk-icon-transform 220ms {move}, background-color 180ms {move}, '
-               f'background-image 260ms {move};') if animate else 'transition: none;'
-    press = (f'transition: -gtk-icon-transform 60ms {move}, background-color 60ms {move}, '
-             f'background-image 60ms {move};') if animate else 'transition: none;'
+    move = bezier_css(TOKENS['control.release'].curve)
+    out, down = TOKENS['control.release'].duration_ms, TOKENS['control.press'].duration_ms
+    release = (f'transition: -gtk-icon-transform {out}ms {move}, background-color {out}ms {move}, '
+               f'background-image {out}ms {move};') if animate else 'transition: none;'
+    press = (f'transition: -gtk-icon-transform {down}ms {move}, background-color {down}ms {move}, '
+             f'background-image {down}ms {move};') if animate else 'transition: none;'
     return f"""
     .cos button, .cos button image {{ {release} }}
     .cos button:hover image {{ -gtk-icon-transform: scale(1.08); }}
@@ -246,13 +249,13 @@ def css(current):
     .cos {{ background: transparent; }}
     .cos button {{ background: transparent; border: none; box-shadow: none; text-shadow: none; color: {fg};
                   border-radius: 10px; padding: 0; min-width: 28px; min-height: 28px;
-                  transition: background-color 150ms ease; }}
+                  transition: background-color {TOKENS['control.release'].duration_ms}ms ease; }}
     .cos button:hover, .cos button:focus, .cos flowboxchild:selected {{ background: {hover}; }}
     .cos button:active:not(:checked) {{ background: alpha({fg}, 0.16); }}
 
     .cos-dock {{ background-image: {bg}; background-color: transparent; border: 1px solid {line}; border-radius: 22px; padding: 0 6px;
                 box-shadow: 0 2px 5px rgba(0,0,0,0.18), inset 0 1px 0 {shine};
-                transition: border-radius 180ms ease; }}
+                transition: border-radius {TOKENS['reveal'].duration_ms}ms ease; }}
     .cos-dock.full {{ background-image: {solid}; background-color: transparent; border-radius: 0; border-width: 1px 0 0 0; box-shadow: none; }}
     .cos-dock button {{ min-width: 32px; min-height: 30px; }}
     .cos-dock .clock {{ padding: 0 8px; font-weight: 600; }}
@@ -389,7 +392,7 @@ def css(current):
         css_text += f"""
     .cos-start, .cos-panel, .cos-menu, .cos-context {{ border-color: {rim}; }}
     """
-    css_text += reaction_css(fg, chosen['animations'])
+    css_text += reaction_css(fg, chosen['animations'] and not chosen['reduced_motion'])
     scale = prefs.CORNER_SCALE[chosen['corners']]
     if scale != 1:
         css_text = re.sub(r'border-radius: (\d+)px', lambda m: f'border-radius: {round(int(m[1]) * scale)}px', css_text)
@@ -1096,6 +1099,7 @@ class DockBar:
 class Dock:
     def __init__(self, app):
         self.animations = settings()['animations']
+        self.reduced = settings()['reduced_motion']
         self.focus_blur = settings()['focus_blur']
         self.glass = settings()['glass']
         self.frosted = settings()['frosted']
@@ -1337,9 +1341,9 @@ class Dock:
             self.pins = self.load_pins()
             self.queue()
         if file.get_basename() == 'settings.json':
-            effects = tuple(settings()[key] for key in ('animations', 'focus_blur', 'glass', 'frosted'))
-            if effects != (self.animations, self.focus_blur, self.glass, self.frosted):
-                self.animations, self.focus_blur, self.glass, self.frosted = effects
+            effects = tuple(settings()[key] for key in ('animations', 'reduced_motion', 'focus_blur', 'glass', 'frosted'))
+            if effects != (self.animations, self.reduced, self.focus_blur, self.glass, self.frosted):
+                self.animations, self.reduced, self.focus_blur, self.glass, self.frosted = effects
                 spawn(['meowos-profile', 'start'])
         if file.get_basename() == 'blur-active':
             blur_active(reread=True)
@@ -1693,7 +1697,7 @@ class StartMenu:
         self.holder.pack_start(self.entry, True, True, 0)
         root.add(self.holder)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
-                               transition_duration=200 if settings()['animations'] else 0)
+                               transition_duration=TOKENS['page.switch'].duration_ms if shell_motion() else 0)
         self.stack.add_named(self.home_page(), 'home')
         root.add(self.stack)
         root.add(self.footer())

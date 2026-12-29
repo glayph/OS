@@ -82,6 +82,11 @@ still() {
     grep -qs '"animations": *false' "$conf/settings.json"
 }
 
+# Settings > Taskbar > Reduce motion: windows only fade; nothing travels or scales.
+reduced() {
+    grep -qs '"reduced_motion": *true' "$conf/settings.json"
+}
+
 # Settings > Personalize > Frosted glass (on/off), Glass coverage (standard, full) and Focus blur.
 # A file written by an older version says "glass": "off" and has no "frosted" key.
 frosted() {
@@ -148,7 +153,7 @@ mark_render() {
     local motion=true
     printf '%s\n' "$1" >"$conf/software-render"
     # Every GTK app's page slides, fades and revealers, applied to running apps too.
-    { [[ $1 == 1 ]] || still; } && motion=false
+    { [[ $1 == 1 ]] || still || reduced; } && motion=false
     xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s "$motion" >/dev/null 2>&1 || true
 }
 
@@ -180,6 +185,11 @@ else                        # only the glass goes: focus blur, shadows and motio
 fi
 focus || edits+=(-e '/# >focus$/,/# <focus$/d')
 still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
+if reduced; then
+    edits+=(-e 's/(^|[ \t{])(scale-x|scale-y) = "[^"]*"/\1\2 = "1"/' -e 's/(offset-x|offset-y) = "[^"]*"/\1 = "0"/')
+    edits+=(-e '/preset = /s/duration = [0-9.]+/duration = 0.001/')
+    edits+=(-e '/triggers = \[ "(hide|show)" \]/,/shadow-offset-y/s/duration = [0-9.]+/duration = 0.001/')
+fi
 base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
 config=$base
 if ((${#edits[@]})); then

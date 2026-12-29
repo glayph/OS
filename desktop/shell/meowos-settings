@@ -21,6 +21,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 import meowos_network as netctl  # noqa: E402
+from meowos_tokens import TOKENS  # noqa: E402
 from meowos_network import check_connectivity  # noqa: E402
 from meowos_colors import best_foreground, palette_for  # noqa: E402
 from meowos_layout import fit_window_size, is_compact_layout, sidebar_width  # noqa: E402
@@ -226,7 +227,7 @@ def css(dark):
     .cs levelbar block.empty {{ background: transparent; border: none; }}
     .cs button {{ background: {control}; color: {fg}; border: 1px solid alpha({fg}, 0.13); box-shadow: none;
                  text-shadow: none; border-radius: 4px; padding: 2px 12px; min-height: 26px;
-                 transition: background-color 83ms linear; }}
+                 transition: background-color {TOKENS['control.press'].duration_ms}ms linear; }}
     .cs button:hover {{ background: alpha({fg}, 0.09); }}
     .cs button.flat {{ background: transparent; border-color: transparent; padding: 0 6px; }}
     .cs button.flat:hover, .cs button.flat:checked {{ background: alpha({fg}, 0.09); }}
@@ -327,8 +328,8 @@ def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=Non
     button = styled(Gtk.Button(), 'disclosure')
     button.add(head)
     if animate is None:
-        animate = saved().get('animations', True)
-    revealer = Gtk.Revealer(transition_duration=167 if animate else 0, reveal_child=opened,
+        animate = saved().get('animations', True) and not saved().get('reduced_motion', False)
+    revealer = Gtk.Revealer(transition_duration=TOKENS['reveal'].duration_ms if animate else 0, reveal_child=opened,
                             transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN if animate
                             else Gtk.RevealerTransitionType.NONE)
     inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -2026,7 +2027,7 @@ class Window(Gtk.ApplicationWindow):
         side.add(self.results)
 
         self.side = Gtk.ListBox()
-        self.stack = Gtk.Stack(transition_duration=200)
+        self.stack = Gtk.Stack(transition_duration=TOKENS['page.switch'].duration_ms)
         self.built = set()
         for key, label, icon, _build in PAGES:
             scroller = Gtk.ScrolledWindow(
@@ -2247,7 +2248,7 @@ class Window(Gtk.ApplicationWindow):
 
     def transition_to(self, key):
         """Sub-pages slide sideways; top-level pages rise from below."""
-        if not saved()['animations'] or not self.current or self.current == key:
+        if not saved()['animations'] or saved().get('reduced_motion') or not self.current or self.current == key:
             return Gtk.StackTransitionType.NONE
         if PARENTS.get(key) == self.current:
             return Gtk.StackTransitionType.SLIDE_LEFT

@@ -11,6 +11,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
+from meowos_tokens import TOKENS  # noqa: E402
 from meowos_layout import fit_window_size, is_compact_layout, sidebar_width  # noqa: E402
 
 CSS = b"""
@@ -374,7 +375,8 @@ class TaskManager(Gtk.ApplicationWindow):
         self.compact = None
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name('meowos-tasks')
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
+                               transition_duration=TOKENS['page.switch'].duration_ms)
         self.processes = Processes(self)
         self.performance = Performance()
         self.performance.set_compact(is_compact_layout(initial_width))

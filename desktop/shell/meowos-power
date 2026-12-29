@@ -14,6 +14,7 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 import meowos_motion_gtk as motion  # noqa: E402
+from meowos_tokens import TOKENS  # noqa: E402
 
 # (id, label, icon, commands run in order)
 ACTIONS = (
@@ -50,8 +51,8 @@ def stylesheet(night, composited):
                        min-width: 148px; min-height: 22px; color: {fg}; }}
 #meowos-power button:hover, #meowos-power button:focus {{ background-color: {hover}; outline: none; }}
 #meowos-power button:focus {{ border-color: #4a9eff; }}
-#meowos-power button, #meowos-power button image {{ transition: -gtk-icon-transform 200ms ease,
-    background-color 160ms ease, border-color 160ms ease; }}
+#meowos-power button, #meowos-power button image {{ transition: -gtk-icon-transform {TOKENS['control.release'].duration_ms}ms ease,
+    background-color {TOKENS['control.release'].duration_ms}ms ease, border-color {TOKENS['control.release'].duration_ms}ms ease; }}
 #meowos-power button:hover image, #meowos-power button:focus image {{ -gtk-icon-transform: scale(1.14); }}
 #meowos-power button:active image {{ -gtk-icon-transform: scale(0.9); }}
 #meowos-power label {{ color: {fg}; font-size: 10pt; font-weight: 500; }}

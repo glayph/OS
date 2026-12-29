@@ -61,4 +61,13 @@ with tempfile.TemporaryDirectory() as temporary:
     store.write_text('{"frosted": true}')
     assert len(run('eco')) == len(calls) + 1
     assert not (Path(temporary) / 'meowos/settings.json').read_text().count('false')
+
+    # Reduce motion: windows still fade, but nothing scales or travels.
+    store.write_text('{"reduced_motion": true}')
+    calls = run('start')
+    calm = Path(calls[-1].split('--config ')[1].split()[0]).read_text()
+    lines = [line.strip() for line in calm.splitlines()]
+    assert not [l for l in lines if l.startswith(('scale-x', 'scale-y')) and '"1"' not in l]
+    assert not [l for l in lines if l.startswith(('offset-x', 'offset-y')) and '"0"' not in l]
+    assert 'duration = 0.12' in calm and 'preset = "fly-in"; direction = "up"; duration = 0.001' in calm
 print('power modes: PASS')

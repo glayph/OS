@@ -54,10 +54,22 @@ assert "Gtk.Revealer" not in dock and "add_tick_callback(self.animate)" not in d
 windows = (ROOT / "desktop/shell/meowos_windows.py").read_text(encoding="utf-8")
 assert windows.count("seat.grab(win.get_window()") == 1 and windows.count("grab_when_free(") == 4
 
+# One source of truth: picom.conf and the design system follow desktop/lib/meowos_tokens.py.
+import subprocess
+import sys
+subprocess.run([sys.executable, str(ROOT / "desktop/animations/generate_motion.py"), "--check"], check=True)
+sys.path.insert(0, str(ROOT / "desktop/lib"))
+from meowos_tokens import TOKENS, seconds
 motion = design["motion"]
-assert motion["open_duration_s"] == 0.12
-assert motion["close_duration_s"] == 0.16
-assert motion["minimize_duration_s"] == 0.30
-assert motion["restore_duration_s"] == 0.28
+for key, role in (("open", "window.open"), ("close", "window.close"), ("minimize", "window.minimize"),
+                  ("restore", "window.restore"), ("menu", "menu.open")):
+    assert motion[f"{key}_duration_s"] == seconds(role), key
 assert motion["geometry_duration_s"] == 0.0
+assert max(token.duration_ms for token in TOKENS.values()) <= 300, "keep it snappy"
+
+# The GTK theme's CSS fades use the same durations.
+theme = (ROOT / "desktop/themes/meowos-theme").read_text(encoding="utf-8")
+import re
+used = {int(value) for value in re.findall(r"animation: meowos_fade_in (\d+)ms", theme)}
+assert used == {TOKENS["menu.open"].duration_ms, TOKENS["toast.enter"].duration_ms}, used
 print("window motion / Dock target / Snap Assist integration: PASS")

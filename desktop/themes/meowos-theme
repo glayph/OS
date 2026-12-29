@@ -332,7 +332,7 @@ menu, popover, .popup {
   background-color: $bg_elevated;
   padding: 4px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
-  animation: meowos_fade_in 150ms ease;
+  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 menu menuitem {
   border-radius: 7px;
@@ -367,7 +367,7 @@ menu menuitem:hover { background-color: $bg_hover; }
   border: 1px solid $border_subtle;
   border-radius: 18px;
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.28);
-  animation: meowos_fade_in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 #whiskermenu-window entry {
   border-radius: 999px;
@@ -393,7 +393,7 @@ menu menuitem:hover { background-color: $bg_hover; }
   border-radius: 14px;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.26);
   padding: 10px 14px;
-  animation: meowos_fade_in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: meowos_fade_in 160ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 #XfceNotifyWindow label#summary { font-weight: 700; color: $fg; }
 #XfceNotifyWindow label#body { color: $fg_sec; }
@@ -404,7 +404,7 @@ menu menuitem:hover { background-color: $bg_hover; }
   border-radius: 18px;
   border: 1px solid $border_subtle;
   padding: 16px;
-  animation: meowos_fade_in 180ms ease;
+  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 
 /* Tooltips */
@@ -414,7 +414,7 @@ tooltip, tooltip.background {
   border: 1px solid $border_subtle;
   border-radius: 8px;
   padding: 4px 8px;
-  animation: meowos_fade_in 140ms ease;
+  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 
 /* Compact shared titlebar contract across Meow OS applications. */
