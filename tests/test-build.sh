@@ -76,4 +76,5 @@ if command -v pacman >/dev/null; then
     check "all package names resolve in Arch repositories" pacman -Sp --print-format '%n' "${pk[@]}"
 else echo "SKIP  package names (no pacman on this host)"; fi
 check "release requires a passing QEMU job and valid ISO checksums" python3 tests/test-workflow-release.py
+check "Settings responsiveness and recovery contracts" python3 tests/test-settings-performance.py
 exit $fail
