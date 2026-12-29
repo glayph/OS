@@ -169,14 +169,15 @@ class Scheduler:
         return self._running.get((id(owner), prop))
 
     def animate(self, owner, prop, target, role, update, start=None, velocity=None, done=None,
-                lane=None, layout=False, shader=False):
+                lane=None, layout=False, shader=False, paint=False):
         """Animates owner's `prop` to target. update(value) draws it; done() runs on arrival.
 
         Interrupting a running animation continues from its current value and speed. Properties
-        other than COMPOSITOR need layout=True or shader=True, to keep the cost visible.
+        other than COMPOSITOR need layout=True, shader=True or paint=True (a cairo redraw), to keep
+        the cost visible.
         """
-        if prop not in COMPOSITOR and not (layout or shader):
-            raise ValueError(f'{prop!r} is not compositor-only: pass layout=True or shader=True')
+        if prop not in COMPOSITOR and not (layout or shader or paint):
+            raise ValueError(f'{prop!r} is not compositor-only: pass layout=True, shader=True or paint=True')
         chosen = lookup(role)
         key = (id(owner), prop)
         old = self._running.pop(key, None)

@@ -45,7 +45,9 @@ for package_file in ("build/arch/packages.txt", "build/debian/packages.txt", "in
 assert "def dismiss(window):" in dock and dock.count("dismiss(") == 5     # definition + four popups
 for needle in ("role = 'meowos-popup'", "role = 'meowos-popup-top'"):
     assert needle in picom
-assert "def popup_motion(" in dock and dock.count("popup_motion(") >= 5 and "add_tick_callback(tick)" in dock
+assert "def popup_motion(" in dock and dock.count("popup_motion(") >= 5 and "'popup.open'" in dock and "'popup.close'" in dock
+# One frame source: no surface runs its own animation loop.
+assert "add_tick_callback" not in dock and "fade_step" not in dock
 assert "Gtk.Revealer" not in dock and "add_tick_callback(self.animate)" not in dock
 
 # Alt+Tab and Super+Tab open while their hotkey still holds the keyboard: never close on one refusal.

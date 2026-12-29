@@ -15,6 +15,8 @@ gi.require_version('GdkX11', '3.0')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Gdk, GdkPixbuf, GdkX11, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
+import meowos_motion_gtk as motion
+
 try:
     gi.require_version('Keybinder', '3.0')
     from gi.repository import Keybinder
@@ -77,22 +79,6 @@ def grab_when_free(owner, win, capabilities, give_up=None, owner_events=False):
 
     if attempt():
         GLib.timeout_add(16, attempt)
-
-
-def fade(win, start, end, seconds, done=None):
-    """Ramps a panel's opacity; time based, so a slow machine takes no longer."""
-    began = GLib.get_monotonic_time()
-    win.set_opacity(start)
-
-    def frame():
-        t = min(1.0, (GLib.get_monotonic_time() - began) / (seconds * 1000000))
-        win.set_opacity(start + (end - start) * t)
-        if t < 1:
-            return True
-        if done:
-            done()
-        return False
-    return GLib.timeout_add(16, frame)
 
 
 def refresh_later(owner, win, windows):
@@ -517,9 +503,29 @@ class Switcher:
             shown = self.page()
             self.index = (self.index + delta) % len(self.items)
             if self.index not in shown:
-                self.glide = list(self.cell(self.index))
+                self.jump()
                 refresh_later(self, self.win, [self.items[i] for i in self.page()])
+            else:
+                self.aim()
             self.win.queue_draw()
+
+    def jump(self):
+        """The highlight moves to the selection at once (a new page, a new panel)."""
+        if self.win is not None:
+            motion.driver().cancel(self.win, 'glide_x')
+            motion.driver().cancel(self.win, 'glide_y')
+        self.glide = list(self.cell(self.index))
+
+    def aim(self):
+        """Springs the highlight to the selection; a new choice mid-way keeps its speed."""
+        for axis, name in enumerate(('glide_x', 'glide_y')):
+            def draw(value, axis=axis):
+                self.glide[axis] = value
+                if self.win is not None:
+                    self.win.queue_draw()
+
+            motion.animate(self.win, name, self.cell(self.index)[axis], 'focus.shift', draw,
+                           start=self.glide[axis], paint=True)
 
     def cell(self, index):
         row, column = divmod(index % self.PAGE, self.columns)
@@ -567,7 +573,7 @@ class Switcher:
         grab_when_free(self, win, Gdk.SeatCapabilities.ALL)
         if self.frames:
             GLib.source_remove(self.frames)
-        self.last_frame = self.shown
+        self.revealed = False
         self.frames = GLib.timeout_add(16, self.frame)
 
     def frame(self):
@@ -583,20 +589,10 @@ class Switcher:
         if not mask & Gdk.ModifierType.MOD1_MASK:
             self.commit()
             return False
-        now = GLib.get_monotonic_time()
-        elapsed, self.last_frame = (now - self.last_frame) / 1000000, now
-        if self.animations():
-            self.win.set_opacity(max(0.0, min(1.0, ((now - self.shown) / 1000 - 60) / 90)))
-        target = self.cell(self.index)
-        if abs(target[0] - self.glide[0]) > 0.5 or abs(target[1] - self.glide[1]) > 0.5:
-            # Time based: the highlight takes as long on a slow machine as on a fast one.
-            ease = 1 - math.exp(-elapsed * 28) if self.animations() else 1
-            for axis in (0, 1):
-                self.glide[axis] += (target[axis] - self.glide[axis]) * ease
-            self.win.queue_draw()
-        elif tuple(self.glide) != target:
-            self.glide = list(target)
-            self.win.queue_draw()
+        if not self.revealed and GLib.get_monotonic_time() - self.shown >= 60000:
+            self.revealed = True
+            if self.animations():
+                motion.fade(self.win, 1.0, 'switcher.reveal', start=0.0)
         return True
 
     def draw(self, widget, cr):
@@ -631,7 +627,7 @@ class Switcher:
             index = self.index_at(event.x, event.y)
             if index >= 0 and index != self.index:
                 self.index = index
-                self.win.queue_draw()
+                self.aim()
         return True
 
     def click(self, _widget, event):
@@ -682,8 +678,9 @@ class Switcher:
         if self.win is not None:
             Gdk.Display.get_default().get_default_seat().ungrab()
             win, self.win = self.win, None
+            motion.driver().cancel(win)
             if self.animations() and win.get_opacity() > 0:
-                fade(win, win.get_opacity(), 0, 0.09, win.destroy)
+                motion.fade(win, 0.0, 'panel.close', done=win.destroy)
             else:
                 self.items = []
                 win.destroy()
@@ -746,7 +743,7 @@ class TaskView:
         self.win = win
         self.relayout()
         if self.animations():
-            fade(win, 0, 1, 0.14)
+            motion.fade(win, 1.0, 'panel.open', start=0.0)
         win.show_all()
         self.relayout()
         refresh_later(self, win, self.snapshot_mru)
@@ -1005,7 +1002,7 @@ class TaskView:
                 # The picture on screen stays while it fades; it no longer takes input or redraws.
                 for handler in (self.draw, self.key, self.press, self.drop, self.motion):
                     win.disconnect_by_func(handler)
-                fade(win, 1, 0, 0.11, win.destroy)
+                motion.fade(win, 0.0, 'panel.close', done=win.destroy)
             else:
                 win.destroy()
 

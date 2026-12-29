@@ -45,6 +45,7 @@ from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck  #
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib', 'meowos'),
                 '/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__))]
 import meowos_windows  # noqa: E402
+import meowos_motion_gtk as motion  # noqa: E402
 from meowos_layout import consume_theme_request, edge_strut, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
 from meowos_snap import PARTNER, Rect, client_rect, next_zone, rect_for_zone, zone_at  # noqa: E402
@@ -469,10 +470,6 @@ def clip_to_glass(window, *_):
     return False
 
 
-POPUP_OPEN_MS = 240
-POPUP_CLOSE_MS = 140
-
-
 def shell_motion():
     """Animations are on and graphics hardware draws them (meowos-profile records which)."""
     if not settings()['animations']:
@@ -482,28 +479,6 @@ def shell_motion():
             return f.read().strip() != '1'
     except OSError:
         return True
-
-
-def animate_window(window, duration_ms, frame, done=None):
-    """Calls frame(0..1) once for every frame the screen draws, replacing any earlier motion."""
-    if getattr(window, '_motion', 0):
-        window.remove_tick_callback(window._motion)
-    began = []
-
-    def tick(_widget, clock):
-        now = clock.get_frame_time()
-        if not began:       # time starts at the first frame shown, so a slow start does not skip ahead
-            began.append(now)
-        progress = min(1.0, (now - began[0]) / (duration_ms * 1000))
-        frame(progress)
-        if progress < 1:
-            return True
-        window._motion = 0
-        if done:
-            done()
-        return False
-
-    window._motion = window.add_tick_callback(tick)
 
 
 def set_fade(window, value):
@@ -517,6 +492,13 @@ def set_fade(window, value):
         surface.set_opacity(value)
 
 
+def place_offset(window, offset):
+    """Draws a popup `offset` pixels below its resting place."""
+    window._offset = offset
+    x, y = window._rest
+    window.move(x, y + round(offset))
+
+
 def popup_motion(window, x, y, from_top=False):
     """Places a popup and, with animations on, lets it glide and fade into that place.
 
@@ -528,29 +510,15 @@ def popup_motion(window, x, y, from_top=False):
         window.move(x, y)
         return
     window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
-    travel = -18 if from_top else 28
-    pace = 0.7 if current_profile() == 'smooth' else 1.0
-
-    def frame(progress):
-        eased = 1 - (1 - progress) ** 4         # quick start, soft landing
-        rest_x, rest_y = window._rest
-        window.move(rest_x, rest_y + round(travel * (1 - eased)))
-        set_fade(window, max(0.01, min(1.0, progress * 1.8)))
-
-    def settle():
-        # Should no frame ever arrive, the popup must not stay invisible.
-        if getattr(window, '_motion', 0):
-            window.remove_tick_callback(window._motion)
-            window._motion = 0
-            frame(1.0)
-        return False
+    travel = -12 if from_top else 18
 
     def mapped(*_):
-        animate_window(window, POPUP_OPEN_MS * pace, frame)
-        GLib.timeout_add(POPUP_OPEN_MS * 4, settle)
+        motion.animate(window, 'y', 0, 'popup.open', lambda v: place_offset(window, v), start=travel)
+        # Not 0: a compositor may stop sending frames to an unseen window.
+        motion.animate(window, 'opacity', 1.0, 'popup.open', lambda v: set_fade(window, v), start=0.01)
 
     window.realize()
-    set_fade(window, 0.01)        # not 0: a compositor may stop sending frames to an unseen window
+    set_fade(window, 0.01)
     window.move(x, y + travel)
     window.connect('map', mapped)
 
@@ -558,8 +526,7 @@ def popup_motion(window, x, y, from_top=False):
 def move_popup(window, x, y):
     """Moves a popup that may still be gliding in."""
     window._rest = (x, y)
-    if not getattr(window, '_motion', 0):
-        window.move(x, y)
+    window.move(x, y + round(getattr(window, '_offset', 0)))
 
 
 def dismiss(window):
@@ -567,7 +534,8 @@ def dismiss(window):
 
     Picom's own close animation is lost on transparent windows with the xrender backend (VMs and
     machines without GPU acceleration), so the popup moves itself while it is still mapped. Picom
-    then has nothing left to show, on either backend.
+    then has nothing left to show, on either backend. A popup closed while still opening turns
+    round from where it is, at the speed it has.
     """
     role = window.get_role() or ''
     gdk_window = window.get_window()
@@ -575,17 +543,11 @@ def dismiss(window):
         window.destroy()
         return
     gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through at once
-    x, y = window.get_position()
-    opacity = getattr(window, '_fade', 1.0)
-    travel = -10 if role == 'meowos-popup-top' else 16
-
-    def frame(progress):
-        eased = progress * progress
-        set_fade(window, opacity * (1 - eased))
-        window.move(x, y + round(travel * eased))
-
-    animate_window(window, POPUP_CLOSE_MS, frame, window.destroy)
-    GLib.timeout_add(POPUP_CLOSE_MS * 4, lambda: window.destroy())      # in case frames stop
+    travel = -8 if role == 'meowos-popup-top' else 12
+    motion.animate(window, 'y', travel, 'popup.close', lambda v: place_offset(window, v),
+                   start=getattr(window, '_offset', 0))
+    motion.animate(window, 'opacity', 0.0, 'popup.close', lambda v: set_fade(window, v),
+                   start=getattr(window, '_fade', 1.0), done=window.destroy)
 
 
 def keep_open(window):
@@ -2912,16 +2874,13 @@ def connectors(root='/sys/class/drm'):
 class Desktop:
     """Paints the wallpaper and owns the right-click menu on every connected monitor."""
 
-    FADE_MS = 360
-
     def __init__(self, dock):
         self.dock = dock
         self.menu = None
         self.grabbed = False
         self.caches = {}
         self.previous = {}          # the outgoing wallpaper while it cross-fades
-        self.fade_started = 0
-        self.fade_timer = 0
+        self.mix = 1.0              # how much of the new wallpaper shows
         self.wins = []
         self.win = None
         self._wallpaper_path = self.path()
@@ -2980,26 +2939,24 @@ class Desktop:
                 surface = self.caches[key] = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, widget.get_window())
             except (GLib.Error, TypeError, ZeroDivisionError):
                 return False
-        done = (GLib.get_monotonic_time() - self.fade_started) / (self.FADE_MS * 1000)
         old = next((s for (_p, w, h), s in self.previous.items() if (w, h) == (width, height)), None)
-        if old is not None and done < 1:
+        if old is not None and self.mix < 1:
             cr.set_source_surface(old, (width - old.get_width()) // 2, (height - old.get_height()) // 2)
             cr.paint()
         cr.set_source_surface(surface, (width - surface.get_width()) // 2, (height - surface.get_height()) // 2)
-        if old is not None and done < 1:
-            cr.paint_with_alpha(done * done * (3 - 2 * done))
+        if old is not None and self.mix < 1:
+            cr.paint_with_alpha(self.mix)
         else:
             cr.paint()
         return False
 
-    def fade_step(self):
+    def fade_frame(self, value):
+        self.mix = value
         for win in self.wins:
             win.queue_draw()
-        if GLib.get_monotonic_time() - self.fade_started < self.FADE_MS * 1000:
-            return True
+
+    def fade_done(self):
         self.previous = {}
-        self.fade_timer = 0
-        return False
 
     def press(self, _widget, event):
         self.close()
@@ -3169,9 +3126,11 @@ class Desktop:
         path = self.path()
         if path != self._wallpaper_path and shell_motion():
             self.previous = dict(self.caches)
-            self.fade_started = GLib.get_monotonic_time()
-            if not self.fade_timer:
-                self.fade_timer = GLib.timeout_add(16, self.fade_step)
+            self._wallpaper_path = path
+            self.caches.clear()
+            self.mix = 0.0
+            motion.animate(self, 'opacity', 1.0, 'wallpaper.fade', self.fade_frame, start=0.0,
+                           done=self.fade_done)
         self._wallpaper_path = path
         self.caches.clear()
         for win in self.wins:

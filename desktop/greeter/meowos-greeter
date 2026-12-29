@@ -15,6 +15,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, LightDM  # noqa: E402
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 from meowos_colors import best_foreground, palette_for  # noqa: E402
 from meowos_layout import write_theme_request  # noqa: E402
+import meowos_motion_gtk as motion  # noqa: E402
 import meowos_session as session  # noqa: E402
 
 CSS = b"""
@@ -77,7 +78,6 @@ class Greeter:
         self.secret = None
         self.shift = 0                  # the shake, applied while drawing so nothing is laid out again
         self.picture = None             # the desktop's wallpaper, prepared before it is needed
-        self._anim_id = 0
         self._theme_refresh_id = 0
 
         self.theme_provider = Gtk.CssProvider()
@@ -223,7 +223,7 @@ class Greeter:
         self.entry.grab_focus()
         self.tick()
         GLib.timeout_add_seconds(1, self.tick)
-        self.animate(0, 10)
+        self.enter()
         if not self.is_locked:
             GLib.timeout_add(400, self.prepare_picture)
         self.start_auth()
@@ -356,29 +356,19 @@ class Greeter:
         self.date.set_text(time.strftime('%A, %d %B'))
         return True
 
-    def animate(self, step, frames, shake=False):
-        """Entrance: the card fades in where it stays. Wrong password: it shakes."""
-        if self._anim_id:
-            GLib.source_remove(self._anim_id)
-            self._anim_id = 0
-            self.shift = 0
-            self.card.set_opacity(1)
+    def enter(self):
+        """The card fades in where it stays."""
+        motion.animate(self.card, 'opacity', 1.0, 'greeter.enter', self.card.set_opacity, start=0.0)
 
-        def frame():
-            nonlocal step
-            step += 1
-            t = min(1.0, step / frames)
-            if shake:
-                self.shift = int(18 * (1 - t) * (1 if (step // 3) % 2 else -1)) if t < 1 else 0
-                self.card.queue_draw()
-            else:
-                self.card.set_opacity(t)
-            if t >= 1:
-                self._anim_id = 0
-                return False
-            return True
+    def shake(self):
+        """Wrong password: a short stepped shake."""
+        def frame(t):
+            step = int(t * 18)
+            self.shift = int(14 * (1 - t) * (1 if step % 2 else -1)) if t < 1 else 0
+            self.card.queue_draw()
 
-        self._anim_id = GLib.timeout_add(16, frame)
+        motion.driver().cancel(self.card, 'shake')
+        motion.animate(self.card, 'shake', 1.0, 'greeter.error', frame, start=0.0, paint=True)
 
     def desktop_picture(self):
         """The user's wallpaper if the greeter may read it, otherwise the default for the theme."""
@@ -460,7 +450,7 @@ class Greeter:
         self.entry.set_text('')
         self.entry.set_sensitive(True)
         self.entry.grab_focus()
-        self.animate(0, 24, shake=True)
+        self.shake()
         self.start_auth()
 
 

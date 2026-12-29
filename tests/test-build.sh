@@ -46,6 +46,9 @@ check "hybrid material/theme and Qt contract" python3 tests/test-surface-styles.
 check "WCAG contrast and shared theme tokens" python3 tests/test-meowos-colors.py
 check "Light/Dark material theme generation" python3 tests/test-theme-generation.py
 check "motion engine (timing, interruption, degradation, teardown)" python3 tests/test-motion-core.py
+if command -v xvfb-run >/dev/null && python3 -c 'import gi, cairo; gi.require_version("Gtk", "3.0"); from gi.repository import Gtk' >/dev/null 2>&1; then
+    check "motion GTK driver (stall, teardown, resize)" timeout 60s xvfb-run -a python3 tests/test-motion-gtk.py
+else echo "SKIP  motion GTK driver (xvfb-run or PyGObject missing)"; fi
 check "window motion / Dock-target contract" python3 tests/test-window-motion.py
 check "Snap Assist edge geometry" python3 tests/test-snap-assist.py
 check "multi-monitor bars and struts" python3 tests/test-multi-monitor.py

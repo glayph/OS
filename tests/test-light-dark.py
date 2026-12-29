@@ -8,7 +8,7 @@ settings = (ROOT / 'desktop/shell/meowos-settings').read_text(encoding='utf-8')
 
 for source in (dock, settings):
     assert "r'-(light|dark)(\\.\\w+)$'" in source
-assert 'def fade_step' in dock and "shell_motion():\n            self.previous" in dock
+assert "'wallpaper.fade'" in dock and "shell_motion():\n            self.previous" in dock
 assert 'box.mode_watch.connect' in settings and 'handler_block' in settings
 assert (ROOT / 'desktop/wallpapers/glass-dunes-light.svg').is_file()
 assert (ROOT / 'desktop/wallpapers/glass-dunes-dark.svg').is_file()

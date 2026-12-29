@@ -101,7 +101,7 @@ install -Dm644 "$D/xfce-session/meowos-session.desktop" "$R/etc/xdg/autostart/me
 install -Dm644 "$D/shell/meowos_windows.py" "$R/usr/local/lib/meowos/meowos_windows.py"
 install -Dm644 "$D/lib/meowos_layout.py" "$R/usr/local/lib/meowos/meowos_layout.py"
 install -Dm644 "$D/lib/meowos_worker.py" "$R/usr/local/lib/meowos/meowos_worker.py"
-for f in meowos_curves meowos_tokens meowos_motion; do
+for f in meowos_curves meowos_tokens meowos_motion meowos_motion_gtk; do
     install -Dm644 "$D/lib/$f.py" "$R/usr/local/lib/meowos/$f.py"
 done
 install -Dm644 "$D/lib/meowos_sliders.py" "$R/usr/local/lib/meowos/meowos_sliders.py"

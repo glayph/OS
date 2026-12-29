@@ -12,6 +12,9 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
+sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
+import meowos_motion_gtk as motion  # noqa: E402
+
 # (id, label, icon, commands run in order)
 ACTIONS = (
     ('lock', 'Lock', 'system-lock-screen-symbolic', (['xflock4'],)),
@@ -20,7 +23,6 @@ ACTIONS = (
     ('restart', 'Restart', 'view-refresh-symbolic', (['xfce4-session-logout', '--reboot'],)),
     ('shutdown', 'Shut down', 'system-shutdown-symbolic', (['xfce4-session-logout', '--halt'],)),
 )
-FADE = 140000  # microseconds
 
 
 def dark():
@@ -106,18 +108,11 @@ class Power:
         self.win.connect('button-press-event', self.clicked_outside)
         Gtk.Widget.set_opacity(self.win, 0)
         self.win.show_all()
-        self.started = None
-        self.win.add_tick_callback(self.fade)
+        motion.animate(self.win, 'opacity', 1.0, 'popup.open',
+                       lambda value: Gtk.Widget.set_opacity(self.win, value), start=0.0)
         self.tries = 0
         if not self.grab():
             GLib.timeout_add(50, self.retry_grab)
-
-    def fade(self, widget, clock):
-        now = clock.get_frame_time()
-        self.started = self.started or now
-        progress = min(1.0, (now - self.started) / FADE)
-        Gtk.Widget.set_opacity(widget, 1 - (1 - progress) ** 3)
-        return progress < 1.0
 
     def grab(self):
         seat = Gdk.Display.get_default().get_default_seat()

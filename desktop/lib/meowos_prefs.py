@@ -15,6 +15,7 @@ OPTIONS = {
     'size': ('compact', ('compact', 'medium', 'large')),
     'float': (True, None),
     'animations': (True, None),
+    'reduced_motion': (False, None),
     'focus_blur': (False, None),
     'frosted': (True, None),
     'glass': ('standard', ('off', 'standard', 'full')),     # 'off' is from older versions

@@ -14,10 +14,11 @@ import gi
 gi.require_version('Gdk', '3.0')
 gi.require_version('Gtk', '3.0')
 gi.require_version('PangoCairo', '1.0')
-from gi.repository import Gdk, GLib, Gtk, PangoCairo  # noqa: E402
+from gi.repository import Gdk, Gtk, PangoCairo  # noqa: E402
+
+import meowos_motion_gtk as motion  # noqa: E402
 
 HANDLE = 30          # bar height, and the size of the invisible native knob in the shell CSS
-EASE = 0.055         # seconds; short enough to stay with the pointer
 ICONS = os.environ.get('MEOWOS_BRIGHTNESS_ICONS', '/usr/share/meowos/brightness')
 MOON_DISC = 112      # width of the moon inside its 128 px frame
 MOON_STEPS = tuple(range(0, 51, 5))
@@ -121,8 +122,7 @@ class VectorSlider(Gtk.Scale):
         self.muted = False
         self.unavailable = False
         self.shown = 0.0
-        self.tick = 0
-        self.last = 0
+        self.moving = False
         self.tint, self.on_tint = (self.rgb(value) for value in (tint, on_tint))
         self.set_draw_value(False)
         self.set_round_digits(0)
@@ -151,29 +151,27 @@ class VectorSlider(Gtk.Scale):
             self.queue_draw()
 
     def snap(self):
+        if self.moving:
+            motion.driver().cancel(self, 'shown')
+            self.moving = False
         self.shown = self.get_value()
         self.queue_draw()
 
     def follow(self):
         if not self.animate or not self.get_mapped():
             self.snap()
-        elif not self.tick:
-            self.last = 0
-            self.tick = self.add_tick_callback(self.step)
+            return
+        self.moving = True
+        motion.animate(self, 'shown', self.get_value(), 'control.follow', self.draw_at,
+                       start=self.shown, done=self.arrived, paint=True)
         self.queue_draw()
 
-    def step(self, _widget, clock):
-        now = clock.get_frame_time()
-        passed = (now - self.last) / 1e6 if self.last else 1 / 60
-        self.last = now
-        target = self.get_value()
-        self.shown += (target - self.shown) * (1 - math.exp(-passed / EASE))
+    def draw_at(self, value):
+        self.shown = max(0.0, min(100.0, value))
         self.queue_draw()
-        if abs(target - self.shown) > 0.25:
-            return GLib.SOURCE_CONTINUE
-        self.shown = target
-        self.tick = 0
-        return GLib.SOURCE_REMOVE
+
+    def arrived(self):
+        self.moving = False
 
     def paint(self, _widget, cr):
         width, height = self.get_allocated_width(), self.get_allocated_height()
