@@ -49,6 +49,7 @@ with tempfile.TemporaryDirectory() as conf:
 print('preferences ok')
 
 # Every interface scale the Settings page offers must survive export and import.
+import os  # noqa: E402
 import tempfile as _tempfile  # noqa: E402
 for _scale in ('auto', '100', '125', '150', '200'):
     with _tempfile.TemporaryDirectory() as _a, _tempfile.TemporaryDirectory() as _b:
