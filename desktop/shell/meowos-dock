@@ -289,7 +289,7 @@ def css(current):
                                border: 1px solid {line}; box-shadow: none; color: {fg}; }}
     .cos entry.start-search:focus {{ border-color: alpha({tint}, 0.6); }}
     .cos-top {{ background-image: {bg}; background-color: transparent; border-bottom: 1px solid {line}; padding: 0 6px; color: {fg}; font-size: 9pt; }}
-    .cos-top button {{ min-height: 19px; min-width: 20px; padding: 0 8px; border-radius: 10px; font-weight: 500; }}
+    .cos-top button {{ min-height: 19px; min-width: 20px; padding: 0 9px; margin: 2px 1px; border-radius: 10px; font-weight: 500; }}
     .cos-context {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 12px; padding: 6px; color: {fg}; }}
     .cos-context button {{ padding: 6px 10px; border-radius: 7px; }}
     .cos-context button.kb {{ box-shadow: inset 0 0 0 1px {fg}; }}
@@ -931,6 +931,7 @@ class DockBar:
 
     def placed_for_new_screen(self):
         self._last_placement = self.strut_values = None
+        self.topbar.strut_values = None
         self.topbar.place()
 
     def destroy(self):
@@ -1324,7 +1325,10 @@ class Dock:
             self.control = ControlCenter(self)
 
     def load_css(self):
-        self.provider.load_from_data(css(mode()))
+        style = css(mode())
+        if style != getattr(self, 'loaded_css', None):
+            self.loaded_css = style
+            self.provider.load_from_data(style)
 
     def on_theme_request(self, _monitor, file, *_):
         if file is None or file.get_basename() != self.theme_request_name:
@@ -2791,6 +2795,7 @@ class TopBar:
         self.owner = owner         # the DockBar of the same monitor
         self.text = None
         self.ticks = 0
+        self.strut_values = None
         self.win = Gtk.ApplicationWindow(application=dock.app, decorated=False)
         self.win.set_title('meowos-topbar')
         self.win.set_type_hint(Gdk.WindowTypeHint.DOCK)
@@ -2843,9 +2848,11 @@ class TopBar:
         if not isinstance(window, GdkX11.X11Window):
             return
         xid, scale = str(window.get_xid()), self.win.get_scale_factor()
-        spawn(['xprop', '-id', xid, '-f', '_NET_WM_STRUT_PARTIAL', '32c', '-set', '_NET_WM_STRUT_PARTIAL',
-               f'0, 0, {edge_strut(all_monitor_areas(), area, TOPBAR, "top", screen_height()) * scale}, 0, 0, 0, 0, 0, '
-               f'{area.x * scale}, {(area.x + area.width) * scale - 1}, 0, 0'])
+        values = (f'0, 0, {edge_strut(all_monitor_areas(), area, TOPBAR, "top", screen_height()) * scale}, 0, 0, 0, 0, 0, '
+                  f'{area.x * scale}, {(area.x + area.width) * scale - 1}, 0, 0')
+        if (xid, values) != self.strut_values:
+            self.strut_values = (xid, values)
+            spawn(['xprop', '-id', xid, '-f', '_NET_WM_STRUT_PARTIAL', '32c', '-set', '_NET_WM_STRUT_PARTIAL', values])
 
     def tick(self, force=False):
         """Checks each second, so the minute never lags; redraws only when the text changes."""
