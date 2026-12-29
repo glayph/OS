@@ -367,8 +367,8 @@ def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=Non
 def power_note():
     levels = run('powerprofilesctl', 'list')
     if levels and 'performance:' not in levels:
-        return "Effects only for Performance: this computer's processor has no performance level"
-    return 'Performance: fastest, no blur. Power saver: cooler, no animations'
+        return "This computer's processor has no separate performance level"
+    return 'Changes how the processor and background work run. Effects look the same in every mode'
 
 
 def dropdown(choices, active, action):
@@ -693,8 +693,28 @@ def system():
     return [hero(platform.node() or 'This PC', system_name(), 'system'), group(*cards)]
 
 
+POWER_MODES = [('smooth', 'High Performance'), ('balanced', 'Balanced'), ('eco', 'Battery Saver'),
+               ('auto', 'Automatic')]
+
+
+def power_mode_row():
+    widget = dropdown(POWER_MODES, read('profile', 'auto'), lambda _v: None)
+    handler = widget.connect('changed', lambda w: spawn('meowos-profile', w.get_active_id()))
+
+    def follow(*_):                 # the Control Center tile and an import change the mode too
+        widget.handler_block(handler)
+        widget.set_active_id(read('profile', 'auto'))
+        widget.handler_unblock(handler)
+    widget.mode_watch = Gio.File.new_for_path(os.path.join(CONF, 'profile')).monitor_file(
+        Gio.FileMonitorFlags.WATCH_MOVES, None)
+    widget.mode_watch.connect('changed', follow)
+    widget.connect('destroy', lambda *_: widget.mode_watch.cancel())
+    widget.connect('map', follow)
+    return row('Power mode', widget, power_note())
+
+
 def power():
-    return [group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'),
+    return [group(power_mode_row()), group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'),
                   row('Up time', value(uptime_text())))]
 
 
@@ -1518,10 +1538,7 @@ def personalize():
     looks = group(theme_cards(), row('Frosted glass', setting_switch('frosted'), frosted_note),
                   row('Accent colour', swatches), wallpaper_cards())
     main = group(
-                 row('Power mode', dropdown([('eco', 'Power saver'), ('balanced', 'Balanced'),
-                                             ('smooth', 'Performance'), ('auto', 'Automatic')],
-                                            read('profile', 'auto'), lambda v: spawn('meowos-profile', v)),
-                     power_note()))
+                 power_mode_row())
     desktop = group(look, windows, top_bar, dock,
                     row('Control center tiles', button('Edit…', 'meowos-dock', '--customize')),
                     heading='Desktop')
@@ -1917,7 +1934,7 @@ NAVIGATION = [p for p in PAGES if p[0] not in PARENTS]
 INDEX = {
     'accounts': ['Display name', 'Photo', 'Password', 'Lock screen', 'Sign out or shut down'],
     'about': ['Device name', 'Operating system', 'Processor', 'Memory', 'Storage', 'Kernel'],
-    'power': ['Power and battery', 'Up time'],
+    'power': ['Power mode', 'Power and battery', 'Up time'],
     'display': ['Night light', 'Interface scale', 'Resolution and monitors'],
     'sound': ['Output volume', 'Mute'],
     'network': ['Wi-Fi', 'Internet', 'Advanced network settings'],

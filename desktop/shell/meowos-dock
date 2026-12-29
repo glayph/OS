@@ -2174,7 +2174,7 @@ def battery():
     return ''
 
 
-PROFILES = {'balanced': 'Balanced', 'smooth': 'Performance', 'eco': 'Power saver', 'auto': 'Automatic'}
+PROFILES = {'balanced': 'Balanced', 'smooth': 'High Performance', 'eco': 'Battery Saver', 'auto': 'Automatic'}
 
 
 def current_profile():

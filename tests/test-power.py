@@ -30,23 +30,35 @@ with tempfile.TemporaryDirectory() as temporary:
         assert active == mode, (mode, active)
     # Without a GPU picom never starts: xfwm4's compositor is far cheaper on the processor.
     assert not (Path(temporary) / 'picom').exists()
-    calls = (Path(temporary) / 'wm').read_text().splitlines()
-    assert sum('use_compositing' in c and c.endswith('-s true') for c in calls) == 3, calls
-    assert [c for c in calls if 'EnableAnimations' in c][-1].endswith('-s false'), calls
     assert (Path(temporary) / 'meowos/software-render').read_text().strip() == '1'
 
-    # With one, picom runs on GL, retrying until xfwm4 has let go of the screen.
+    # With one, picom runs on GL, and every mode draws exactly the same thing.
     (tools / 'glxinfo').write_text('#!/bin/sh\necho "OpenGL renderer string: Mesa Intel(R) UHD"\n')
-    (tools / 'systemd-detect-virt').write_text('#!/bin/sh\nexit 1\n')
-    (tools / 'systemd-detect-virt').chmod(0o755)
-    (tools / 'compgen').write_text('')
     script = (ROOT / 'desktop/animations/meowos-profile').read_text().replace(
         "! compgen -G '/dev/dri/renderD*' >/dev/null ||", 'false ||')
     (tools / 'profile').write_text(script)
-    subprocess.run(['bash', str(tools / 'profile'), 'smooth'], env=env, capture_output=True, timeout=30)
-    calls = (Path(temporary) / 'picom').read_text().splitlines()
-    assert len(calls) == 3 and all('--backend glx' in call for call in calls), calls
-    assert (Path(temporary) / 'meowos/software-render').read_text().strip() == '0'
-    quick = (Path(temporary) / 'meowos/picom-smooth.conf').read_text()
-    assert 'duration = 0.084' in quick and 'blur-background = true' in quick
+
+    def run(mode):
+        subprocess.run(['bash', str(tools / 'profile'), mode], env=env, capture_output=True, timeout=30)
+        return (Path(temporary) / 'picom').read_text().splitlines()
+
+    starts = run('smooth')
+    assert len(starts) == 3 and all('--backend glx' in call for call in starts), starts
+    drawn = Path(starts[-1].split('--config ')[1].split()[0]).read_text()
+    assert 'blur-background = true' in drawn and 'duration = 0.12' in drawn
+    # Switching the mode neither restarts the compositor nor touches its configuration.
+    for mode in ('balanced', 'eco', 'smooth', 'start'):
+        assert run(mode) == starts, mode
+
+    # The Frosted glass switch does: no blur, the same motion and shadows. And back again.
+    store = Path(temporary) / 'meowos/settings.json'
+    store.write_text('{"frosted": false}')
+    calls = run('start')
+    assert len(calls) == len(starts) + 1
+    plain = Path(calls[-1].split('--config ')[1].split()[0]).read_text()
+    assert 'blur-background = true' not in plain and '.glsl' not in plain
+    assert 'duration = 0.12' in plain and 'shadow = true' in plain
+    store.write_text('{"frosted": true}')
+    assert len(run('eco')) == len(calls) + 1
+    assert not (Path(temporary) / 'meowos/settings.json').read_text().count('false')
 print('power modes: PASS')

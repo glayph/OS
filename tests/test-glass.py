@@ -10,7 +10,7 @@ profile = (ROOT / 'desktop/animations/meowos-profile').read_text(encoding='utf-8
 
 assert "frosted = surface == 'glass-hybrid' and blur_active()" in dock
 assert "not blur_active():" in dock.split('def clip_to_glass(', 1)[1].split('def walk', 1)[0]
-assert 'mark_blur 1' in profile and 'eco) mark_blur 0' in profile
+assert 'mark_blur 1' in profile and 'mark_blur 0' in profile
 glass = picom.split('# Frosted glass:', 1)[1].split('},', 1)[0]
 for name in ('dock', 'menu', 'control', 'topbar', 'calendar', 'context'):
     assert f"'meowos-{name}'" in glass, name

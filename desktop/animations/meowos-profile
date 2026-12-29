@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # meowos-profile eco|balanced|smooth|auto|start   (exactly one compositor at a time)
+# eco = Battery Saver, smooth = High Performance. A power mode only manages resources: what is drawn
+# (glass, blur, shadows, animations) depends on the hardware and on Appearance settings alone.
 set -u -o pipefail
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
 mkdir -p "$conf"
@@ -34,7 +36,7 @@ exec 9>"${XDG_RUNTIME_DIR:-$conf}/meowos-profile.lock"
 command -v flock >/dev/null 2>&1 && flock -w 30 9
 choice=$(cat "$conf/profile" 2>/dev/null || echo auto)
 
-# The CPU side of the mode: Power saver runs cooler and slower, Performance the opposite.
+# The CPU side of the mode: power-profiles-daemon first, then the system tunables it does not cover.
 # Hardware without a performance level (most VMs, many desktops) stays on balanced.
 power() {
     command -v powerprofilesctl >/dev/null 2>&1 || return 0
@@ -43,7 +45,7 @@ power() {
 case $choice in
     eco) power power-saver ;;
     smooth) power performance ;;
-    *) power balanced ;;            # balanced and auto: auto only picks the effects
+    *) power balanced ;;
 esac
 
 [[ $choice == auto ]] && choice=$(detect)
@@ -69,18 +71,6 @@ glass() {
 }
 focus() {
     grep -qs '"focus_blur": *true' "$conf/settings.json"
-}
-
-# Performance mode plays every window animation in 70% of the time.
-quicken() {
-    awk '{
-        out = ""; rest = $0
-        while (match(rest, /duration = [0-9.]+/)) {
-            out = out substr(rest, 1, RSTART - 1) sprintf("duration = %.3f", substr(rest, RSTART + 11, RLENGTH - 11) * 0.7)
-            rest = substr(rest, RSTART + RLENGTH)
-        }
-        print out rest
-    }'
 }
 
 wm() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
@@ -136,54 +126,56 @@ mark_render() {
     xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s "$motion" >/dev/null 2>&1 || true
 }
 
+# What is drawn. Nothing below looks at the power mode.
+software=0
+renderer=$(gl_renderer)
+if ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
+    software=1
+fi
+mark_render "$software"
+# Without a GPU every effect is drawn by the processor, and very small machines have no memory
+# for it: xfwm4's own compositor costs about a third of what picom costs for the same window drag.
+if ((software)) || (($(ram_mb) < 900)); then
+    stop_picom
+    rm -f "$conf/picom-applied"
+    mark_blur 0
+    wm true
+    exit 0
+fi
+
+edits=()
+if frosted; then
+    [[ $(glass) == full ]] || edits+=(-e '/# >all-apps/,/# <all-apps/d')
+else                        # only the glass goes: focus blur, shadows and motion stay
+    edits+=(-e 's/blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/g')
+    edits+=(-e '/# >all-apps/,/# <all-apps/d')
+    edits+=(-e 's#^[[:space:]]*shader[[:space:]]*=.*/(title|glass|sidebar)\.glsl"; *\}#}#')
+    edits+=(-e '/^[[:space:]]*(frame-)?opacity = 0\.[0-9]+;$/d')
+fi
+focus || edits+=(-e '/# >focus$/,/# <focus$/d')
+still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
+base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
+config=$base
+if ((${#edits[@]})); then
+    config=$conf/picom-active.conf
+    tmp=$(mktemp "$conf/picom.XXXXXX")
+    if sed -E "${edits[@]}" "$base" >"$tmp"; then
+        mv -f "$tmp" "$config"
+    else
+        rm -f "$tmp"
+        exit 1
+    fi
+fi
+
+# Restart the compositor only when what it draws changes: switching the power mode must not
+# rebuild its textures and blur buffers, or flash the screen.
+shaders=${base%/*}
+wanted=$(cat "$config" "$shaders"/*.glsl 2>/dev/null | cksum)
+if running && [[ $(cat "$conf/picom-applied" 2>/dev/null) == "$wanted" ]]; then
+    exit 0
+fi
 stop_picom
-case $choice in
-    eco) mark_blur 0; mark_render 1; wm true ;;
-    balanced | smooth)
-        # Without a GPU every effect is drawn by the processor. xfwm4's own compositor then costs
-        # about a third of what picom costs for the same window drag. Performance mode too.
-        software=0 virt=0
-        systemd-detect-virt -q && virt=1
-        renderer=$(gl_renderer)
-        if ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer" ||
-            { [[ $choice == balanced ]] && ((virt)); }; then
-            software=1
-        fi
-        mark_render "$software"
-        if ((software)); then
-            mark_blur 0
-            wm true
-            exit 0
-        fi
-        # Blur is the costliest effect: only Balanced has it, and only on real graphics hardware
-        # with memory to spare. Performance never draws it.
-        edits=()
-        if frosted; then
-            [[ $(glass) == full ]] || edits+=(-e '/# >all-apps/,/# <all-apps/d')
-        else                        # only the glass goes: focus blur, shadows and motion stay
-            edits+=(-e 's/blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/g')
-            edits+=(-e '/# >all-apps/,/# <all-apps/d')
-            edits+=(-e 's#^[[:space:]]*shader[[:space:]]*=.*/(title|glass|sidebar)\.glsl"; *\}#}#')
-            edits+=(-e '/^[[:space:]]*(frame-)?opacity = 0\.[0-9]+;$/d')
-        fi
-        focus || edits+=(-e '/# >focus$/,/# <focus$/d')
-        still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
-        base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
-        config=$base
-        if ((${#edits[@]})) || [[ $choice == smooth ]]; then
-            config=$conf/picom-$choice.conf
-            tmp=$(mktemp "$conf/picom.XXXXXX")
-            filter="cat"
-            [[ $choice == smooth ]] && ! still && filter=quicken
-            if sed -E "${edits[@]}" -e '' "$base" | "$filter" >"$tmp"; then
-                mv -f "$tmp" "$config"
-            else
-                rm -f "$tmp"
-                exit 1
-            fi
-        fi
-        options=(--config "$config")
-        options+=(--backend glx)
-        start_picom "${options[@]}"
-        if blurring; then mark_blur 1; else mark_blur 0; fi ;;
-esac
+rm -f "$conf/picom-applied"
+start_picom --config "$config" --backend glx
+running && echo "$wanted" >"$conf/picom-applied"
+if blurring; then mark_blur 1; else mark_blur 0; fi
