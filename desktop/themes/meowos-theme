@@ -186,7 +186,7 @@ theme_name=MeowOS-GTK-$now-$surface_style-v3
 [[ -f $conf/accent ]] && theme_name+=-${accent:1}
 theme_dir=$themes/$theme_name/gtk-3.0
 gtk_cache_ok=false
-if [[ -f $theme_dir/.meowos-cache-v3 && -f $theme_dir/gtk.css && -f $theme_dir/body.css &&
+if [[ $(cat "$theme_dir/.meowos-cache-v3" 2>/dev/null) == 4 && -f $theme_dir/gtk.css && -f $theme_dir/body.css &&
     -f $gtk3_dir/settings.ini && -f $gtk4_dir/settings.ini && -f $gtk4_dir/gtk.css &&
     -f $term_dir/terminalrc ]]; then
     gtk_cache_ok=true
@@ -531,6 +531,16 @@ button:active, button:active image {
 }
 button:active image { -gtk-icon-transform: scale(0.88); }
 button:disabled image { -gtk-icon-transform: none; }
+
+/* Polish: flat controls with a hairline edge, roomy rounded menu rows, no side bars. */
+button { box-shadow: none; border-radius: 9px; }
+button:not(.flat):not(.titlebutton):not(.suggested-action) { border-color: alpha($fg, 0.10); }
+headerbar button, toolbar button, .linked > button { box-shadow: none; }
+menu, .context-menu { padding: 6px; border-radius: 12px; }
+menu menuitem, popover modelbutton { border-radius: 8px; padding: 6px 12px; min-height: 22px; box-shadow: none; }
+menu menuitem:hover, popover modelbutton:hover { background-color: alpha($accent, 0.16); color: $fg; }
+menu separator { min-height: 1px; margin: 4px 8px; background-color: $border_subtle; }
+row:selected, .sidebar row:selected, stacksidebar row:selected { box-shadow: none; border-left-width: 0; }
 EOT
 }
 
@@ -569,7 +579,7 @@ strip_gtk3_for_gtk4() {
 # but never re-reads ~/.config/gtk-3.0/gtk.css in a running application.
 base=$gtk
 mkdir -p "$theme_dir"
-if [[ ! -f $theme_dir/.meowos-cache-v3 || ! -f $theme_dir/gtk.css || ! -f $theme_dir/body.css ]]; then
+if [[ $(cat "$theme_dir/.meowos-cache-v3" 2>/dev/null) != 4 || ! -f $theme_dir/gtk.css || ! -f $theme_dir/body.css ]]; then
     write_gtk_css "$theme_dir/body.css"
     {
         if [[ -f $sys_themes/$base/gtk-3.0/gtk.css ]]; then
@@ -586,7 +596,7 @@ if [[ ! -f $theme_dir/.meowos-cache-v3 || ! -f $theme_dir/gtk.css || ! -f $theme
     else
         rm -f "$theme_dir/gtk-dark.css.tmp"
     fi
-    write_if_changed "$theme_dir/.meowos-cache-v3" <<<'3'
+    write_if_changed "$theme_dir/.meowos-cache-v3" <<<'4'
 fi
 strip_gtk3_for_gtk4 "$theme_dir/body.css" "$gtk4_dir/gtk.css.tmp"
 if ! cmp -s "$gtk4_dir/gtk.css.tmp" "$gtk4_dir/gtk.css"; then

@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory(prefix='meowos-theme-check-') as tmp:
     (target / '.meowos-cache-v3').unlink()
     (target / '.meowos-cache-v1').write_text('1\n', encoding='utf-8')
     refreshed = apply('dark', 'neu-hybrid')
-    assert (refreshed / '.meowos-cache-v3').read_text(encoding='utf-8').strip() == '3'
+    assert (refreshed / '.meowos-cache-v3').read_text(encoding='utf-8').strip() == '4'
 
     # Saturated green needs dark text, not the old fixed white foreground.
     custom = apply('dark', 'neu-hybrid', '#22c55e')
