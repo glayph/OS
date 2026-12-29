@@ -349,7 +349,7 @@ def css(current):
         css_text += f"""
         /* Neumorphic hybrid: raised/inset controls with translucent highlights. */
         .cos-dock, .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{
-            background-image: linear-gradient(145deg, rgba({top},0.96), rgba({base},0.92));
+            background-image: linear-gradient(145deg, rgba({top},{0.96 * solidity:.2f}), rgba({base},{0.92 * solidity:.2f}));
             border: 1px solid {line};
             box-shadow: 0 2px 6px rgba(0,0,0,0.22), inset 0 1px 0 {shine};
         }}
@@ -882,6 +882,7 @@ class DockBar:
         self.shown = None          # what the dock buttons were built from
         self.buttons = {}
         self.start = None
+        self.start_icon = None
         self.maximized = False
         self.covered = False       # a fullscreen window has the focus
         self.strut_values = None
@@ -1043,7 +1044,10 @@ class DockBar:
         # Keep the stable shell controls and unchanged app buttons alive. A
         # full widget-tree rebuild on every open/close used to churn hundreds
         # of GTK objects when many applications were starting together.
-        if self.start is None:
+        if self.start is None or self.start_icon != ICON:
+            if self.start is not None:
+                self.start.destroy()
+            self.start_icon = ICON
             self.start = self.button(Gio.ThemedIcon.new('meowos-start'), 'Start', dock.toggle_menu)
             self.head.add(self.start)
             self.head.show_all()
@@ -1071,7 +1075,7 @@ class DockBar:
                 icon_key = icon.to_string()
             except (AttributeError, TypeError):
                 icon_key = (type(icon).__name__, id(icon))
-            signature = (ids, name, icon_key)
+            signature = (ids, name, icon_key, ICON)
             button = previous.pop(app_id, None)
             if button is None or getattr(button, '_meowos_signature', None) != signature:
                 if button is not None:
