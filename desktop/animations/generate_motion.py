@@ -43,12 +43,7 @@ def to_dock(trigger, role, start, end, opacity):
         offset-x = "(1 - scale-x) / 2 * window-width + var-p * (var-target-x - window-x - window-width / 2)";
         offset-y = "(1 - scale-y) / 2 * window-height + var-p * (var-target-y - window-y - window-height / 2)";
         opacity = {{ {opacity} }};
-        blur-opacity = "opacity";
-        shadow-opacity = "opacity";
-        shadow-scale-x = "scale-x";
-        shadow-scale-y = "scale-y";
-        shadow-offset-x = "offset-x";
-        shadow-offset-y = "offset-y"; }}'''
+        shadow-opacity = "opacity"; }}'''
 
 
 def windows():
@@ -56,16 +51,12 @@ def windows():
         var-p = {{ curve = "{c('window.open')}"; duration = {s('window.open')}; start = 0; end = 1; }};
 {centre('0.90 + 0.10 * var-p')}
         opacity = {{ duration = {s('window.open', 0.5)}; start = 0; end = "window-raw-opacity"; }};
-        blur-opacity = "opacity";
         shadow-opacity = "opacity"; }}'''
     closing = f'''      {{ triggers = [ "close" ];
         var-p = {{ curve = "{bezier_css(IN)}"; duration = {s('window.close')}; start = 0; end = 1; }};
 {centre('1 - 0.06 * var-p')}
         opacity = {{ duration = {s('window.close')}; start = "window-raw-opacity-before"; end = 0; }};
-        blur-opacity = "opacity";
-        shadow-opacity = "opacity";
-        shadow-scale-x = "scale-x";
-        shadow-scale-y = "scale-y"; }}'''
+        shadow-opacity = "opacity"; }}'''
     hide = to_dock('hide', 'window.minimize', 0, 1,
                    f'curve = "{bezier_css(FADE_IN_EARLY)}"; duration = {s("window.minimize", 0.9)}; '
                    'start = "window-raw-opacity-before"; end = 0;')

@@ -4,7 +4,7 @@
   <style name="selection" background="#d9d5ff" foreground="#1b1e36"/>
   <style name="current-line" background="#eef0fa"/>
   <style name="current-line-number" background="#eef0fa" foreground="#1b1e36"/>
-  <style name="line-numbers" foreground="#8c90b0" background="#fbfbff"/>
+  <style name="line-numbers" foreground="#666b8e" background="#fbfbff"/>
   <style name="cursor" foreground="#1b1e36"/>
   <style name="def:comment" foreground="#6b6f92" italic="true"/>
   <style name="def:keyword" foreground="#5b45d6" bold="true"/>

@@ -118,10 +118,11 @@ fw=$R/usr/lib/firmware
     ueagle-atm vsc myricom slicoss tigon)
 # Arm SoC firmware is dead weight on a PC, but the Arm image needs it.
 [[ $ARCH != amd64 ]] || (cd "$fw" && rm -rf qcom ti-connectivity amlogic meson imx nxp arm)
-rm -rf "$R"/usr/share/{doc,man,info}/* "${R:?}"/usr/include/*
+rm -rf "$R"/usr/share/{doc,man,info,gtk-doc}/* "$R"/usr/share/zoneinfo/{right,posix}/* "${R:?}"/usr/include/*
+find "$R/usr/lib" -type f -name '*.a' -delete
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 in_root apt-get clean
-rm -rf "$R"/var/lib/apt/lists/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/sbin/policy-rc.d "$R/etc/apt/apt.conf.d/99build"
+rm -rf "$R"/var/lib/apt/lists/* "$R"/var/log/*.log "$R"/var/log/journal/* "$R"/tmp/* "$R"/usr/sbin/policy-rc.d "$R/etc/apt/apt.conf.d/99build"
 # NetworkManager writes this file; without the link the image has no DNS.
 ln -sfn ../run/NetworkManager/resolv.conf "$R/etc/resolv.conf"; : >"$R/etc/machine-id"
 umount "$R/dev/pts" "$R/dev" "$R/proc" "$R/sys"
@@ -129,7 +130,7 @@ umount "$R/dev/pts" "$R/dev" "$R/proc" "$R/sys"
 echo "== ISO"
 cp "$(ls -v "$R"/boot/vmlinuz-* | tail -1)" "$WORK/iso/live/vmlinuz"
 cp "$(ls -v "$R"/boot/initrd.img-* | tail -1)" "$WORK/iso/live/initrd"
-mksquashfs "$R" "$WORK/iso/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
+mksquashfs "$R" "$WORK/iso/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 19 -b 1M -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
 echo "Meow OS $VERSION $ARCH" >"$WORK/iso/.disk/info"
 cp "$SHARED/grub/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
 mkdir -p "$WORK/iso/boot/grub/themes/meowos"

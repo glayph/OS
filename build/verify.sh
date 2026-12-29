@@ -9,7 +9,18 @@ printf 'ISO: %s\nbytes: %s\nMB: %s\nMiB: %s\n' "$iso" "$bytes" "$((bytes / 10000
 ((bytes < 500000000)) && echo "size target (<500 MB): PASS" || echo "size target (<500 MB): MISS"
 files=$(xorriso -indev "$iso" -find / 2>/dev/null)
 rc=0
-for f in vmlinuz-linux initramfs-linux.img airootfs.sfs syslinux.cfg grub.cfg BOOTx64.EFI; do
+if grep -qi -- 'live/vmlinuz' <<<"$files"; then
+    layout='Debian live (grub-mkrescue)'
+    required=(live/vmlinuz live/initrd filesystem.squashfs grub.cfg BOOTx64.EFI)
+elif grep -qi -- 'syslinux\.cfg' <<<"$files"; then
+    layout='archiso'
+    required=(vmlinuz-linux initramfs-linux.img airootfs.sfs syslinux.cfg grub.cfg BOOTx64.EFI)
+else
+    layout='Arch (grub-mkrescue)'
+    required=(vmlinuz-linux initramfs-linux.img airootfs.sfs grub.cfg BOOTx64.EFI)
+fi
+echo "layout: $layout"
+for f in "${required[@]}"; do
     if grep -qi -- "$f" <<<"$files"; then echo "present: $f"; else echo "MISSING: $f"; rc=1; fi
 done
 report=$(xorriso -indev "$iso" -report_el_torito plain 2>/dev/null)

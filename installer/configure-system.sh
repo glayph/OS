@@ -7,6 +7,7 @@ install_files() {
     run install -Dm644 "$SRC/system/memory/99-zram.conf" "$t/etc/sysctl.d/99-zram.conf"
     run install -Dm644 "$SRC/system/services/journald-size.conf" "$t/etc/systemd/journald.conf.d/size.conf"
     run install -Dm644 "$SRC/system/networking/wifi-powersave.conf" "$t/etc/NetworkManager/conf.d/wifi-powersave.conf"
+    run install -Dm644 "$SRC/system/networking/20-meowos-dns.conf" "$t/etc/NetworkManager/conf.d/20-meowos-dns.conf"
     run install -Dm755 "$SRC/system/boot/startx.sh" "$t/etc/profile.d/meowos-startx.sh"
 
     run mkdir -p "$t/etc/skel/.config" "$t/usr/share/themes" "$t/usr/share/icons" \
@@ -39,6 +40,7 @@ install_files() {
     run install -Dm644 "$d/animations/title.glsl" "$t/etc/xdg/meowos/title.glsl"
     run install -Dm644 "$d/xfce-session/meowos-session.desktop" "$t/etc/xdg/autostart/meowos-session.desktop"
     run install -Dm755 "$d/shell/meowos-dock" "$t/usr/local/bin/meowos-dock"
+    run install -Dm755 "$d/shell/meowos-shell-run" "$t/usr/local/bin/meowos-shell-run"
     run install -Dm644 "$d/shell/meowos_windows.py" "$t/usr/local/lib/meowos/meowos_windows.py"
     run cp -R "$d/icons/brightness" "$t/usr/share/meowos/"
     run mkdir -p "$t/usr/share/meowos/settings-icons"
@@ -52,10 +54,14 @@ install_files() {
     for f in "$d"/lib/*.py "$d/update/meowos_updates.py"; do
         run install -Dm644 "$f" "$t/usr/local/lib/meowos/${f##*/}"
     done
-    for f in shell/meowos-power shell/meowos-settings apps/meowos-tasks apps/meowos-disks; do
+    run install -Dm755 "$d/update/meowos-update-helper" "$t/usr/local/libexec/meowos-update-helper"
+    run install -Dm755 "$d/update/meowos-update-notify" "$t/usr/local/bin/meowos-update-notify"
+    run install -Dm644 "$d/update/org.meowos.update.policy" "$t/usr/share/polkit-1/actions/org.meowos.update.policy"
+    for f in shell/meowos-power shell/meowos-settings apps/meowos-tasks apps/meowos-disks apps/meowos-installer; do
         run install -Dm755 "$d/$f" "$t/usr/local/bin/${f##*/}"
     done
-    run cp "$d/shell/meowos-settings.desktop" "$d/apps/meowos-tasks.desktop" "$d/apps/meowos-disks.desktop" "$t/usr/share/applications/"
+    run cp "$d/shell/meowos-settings.desktop" "$d/apps/meowos-tasks.desktop" "$d/apps/meowos-disks.desktop" "$d/apps/meowos-installer.desktop" "$t/usr/share/applications/"
+    run install -Dm644 "$d/apps/meowos-packages.xml" "$t/usr/share/mime/packages/meowos-packages.xml"
     run install -Dm755 "$d/shell/meowos-wallpaper" "$t/usr/local/bin/meowos-wallpaper"
     run install -Dm755 "$d/shell/meowos-displays" "$t/usr/local/bin/meowos-displays"
     run install -Dm644 "$d/shell/meowos-dock.desktop" "$t/etc/xdg/autostart/meowos-dock.desktop"
@@ -94,7 +100,7 @@ configure_system() {
     run arch-chroot "$t" passwd -l root
     write_file "$t/etc/sudoers.d/10-wheel" <<<'%wheel ALL=(ALL:ALL) ALL'
     run chmod 440 "$t/etc/sudoers.d/10-wheel"
-    run systemctl --root="$t" enable NetworkManager.service systemd-timesyncd.service fstrim.timer
+    run systemctl --root="$t" enable lightdm.service NetworkManager.service systemd-timesyncd.service fstrim.timer
 
     # One initramfs only; the fallback image roughly doubles /boot use.
     run sed -i "s/^PRESETS=.*/PRESETS=('default')/" "$t/etc/mkinitcpio.d/linux.preset"
@@ -112,7 +118,10 @@ configure_system() {
 
 install_bootloader() {
     local disk=$1 mode=$2 root=$3 uuid=DRY t=$TARGET
-    if ((!DRY_RUN)); then uuid=$(blkid -s UUID -o value "$root"); fi
+    if ((!DRY_RUN)); then
+        uuid=$(blkid -s UUID -o value "$root") || die "failed to read root UUID from $root"
+        [[ -n $uuid ]] || die "failed to read root UUID from $root"
+    fi
     if [[ $mode == uefi ]]; then
         run arch-chroot "$t" bootctl install || die "bootctl failed"
         write_file "$t/boot/loader/loader.conf" <<<$'default meowos.conf\ntimeout 0'

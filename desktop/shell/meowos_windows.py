@@ -6,7 +6,7 @@ last picture taken before it was minimized.
 """
 import math
 import subprocess
-from collections import OrderedDict
+from collections import OrderedDict, deque
 
 import cairo
 import gi
@@ -27,6 +27,15 @@ THUMB_W, THUMB_H = 208, 130
 TITLE_H = 28                # the title row under a thumbnail
 MAX_THUMBNAILS = 32
 SKIP = ('WNCK_WINDOW_DOCK', 'WNCK_WINDOW_DESKTOP')
+_FONT_CACHE = {}
+
+
+def _font_desc(size):
+    desc = _FONT_CACHE.get(size)
+    if desc is None:
+        desc = Pango.FontDescription(f'Inter {size}')
+        _FONT_CACHE[size] = desc
+    return desc
 
 
 def usable(window):
@@ -57,7 +66,7 @@ def bind_soon(key, handler, tries=10):
     GLib.timeout_add(500, attempt, tries)
 
 
-def grab_when_free(owner, win, capabilities, give_up=None, owner_events=False):
+def grab_when_free(owner, win, capabilities, give_up=None, owner_events=False, on_grabbed=None):
     """Grabs input for `win`, retrying while the hotkey that opened it is still held.
 
     While Tab is down, the hotkey's own grab makes ours fail with "already grabbed". Closing on
@@ -71,6 +80,8 @@ def grab_when_free(owner, win, capabilities, give_up=None, owner_events=False):
         if owner.win is not win:            # closed in the meantime
             return False
         if seat.grab(win.get_window(), capabilities, owner_events, None, None, None) == Gdk.GrabStatus.SUCCESS:
+            if on_grabbed is not None:
+                on_grabbed()
             return False
         if give_up is not None and GLib.get_monotonic_time() - began > give_up * 1000000:
             owner.close()
@@ -98,10 +109,12 @@ class Thumbnails:
         # A fixed upper bound prevents an old window history from retaining
         # unbounded pixel buffers after long desktop sessions.
         self.cache = OrderedDict()
+        self.cache_version = 0
+        self.windows_by_xid = {w.get_xid(): w for w in screen.get_windows()}
         self.order = []            # most recently used window ids
         self.active_timer = 0
         self.active_xid = None
-        self.queue = []            # window ids waiting for a fresh picture
+        self.queue = deque()       # window ids waiting for a fresh picture
         self.idle = 0
         self.redraw = None
         screen.connect('window-opened', self.on_opened)
@@ -109,6 +122,7 @@ class Thumbnails:
         screen.connect('window-closed', self.on_closed)
 
     def on_opened(self, _screen, window):
+        self.windows_by_xid[window.get_xid()] = window
         # A window that never had the focus would otherwise only ever show its icon.
         if usable(window):
             GLib.timeout_add(700, self._grab_new, window.get_xid())
@@ -120,20 +134,22 @@ class Thumbnails:
     def refresh(self, windows, redraw):
         """Fresh pictures of `windows`, without holding up the overview that asked for them."""
         self.redraw = redraw
-        self.queue = [w.get_xid() for w in windows if not w.is_minimized()]
+        self.queue = deque(w.get_xid() for w in windows if not w.is_minimized())
         if self.queue and not self.idle:
             self.idle = GLib.timeout_add(20, self._grab_next)
 
     def cancel_refresh(self):
-        self.queue, self.redraw = [], None
+        self.queue, self.redraw = deque(), None
         if self.idle:
             GLib.source_remove(self.idle)
             self.idle = 0
 
     def _grab_next(self):
+        if motion.driver().scheduler.active > 0:
+            return True
         if self.queue:
-            self.grab_xid(self.queue.pop(0))
-            if self.redraw:
+            changed = self.grab_xid(self.queue.popleft())
+            if changed and self.redraw:
                 self.redraw()
         if self.queue:
             return True
@@ -167,7 +183,9 @@ class Thumbnails:
 
     def on_closed(self, _screen, window):
         xid = window.get_xid()
-        self.cache.pop(xid, None)
+        self.windows_by_xid.pop(xid, None)
+        if self.cache.pop(xid, None) is not None:
+            self.cache_version += 1
         self.order = [x for x in self.order if x != xid]
         if xid == self.active_xid and self.active_timer:
             GLib.source_remove(self.active_timer)
@@ -175,22 +193,23 @@ class Thumbnails:
             self.active_xid = None
 
     def grab_xid(self, xid):
-        for window in self.screen.get_windows():
-            if window.get_xid() == xid:
-                self.grab(window)
+        window = self.windows_by_xid.get(xid)
+        if window is None:
+            return False
+        return bool(self.grab(window))
 
     def grab(self, window):
         if not usable(window) or window.is_minimized():
-            return
+            return False
         display = Gdk.Display.get_default()
         Gdk.error_trap_push()
         try:
             foreign = GdkX11.X11Window.foreign_new_for_display(display, window.get_xid())
             if foreign is None or not foreign.is_viewable():
-                return
+                return False
             w, h = foreign.get_width(), foreign.get_height()
             if w <= 0 or h <= 0:
-                return
+                return False
             pixbuf = Gdk.pixbuf_get_from_window(foreign, 0, 0, w, h)
             if pixbuf is not None:
                 scale = min(THUMB_W / w, THUMB_H / h)
@@ -199,13 +218,16 @@ class Thumbnails:
                     max(1, int(w * scale)), max(1, int(h * scale)), GdkPixbuf.InterpType.BILINEAR)
                 self.cache.pop(xid, None)
                 self.cache[xid] = thumbnail
+                self.cache_version += 1
                 while len(self.cache) > MAX_THUMBNAILS:
                     self.cache.popitem(last=False)
+                return True
         except TypeError:       # the window went away between listing and grabbing it
             pass
         finally:
             Gdk.flush()
             Gdk.error_trap_pop_ignored()
+        return False
 
     def get(self, window):
         xid = window.get_xid()
@@ -243,17 +265,17 @@ def draw_card(cr, widget, window, pixbuf, x, y, dark, note='', w=THUMB_W, h=THUM
             Gdk.cairo_set_source_pixbuf(cr, icon, x + (w - icon.get_width()) // 2, y + (h - icon.get_height()) // 2)
             cr.paint()
     layout = widget.create_pango_layout((note + ' · ' if note else '') + window.get_name())
-    layout.set_font_description(Pango.FontDescription('Inter 9'))
+    layout.set_font_description(_font_desc(9))
     layout.set_ellipsize(Pango.EllipsizeMode.END)
     mini = window.get_mini_icon()
     icon_w = mini.get_width() + 6 if mini is not None else 0
-    layout.set_width(max(1, int(w - icon_w - 4)) * Pango.SCALE)
+    max_text_w = max(1, int(w - icon_w - 4))
+    layout.set_width(max_text_w * Pango.SCALE)
     text_w, text_h = layout.get_pixel_size()
     left = x + max(2, (w - icon_w - text_w) // 2)
     if mini is not None:
         Gdk.cairo_set_source_pixbuf(cr, mini, left, y + h + (TITLE_H - mini.get_height()) // 2)
         cr.paint()
-    layout.set_width(-1 if text_w <= w - icon_w - 4 else max(1, int(w - icon_w - 4)) * Pango.SCALE)
     cr.set_source_rgba(*fg, 0.9)
     cr.move_to(left + icon_w, y + h + (TITLE_H - text_h) // 2)
     PangoCairo.show_layout(cr, layout)
@@ -495,11 +517,41 @@ class Switcher:
         self.index = 0
         self.frames = 0
         self.columns = 1
+        self._dirty = False
+        self._draw_idle = 0
+        self._grabbed = False
+        self._static_surface = None
+        self._static_key = None
         if Keybinder is not None:
             Keybinder.init()
             release(('<Alt>Tab', '<Alt><Shift>Tab'))
             bind_soon('<Alt>Tab', lambda *_: self.step(1))
             bind_soon('<Alt><Shift>Tab', lambda *_: self.step(-1))
+
+    def _mark_dirty(self):
+        if self.win is None:
+            return
+        if not self._dirty:
+            self._dirty = True
+            if not self._draw_idle:
+                self._draw_idle = GLib.idle_add(self._flush_draw)
+
+    def _flush_draw(self):
+        self._draw_idle = 0
+        if self._dirty and self.win is not None:
+            self._dirty = False
+            self.win.queue_draw()
+        else:
+            self._dirty = False
+        return False
+
+    def _on_grabbed(self):
+        self._grabbed = True
+
+    def _on_grab_broken(self, _widget, _event):
+        if self.win is not None:
+            self.close()
+        return False
 
     def step(self, delta):
         if self.win is None:
@@ -512,7 +564,7 @@ class Switcher:
                 refresh_later(self, self.win, [self.items[i] for i in self.page()])
             else:
                 self.aim()
-            self.win.queue_draw()
+            self._mark_dirty()
 
     def jump(self):
         """The highlight moves to the selection at once (a new page, a new panel)."""
@@ -523,13 +575,19 @@ class Switcher:
 
     def aim(self):
         """Springs the highlight to the selection; a new choice mid-way keeps its speed."""
+        target = self.cell(self.index)
+        drv = motion.driver()
         for axis, name in enumerate(('glide_x', 'glide_y')):
+            running = drv.scheduler.get(self.win, name)
+            velocity = running.velocity if running is not None else 0.0
+            if target[axis] == self.glide[axis] and velocity == 0:
+                continue
+
             def draw(value, axis=axis):
                 self.glide[axis] = value
-                if self.win is not None:
-                    self.win.queue_draw()
+                self._mark_dirty()
 
-            motion.animate(self.win, name, self.cell(self.index)[axis], 'focus.shift', draw,
+            motion.animate(self.win, name, target[axis], 'focus.shift', draw,
                            start=self.glide[axis], paint=True)
 
     def cell(self, index):
@@ -559,12 +617,17 @@ class Switcher:
         self.glide = list(self.cell(0 if active in self.items else self.index))
         self.shown = GLib.get_monotonic_time()
         self.moved = None          # hovering selects only once the pointer really moves
+        self._dirty = False
+        self._grabbed = False
+        self._static_surface = None
+        self._static_key = None
         win = overlay_window('meowos-switcher')
         win.add_events(Gdk.EventMask.KEY_PRESS_MASK | Gdk.EventMask.KEY_RELEASE_MASK
                        | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_PRESS_MASK)
         win.connect('draw', self.draw)
         win.connect('key-press-event', self.key)
         win.connect('key-release-event', self.release)
+        win.connect('grab-broken-event', self._on_grab_broken)
         win.connect('motion-notify-event', self.motion)
         win.connect('button-press-event', self.click)
         # A quick Alt+Tab only switches windows: the panel appears if Alt stays held.
@@ -575,7 +638,7 @@ class Switcher:
         self.win = win
         refresh_later(self, win, [self.items[i] for i in self.page()])
         # No time limit: releasing Alt always ends the switcher (see frame).
-        grab_when_free(self, win, Gdk.SeatCapabilities.ALL)
+        grab_when_free(self, win, Gdk.SeatCapabilities.ALL, on_grabbed=self._on_grabbed)
         if self.frames:
             GLib.source_remove(self.frames)
         self.revealed = False
@@ -598,22 +661,42 @@ class Switcher:
             self.revealed = True
             if self.animations():
                 motion.fade(self.win, 1.0, 'switcher.reveal', start=0.0)
+        if self.revealed and self._grabbed:
+            self.frames = 0
+            return False
         return True
 
     def draw(self, widget, cr):
+        width = widget.get_allocated_width()
+        height = widget.get_allocated_height()
         dark = self.is_dark()
-        paint_panel(cr, widget.get_allocated_width(), widget.get_allocated_height(), dark)
+        page = self.page()
+        page_key = tuple(
+            (self.items[i].get_xid(), self.items[i].is_minimized(), self.items[i].get_name())
+            for i in page
+        )
+        static_key = (page_key, dark, width, height, self.card_w, self.card_h, self.thumbs.cache_version)
+        if self._static_surface is None or self._static_key != static_key:
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, max(1, width), max(1, height))
+            scr = cairo.Context(surface)
+            paint_panel(scr, width, height, dark)
+            for index in page:
+                window = self.items[index]
+                draw_card(scr, widget, window, self.thumbs.cache.get(window.get_xid()), *self.cell(index), dark,
+                          'Minimized' if window.is_minimized() else '', self.card_w, self.card_h)
+            self._static_surface = surface
+            self._static_key = static_key
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_surface(self._static_surface, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
         x, y = self.glide
-        rounded(cr, x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 6, 11)
+        rounded(cr, x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 8, 11)
         cr.set_source_rgba(0.45, 0.40, 1.0, 0.22)
         cr.fill_preserve()
         cr.set_source_rgba(0.55, 0.50, 1.0, 0.95)
         cr.set_line_width(1.5)
         cr.stroke()
-        for index in self.page():
-            window = self.items[index]
-            draw_card(cr, widget, window, self.thumbs.cache.get(window.get_xid()), *self.cell(index), dark,
-                      'Minimized' if window.is_minimized() else '', self.card_w, self.card_h)
         return True
 
     def index_at(self, x, y):
@@ -679,6 +762,13 @@ class Switcher:
         if self.frames:
             GLib.source_remove(self.frames)
             self.frames = 0
+        if self._draw_idle:
+            GLib.source_remove(self._draw_idle)
+            self._draw_idle = 0
+        self._dirty = False
+        self._grabbed = False
+        self._static_surface = None
+        self._static_key = None
         self.thumbs.cancel_refresh()
         if self.win is not None:
             Gdk.Display.get_default().get_default_seat().ungrab()
@@ -712,6 +802,8 @@ class TaskView:
         self.selected = 0
         self.last_hover = (None, None)
         self.redraw_timer = 0
+        self._draw_pending = False
+        self._draw_idle = 0
         self.snapshot_mru = []
         self.workspaces = []
         self.workspace_windows = {}
@@ -814,7 +906,7 @@ class TaskView:
             in_row = min(self.columns, len(found) - row * self.columns)
             x = (self.width - in_row * (self.card_w + self.GAP) + self.GAP) // 2 + column * (self.card_w + self.GAP)
             y = self.PAD + row * (self.card_h + TITLE_H + self.GAP)
-            box = (x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 6)
+            box = (x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 8)
             hover = self.inside(box)
             if hover or index == self.selected:
                 rounded(cr, *box, 11)
@@ -886,7 +978,7 @@ class TaskView:
     @staticmethod
     def text(cr, widget, value, centre, y, colour, size):
         layout = widget.create_pango_layout(value)
-        layout.set_font_description(Pango.FontDescription(f'Inter {size}'))
+        layout.set_font_description(_font_desc(size))
         width, _height = layout.get_pixel_size()
         cr.set_source_rgba(*colour, 0.9)
         cr.move_to(centre - width // 2, y)
@@ -911,6 +1003,20 @@ class TaskView:
             self.win.queue_draw()
         return False
 
+    def _queue_draw_coalesced(self):
+        if self.win is None or self._draw_pending:
+            return
+        self._draw_pending = True
+        self._draw_idle = GLib.idle_add(self._flush_draw)
+
+    def _flush_draw(self):
+        self._draw_idle = 0
+        pending = self._draw_pending
+        self._draw_pending = False
+        if pending and self.win is not None:
+            self.win.queue_draw()
+        return False
+
     def motion(self, widget, event):
         self.pointer = (event.x, event.y)
         if self.pressed and event.state & Gdk.ModifierType.BUTTON1_MASK:
@@ -919,7 +1025,7 @@ class TaskView:
         new_hover = self.hit(event.x, event.y)
         if self.dragging is not None or new_hover != self.last_hover:
             self.last_hover = new_hover
-            widget.queue_draw()
+            self._queue_draw_coalesced()
 
     def press(self, _widget, event):
         if not (0 <= event.x < self.width and 0 <= event.y < self.height):
@@ -992,6 +1098,10 @@ class TaskView:
         if self.redraw_timer:
             GLib.source_remove(self.redraw_timer)
             self.redraw_timer = 0
+        if self._draw_idle:
+            GLib.source_remove(self._draw_idle)
+            self._draw_idle = 0
+        self._draw_pending = False
         self.thumbs.cancel_refresh()
         self.hits = []
         self.snapshot_mru = []
@@ -1069,7 +1179,7 @@ class SnapPicker:
         dark = self.is_dark()
         paint_panel(cr, widget.get_allocated_width(), widget.get_allocated_height(), dark)
         x, y = self.cell(self.index)
-        rounded(cr, x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 6, 11)
+        rounded(cr, x - 4, y - 4, self.card_w + 8, self.card_h + TITLE_H + 8, 11)
         cr.set_source_rgba(0.45, 0.40, 1.0, 0.22)
         cr.fill()
         for index, window in enumerate(self.items):

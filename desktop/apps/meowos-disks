@@ -30,7 +30,7 @@ PSEUDO = ('loop', 'ram', 'zram')
 FORMATS = {'ext4': ['mkfs.ext4', '-F', '-L'], 'FAT32': ['mkfs.fat', '-F', '32', '-n'],
            'NTFS': ['mkfs.ntfs', '-f', '-L'], 'exFAT': ['mkfs.exfat', '-n']}
 LABEL_LIMITS = {'ext4': 16, 'FAT32': 11, 'NTFS': 32, 'exFAT': 11}
-LABEL_RE = re.compile(r'^[A-Za-z0-9_-]+$')
+LABEL_RE = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_-]*$')
 
 
 def as_bool(value):
@@ -64,11 +64,19 @@ def in_use(node):
     return bool(node.get('mountpoint')) or any(in_use(c) for c in (node.get('children') or []))
 
 
+def _strip_usage(node):
+    out = {k: v for k, v in node.items() if k not in ('fsused', 'fssize')}
+    if 'children' in node:
+        out['children'] = [_strip_usage(c) for c in (node.get('children') or [])]
+    return out
+
+
 class Disks(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title='Disk Manager')
         initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 880, 560)
         self.set_default_size(initial_width, initial_height)
+        self.set_size_request(min(480, initial_width), min(320, initial_height))
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name('meowos-disks')
         self.selected = None
@@ -78,6 +86,12 @@ class Disks(Gtk.ApplicationWindow):
         self._dialog_open = False
         self._poll_id = 0
         self.toggles = []
+        self._part_widgets = {}
+        self._disk_cards = {}
+        self._disk_topos = {}
+        self._card_meta = {}
+        self._empty_label = None
+        self._seen_topology = None
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         root.get_style_context().add_class('main')
         top = Gtk.Box(spacing=8)
@@ -92,6 +106,8 @@ class Disks(Gtk.ApplicationWindow):
         self.cards = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.cards.add(Gtk.Label(label='Loading drives…', margin=40))
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroll.set_min_content_width(min(360, initial_width))
+        scroll.set_min_content_height(min(180, initial_height))
         scroll.add(self.cards)
         root.pack_start(scroll, True, True, 0)
 
@@ -124,7 +140,7 @@ class Disks(Gtk.ApplicationWindow):
         if self._destroyed:
             self._poll_id = 0
             return False
-        if not self.busy and not self._dialog_open and not self._loading:
+        if self.get_mapped() and not self.busy and not self._dialog_open and not self._loading:
             self.reload(only_if_changed=True)
         return True
 
@@ -144,6 +160,31 @@ class Disks(Gtk.ApplicationWindow):
 
         threading.Thread(target=work, daemon=True).start()
 
+    def _update_usage(self, found):
+        for disk in found:
+            parts = list(disk.get('children') or [])
+            nodes = parts if parts else [disk]
+            for node in nodes:
+                entry = self._part_widgets.get(node.get('path') or '')
+                if not entry:
+                    continue
+                box, bar, part = entry
+                fsused, fssize = node.get('fsused'), node.get('fssize')
+                part['fsused'] = fsused
+                part['fssize'] = fssize
+                if fsused is not None and fssize is not None and int(fssize) > 0:
+                    fraction = min(1.0, max(0.0, int(fsused) / int(fssize)))
+                    if bar is not None:
+                        bar.set_fraction(fraction)
+                    else:
+                        bar = Gtk.ProgressBar(fraction=fraction)
+                        box.add(bar)
+                        bar.show()
+                        self._part_widgets[node.get('path') or ''] = (box, bar, part)
+                elif bar is not None:
+                    bar.destroy()
+                    self._part_widgets[node.get('path') or ''] = (box, None, part)
+
     def _apply_drives(self, found, error, only_if_changed):
         self._loading = False
         if self._destroyed:
@@ -153,16 +194,76 @@ class Disks(Gtk.ApplicationWindow):
             return False
         if only_if_changed and found == self.seen:
             return False
+        topology = [_strip_usage(d) for d in found]
+        if only_if_changed and self.seen is not None and topology == self._seen_topology:
+            self.seen = found
+            self._update_usage(found)
+            self.describe()
+            return False
         self.seen = found
+        self._seen_topology = topology
         chosen = self.selected['path'] if self.selected else None
         self.selected = None
-        self.toggles = []
+        new_keys = []
+        new_topos = {}
+        # Clear initial placeholder / empty label if disks are present, or any unmanaged child.
+        managed = set(self._disk_cards.values())
+        if self._empty_label is not None:
+            managed.add(self._empty_label)
         for child in self.cards.get_children():
-            child.destroy()
-        for disk in found:
-            self.cards.add(self.card(disk, chosen))
+            if child not in managed:
+                child.destroy()
+        for index, (disk, disk_topo) in enumerate(zip(found, topology)):
+            key = disk.get('path') or disk.get('name') or ''
+            new_keys.append(key)
+            new_topos[key] = disk_topo
+            if key in self._disk_cards and self._disk_topos.get(key) == disk_topo:
+                widget = self._disk_cards[key]
+                self.cards.reorder_child(widget, index)
+                for part_path, (_box, _bar, part) in self._card_meta.get(key, ({}, []))[0].items():
+                    if part_path == chosen:
+                        self.selected = part
+            else:
+                old = self._disk_cards.pop(key, None)
+                if old is not None:
+                    old.destroy()
+                widget, meta = self.card(disk, chosen)
+                self._disk_cards[key] = widget
+                self._card_meta[key] = meta
+                self.cards.add(widget)
+                self.cards.reorder_child(widget, index)
+        for stale in list(self._disk_cards.keys()):
+            if stale not in new_topos:
+                self._disk_cards.pop(stale).destroy()
+                self._card_meta.pop(stale, None)
+        self._disk_topos = new_topos
+        self.toggles = []
+        self._part_widgets = {}
+        for key in new_keys:
+            part_map, toggles = self._card_meta.get(key, ({}, []))
+            self._part_widgets.update(part_map)
+            self.toggles.extend(toggles)
         if not found:
-            self.cards.add(Gtk.Label(label='No drives found.', margin=40))
+            if self._empty_label is None:
+                empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                                halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, margin=40)
+                icon = Gtk.Image.new_from_icon_name('drive-harddisk-symbolic', Gtk.IconSize.DIALOG)
+                icon.set_pixel_size(48)
+                icon.set_opacity(0.45)
+                heading = Gtk.Label(label='No drives found')
+                heading.get_style_context().add_class('name')
+                sub = Gtk.Label(label='Connect a storage device and click Refresh.')
+                sub.get_style_context().add_class('sub')
+                empty.add(icon)
+                empty.add(heading)
+                empty.add(sub)
+                self._empty_label = empty
+                self.cards.add(self._empty_label)
+        elif self._empty_label is not None:
+            self._empty_label.destroy()
+            self._empty_label = None
+        else:
+            self._update_usage(found)
         self.cards.show_all()
         self.describe()
         return False
@@ -170,6 +271,8 @@ class Disks(Gtk.ApplicationWindow):
     def card(self, disk, chosen):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         card.get_style_context().add_class('card')
+        card_parts = {}
+        card_toggles = []
         head = Gtk.Box(spacing=10)
         removable = as_bool(disk.get('rm')) or disk.get('tran') == 'usb'
         icon = 'media-optical' if disk.get('type') == 'rom' else 'drive-removable-media' if removable else 'drive-harddisk'
@@ -208,6 +311,7 @@ class Disks(Gtk.ApplicationWindow):
                 box.add(label)
             fsused = part.get('fsused')
             fssize = part.get('fssize')
+            bar = None
             if fsused is not None and fssize is not None and int(fssize) > 0:
                 bar = Gtk.ProgressBar(fraction=min(1.0, max(0.0, int(fsused) / int(fssize))))
                 box.add(bar)
@@ -217,11 +321,12 @@ class Disks(Gtk.ApplicationWindow):
             # Flexible minimum width so 8-12 partitions fit or scroll cleanly without clipping.
             toggle.set_size_request(56, -1)
             if not free:
+                card_parts[part_path] = (box, bar, part)
                 if part_path == chosen:
                     toggle.set_active(True)
                     self.selected = part
                 toggle.connect('toggled', self.pick, part)
-                self.toggles.append(toggle)
+                card_toggles.append(toggle)
             else:
                 toggle.set_sensitive(False)
             row.pack_start(toggle, True, True, 0)
@@ -229,7 +334,7 @@ class Disks(Gtk.ApplicationWindow):
                                          vscrollbar_policy=Gtk.PolicyType.NEVER)
         part_scroll.add(row)
         card.add(part_scroll)
-        return card
+        return card, (card_parts, card_toggles)
 
     def pick(self, toggle, part):
         if not toggle.get_active():
@@ -328,87 +433,90 @@ class Disks(Gtk.ApplicationWindow):
         if not part:
             return
         self._dialog_open = True
-        try:
-            extra_warnings = []
-            if part.get('type') == 'disk':
-                extra_warnings.append('This is a WHOLE DISK. Its partition table and ALL partitions will be destroyed.')
-            fstype = part.get('fstype')
-            if fstype == 'crypto_LUKS':
-                extra_warnings.append('This volume is encrypted (LUKS). All encrypted data and keys will be lost.')
-            elif fstype == 'LVM2_member':
-                extra_warnings.append('This volume is an LVM physical volume. Formatting it will break logical volumes.')
-            elif fstype == 'swap':
-                extra_warnings.append('This volume is a swap space. Formatting it may affect suspend/hibernation.')
+        extra_warnings = []
+        if part.get('type') == 'disk':
+            extra_warnings.append('This is a WHOLE DISK. Its partition table and ALL partitions will be destroyed.')
+        fstype = part.get('fstype')
+        if fstype == 'crypto_LUKS':
+            extra_warnings.append('This volume is encrypted (LUKS). All encrypted data and keys will be lost.')
+        elif fstype == 'LVM2_member':
+            extra_warnings.append('This volume is an LVM physical volume. Formatting it will break logical volumes.')
+        elif fstype == 'swap':
+            extra_warnings.append('This volume is a swap space. Formatting it may affect suspend/hibernation.')
 
-            secondary = 'Everything on this volume will be erased.'
-            if extra_warnings:
-                secondary = '\n'.join(extra_warnings) + '\n\n' + secondary
+        secondary = 'Everything on this volume will be erased.'
+        if extra_warnings:
+            secondary = '\n'.join(extra_warnings) + '\n\n' + secondary
 
-            dialog = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.OK_CANCEL,
-                                       message_type=Gtk.MessageType.WARNING,
-                                       text=f"Format {part['path']} ({size(part.get('size'))})?")
-            dialog.format_secondary_text(secondary)
-            ok_button = dialog.get_widget_for_response(Gtk.ResponseType.OK)
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.OK_CANCEL,
+                                   message_type=Gtk.MessageType.WARNING,
+                                   text=f"Format {part['path']} ({size(part.get('size'))})?")
+        dialog.format_secondary_text(secondary)
+        ok_button = dialog.get_widget_for_response(Gtk.ResponseType.OK)
 
-            grid = Gtk.Grid(row_spacing=8, column_spacing=12, margin_top=6)
-            kinds = Gtk.ComboBoxText(hexpand=True)
-            available = []
-            for kind, command in FORMATS.items():
-                if GLib.find_program_in_path(command[0]) or os.path.exists('/usr/sbin/' + command[0]):
-                    kinds.append_text(kind)
-                    available.append(kind)
-            label = Gtk.Entry(text='DATA', hexpand=True)
-            hint = Gtk.Label(xalign=0)
-            hint.get_style_context().add_class('warn')
+        grid = Gtk.Grid(row_spacing=8, column_spacing=12, margin_top=6)
+        kinds = Gtk.ComboBoxText(hexpand=True)
+        available = []
+        for kind, command in FORMATS.items():
+            if GLib.find_program_in_path(command[0]) or os.path.exists('/usr/sbin/' + command[0]):
+                kinds.append_text(kind)
+                available.append(kind)
+        label = Gtk.Entry(text='DATA', hexpand=True)
+        hint = Gtk.Label(xalign=0)
+        hint.get_style_context().add_class('warn')
 
-            grid.attach(Gtk.Label(label='Filesystem', xalign=0), 0, 0, 1, 1)
-            grid.attach(kinds, 1, 0, 1, 1)
-            grid.attach(Gtk.Label(label='Volume label', xalign=0), 0, 1, 1, 1)
-            grid.attach(label, 1, 1, 1, 1)
-            grid.attach(hint, 0, 2, 2, 1)
-            dialog.get_message_area().add(grid)
+        grid.attach(Gtk.Label(label='Filesystem', xalign=0), 0, 0, 1, 1)
+        grid.attach(kinds, 1, 0, 1, 1)
+        grid.attach(Gtk.Label(label='Volume label', xalign=0), 0, 1, 1, 1)
+        grid.attach(label, 1, 1, 1, 1)
+        grid.attach(hint, 0, 2, 2, 1)
+        dialog.get_message_area().add(grid)
 
-            def validate(*_):
-                if not available:
-                    hint.set_text('No filesystem tools (mkfs.*) found on this system.')
-                    ok_button.set_sensitive(False)
-                    return
-                kind = kinds.get_active_text()
-                limit = LABEL_LIMITS.get(kind, 11)
-                if label.get_max_length() != limit:
-                    label.set_max_length(limit)
-                    if len(label.get_text()) > limit:
-                        label.set_text(label.get_text()[:limit])
-                text = label.get_text().strip() or 'DATA'
-                if not LABEL_RE.fullmatch(text):
-                    hint.set_text('Label may only contain letters, numbers, "-" and "_".')
-                    ok_button.set_sensitive(False)
-                elif len(text) > limit:
-                    hint.set_text(f'Label must be at most {limit} characters for {kind}.')
-                    ok_button.set_sensitive(False)
-                else:
-                    hint.set_text('')
-                    ok_button.set_sensitive(True)
-
-            if available:
-                kinds.set_active(0)
+        def validate(*_):
+            if not available:
+                hint.set_text('No filesystem tools (mkfs.*) found on this system.')
+                ok_button.set_sensitive(False)
+                return
+            kind = kinds.get_active_text()
+            limit = LABEL_LIMITS.get(kind, 11)
+            if label.get_max_length() != limit:
+                label.set_max_length(limit)
+                if len(label.get_text()) > limit:
+                    label.set_text(label.get_text()[:limit])
+            text = label.get_text().strip() or 'DATA'
+            if not LABEL_RE.fullmatch(text):
+                hint.set_text('Label may only contain letters, numbers, "-" and "_".')
+                ok_button.set_sensitive(False)
+            elif len(text) > limit:
+                hint.set_text(f'Label must be at most {limit} characters for {kind}.')
+                ok_button.set_sensitive(False)
             else:
-                kinds.set_sensitive(False)
-                label.set_sensitive(False)
-            kinds.connect('changed', validate)
-            label.connect('changed', validate)
-            validate()
+                hint.set_text('')
+                ok_button.set_sensitive(True)
 
-            dialog.show_all()
-            ok = dialog.run() == Gtk.ResponseType.OK
+        if available:
+            kinds.set_active(0)
+        else:
+            kinds.set_sensitive(False)
+            label.set_sensitive(False)
+        kinds.connect('changed', validate)
+        label.connect('changed', validate)
+        validate()
+
+        def on_response(dlg, response_id):
+            ok = response_id == Gtk.ResponseType.OK
             kind = kinds.get_active_text()
             name = label.get_text().strip() or 'DATA'
-            dialog.destroy()
-        finally:
+            dlg.destroy()
             self._dialog_open = False
+            if self._destroyed or not ok or not kind:
+                return
+            self._confirm_format(part, kind, name)
 
-        if not ok or not kind:
-            return
+        dialog.connect('response', on_response)
+        dialog.show_all()
+
+    def _confirm_format(self, part, kind, name):
         limit = LABEL_LIMITS.get(kind, 11)
         if not LABEL_RE.fullmatch(name) or len(name) > limit:
             self.info.set_text('Format cancelled: invalid volume label.')
@@ -416,23 +524,50 @@ class Disks(Gtk.ApplicationWindow):
         if kind == 'FAT32':
             name = name.upper()
 
-        # Re-verify drive state immediately before requesting root privileges.
-        try:
-            fresh = self._find_node(part['path'], drives(timeout=5))
-        except (OSError, ValueError, subprocess.SubprocessError) as problem:
-            self.info.set_text(f'Could not verify drive state: {problem}')
-            return
-        if fresh is None:
-            self.info.set_text(f"Format cancelled: {part['path']} is no longer present.")
-            return
-        if in_use(fresh):
-            self.info.set_text(f"Format cancelled: {part['path']} is currently in use.")
-            return
-        if as_bool(fresh.get('ro')) or fresh.get('type') == 'rom':
-            self.info.set_text(f"Format cancelled: {part['path']} is read-only.")
-            return
+        # Re-verify drive state off the UI thread immediately before requesting root privileges.
+        path = part['path']
+        cmd = FORMATS[kind][0]
+        binary = GLib.find_program_in_path(cmd) or ('/usr/sbin/' + cmd)
+        self.busy = True
+        self.describe()
+        self.info.set_text('Checking drive state…')
 
-        self.run(['pkexec'] + FORMATS[kind] + [name, part['path']], message='Formatting…', timeout=60)
+        def verify():
+            try:
+                fresh = self._find_node(path, drives(timeout=5))
+                error = ''
+            except (OSError, ValueError, subprocess.SubprocessError) as problem:
+                fresh = None
+                error = str(problem)
+            GLib.idle_add(after_verify, fresh, error)
+
+        def after_verify(fresh, error):
+            if self._destroyed:
+                return False
+            if error:
+                self.busy = False
+                self.describe()
+                self.info.set_text(f'Could not verify drive state: {error}')
+                return False
+            if fresh is None:
+                self.busy = False
+                self.describe()
+                self.info.set_text(f"Format cancelled: {path} is no longer present.")
+                return False
+            if in_use(fresh):
+                self.busy = False
+                self.describe()
+                self.info.set_text(f"Format cancelled: {path} is currently in use.")
+                return False
+            if as_bool(fresh.get('ro')) or fresh.get('type') == 'rom':
+                self.busy = False
+                self.describe()
+                self.info.set_text(f"Format cancelled: {path} is read-only.")
+                return False
+            self.run(['pkexec', binary] + FORMATS[kind][1:] + [name, path], message='Formatting…', timeout=600)
+            return False
+
+        threading.Thread(target=verify, daemon=True).start()
 
 
 def main():

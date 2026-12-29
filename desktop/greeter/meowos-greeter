@@ -2,6 +2,7 @@
 """Meow OS login and lock screen (a LightDM greeter): one quiet centred column."""
 import os
 import pwd
+import stat
 import subprocess
 import sys
 import time
@@ -20,26 +21,27 @@ import meowos_session as session  # noqa: E402
 
 CSS = b"""
 window { background: @meowos_bg_base; color: @meowos_fg; font-family: Inter, sans-serif; }
-.time { font-family: 'Lobster Two', Outfit, cursive; font-size: 88pt; font-weight: 400; color: @meowos_fg;
+.time { font-family: 'Lobster Two', Inter, cursive; font-size: 88pt; font-weight: 400; color: @meowos_fg;
         text-shadow: 0 1px 14px alpha(@meowos_bg_base,0.85), 0 0 3px alpha(@meowos_bg_base,0.7); }
-.date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: @meowos_fg;
+.time.compact { font-size: 64pt; }
+.date { font-family: Inter, sans-serif; font-size: 14pt; color: @meowos_fg;
         text-shadow: 0 1px 8px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
 .card { padding: 28px 40px 18px; background: transparent; border: none; box-shadow: none; }
 .avatar { min-width: 68px; min-height: 68px; border-radius: 34px; color: @meowos_accent_fg; font-size: 20pt; font-weight: 600;
           background-image: linear-gradient(135deg, @meowos_accent, @meowos_bg_elevated); }
-.name { font-family: Outfit, Inter, sans-serif; font-size: 14pt; font-weight: 500;
+.name { font-family: Inter, sans-serif; font-size: 14pt; font-weight: 500;
         text-shadow: 0 1px 8px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
 .hint { font-size: 9pt; color: @meowos_fg; text-shadow: 0 1px 6px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
-entry { min-height: 40px; border-radius: 20px; padding: 0 14px; background: @meowos_bg_elevated;
+entry { min-height: 40px; border-radius: 8px; padding: 0 14px; background: @meowos_bg_elevated;
         color: @meowos_fg; border: 1px solid @meowos_border; box-shadow: inset 0 1px 3px alpha(black,0.12); }
 entry:focus { border-color: @meowos_accent; }
 button { background: @meowos_bg_panel; background-image: none; color: @meowos_fg; border: 1px solid @meowos_border;
-         border-radius: 19px; box-shadow: none; text-shadow: none; min-height: 36px; min-width: 36px; padding: 0; }
+         border-radius: 8px; box-shadow: none; text-shadow: none; min-height: 36px; min-width: 36px; padding: 0; }
 button:hover { background: @meowos_bg_hover; }
 .error { font-size: 10pt; font-weight: 600; color: @meowos_error; text-shadow: 0 0 4px @meowos_bg_base, 0 0 2px @meowos_bg_base; }
-.power-actions button { min-width: 42px; min-height: 42px; border-radius: 12px; padding: 0; }
-popover.power-menu { background: @meowos_bg_elevated; border: 1px solid @meowos_border; border-radius: 14px; }
-popover.power-menu button { background: transparent; border: none; border-radius: 9px; padding: 0 10px;
+.power-actions button { min-width: 42px; min-height: 42px; border-radius: 8px; padding: 0; }
+popover.power-menu { background: @meowos_bg_elevated; border: 1px solid @meowos_border; border-radius: 12px; }
+popover.power-menu button { background: transparent; border: none; border-radius: 8px; padding: 0 10px;
                             min-width: 140px; min-height: 32px; }
 popover.power-menu button:hover, popover.power-menu button:focus { background: @meowos_bg_hover; }
 popover.power-menu button:disabled { opacity: 0.42; }
@@ -75,6 +77,7 @@ class Greeter:
         self.theme_mode = self.read_theme_mode()
         self.read_look()
         self.backgrounds = []           # (image, width, height) for every screen
+        self._soft_cache = (None, None) # (picture_path, softened_pixbuf) shared across monitors
         self.secret = None
         self.shift = 0                  # the shake, applied while drawing so nothing is laid out again
         self.picture = None             # the desktop's wallpaper, prepared before it is needed
@@ -94,12 +97,12 @@ class Greeter:
             root.set_cursor(Gdk.Cursor.new_from_name(root.get_display(), 'default'))
 
         display = screen.get_display()
-        # Screens of different sizes that mirror each other show the card off-centre
-        # on the larger one: lay them side by side before measuring.
-        try:
-            subprocess.run(['meowos-displays', '--login'], timeout=15)
-        except (OSError, subprocess.SubprocessError) as error:
-            print(f'meowos-greeter: screen setup failed: {error}', file=sys.stderr)
+        # Only run display layout when multiple monitors are attached (session runs it at login).
+        if display is not None and display.get_n_monitors() > 1:
+            try:
+                subprocess.run(['meowos-displays', '--login'], timeout=15)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f'meowos-greeter: screen setup failed: {error}', file=sys.stderr)
         while Gtk.events_pending():
             Gtk.main_iteration()
         monitor = display.get_primary_monitor()
@@ -128,6 +131,8 @@ class Greeter:
         for label, name in ((self.time, 'time'), (self.date, 'date')):
             label.get_style_context().add_class(name)
             clock.add(label)
+        if height < 800:
+            self.time.get_style_context().add_class('compact')
         column.add(clock)
 
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER,
@@ -139,15 +144,13 @@ class Greeter:
         name.get_style_context().add_class('name')
         self.entry = Gtk.Entry(visibility=False, placeholder_text='Password', width_chars=22,
                                halign=Gtk.Align.CENTER)
-        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, 'go-next-symbolic')
-        self.entry.connect('icon-press', lambda e, pos, _ev: self.submit()
-                           if pos == Gtk.EntryIconPosition.SECONDARY else e.set_visibility(not e.get_visibility()))
-        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, 'view-reveal-symbolic')
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, 'view-reveal-symbolic')
+        self.entry.connect('icon-press', lambda e, pos, _ev: e.set_visibility(not e.get_visibility())
+                           if pos == Gtk.EntryIconPosition.SECONDARY else None)
         self.entry.connect('activate', self.submit)
         is_live = (
             os.path.exists('/run/archiso')
             or os.path.exists('/run/live/medium')
-            or self.user == 'meow'
         )
         initial_hint = 'Locked' if self.ldm.get_lock_hint() else ('Live session · password: root' if is_live else '')
         self.message = Gtk.Label(label=initial_hint)
@@ -230,6 +233,9 @@ class Greeter:
 
     def read_theme_mode(self):
         try:
+            st = os.lstat(self.theme_path)
+            if not stat.S_ISREG(st.st_mode):
+                return 'light'
             with open(self.theme_path, encoding='utf-8') as state:
                 return 'dark' if state.read().strip().lower() == 'dark' else 'light'
         except OSError:
@@ -248,12 +254,26 @@ class Greeter:
         self.paint_background(image, width, height)
         return image
 
+    def _picture_key(self, picture):
+        try:
+            mtime = os.path.getmtime(picture)
+        except OSError:
+            mtime = 0
+        return (picture, mtime)
+
     def paint_background(self, image, width, height):
         try:
             picture = self.look_picture
             if picture is None:             # the stock wallpaper of the current mode
                 picture = os.path.join(session.WALLS, f'{self.theme_mode}.svg')
-            soft = session.soften(picture)
+            cached_key, soft = self._soft_cache
+            key = self._picture_key(picture)
+            if cached_key != key or soft is None:
+                if picture == self.look_picture:
+                    soft = GdkPixbuf.Pixbuf.new_from_file(picture)
+                else:
+                    soft = session.soften(picture)
+                self._soft_cache = (key, soft)
             scale = max(width / soft.get_width(), height / soft.get_height())
             big = soft.scale_simple(int(soft.get_width() * scale) + 1, int(soft.get_height() * scale) + 1,
                                     GdkPixbuf.InterpType.BILINEAR)
@@ -315,6 +335,9 @@ class Greeter:
         if settings is not None:
             settings.set_property('gtk-application-prefer-dark-theme', self.theme_mode == 'dark')
         self.theme_provider.load_from_data(self.theme_css())
+        picture = self.look_picture or os.path.join(session.WALLS, f'{self.theme_mode}.svg')
+        if self._soft_cache[0] != self._picture_key(picture):
+            self._soft_cache = (None, None)
         for image, width, height in self.backgrounds:
             self.paint_background(image, width, height)
         self.update_theme_button()

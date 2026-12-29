@@ -19,8 +19,6 @@ try:
         sys.exit()                             # offline: the timer tries again later
 except (OSError, subprocess.SubprocessError):
     sys.exit()
-os.makedirs(os.path.dirname(state), exist_ok=True)
-open(state, 'w').close()
 count = len(updates.upgrades() or []) + len(updates.drivers())
 if count:
     title = 'Finish setting up your PC' if first else 'Updates are available'
@@ -34,4 +32,9 @@ if count:
     except (OSError, subprocess.SubprocessError):
         chosen = ''
     if chosen == 'open':
-        subprocess.Popen(['meowos-settings', 'update'], start_new_session=True)
+        try:
+            subprocess.Popen(['meowos-settings', 'update'], start_new_session=True)
+        except OSError:
+            pass
+os.makedirs(os.path.dirname(state), exist_ok=True)
+open(state, 'w').close()

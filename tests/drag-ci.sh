@@ -25,6 +25,8 @@ Xvfb :7 -screen 0 1280x720x24 >/dev/null 2>&1 &
 sleep 2
 xfwm4 >/dev/null 2>&1 &
 sleep 2
+meowos-dock >/dev/null 2>&1 &
+sleep 2
 xfce4-terminal --disable-server >/dev/null 2>&1 &
 sleep 3
 for mode in balanced smooth; do
@@ -35,9 +37,22 @@ done
 rustyfiles "$HOME" >/tmp/rustyfiles.log 2>&1 &
 sleep 8
 if wmctrl -lx | grep -q com.rustyfiles.linux; then echo "files ok"; else echo "rustyfiles error: no window"; tail -5 /tmp/rustyfiles.log; fi
-pkill -x rustyfiles; pkill -x picom; kill %3 %2 %1 2>/dev/null
+pkill -x rustyfiles; pkill -x meowos-dock; pkill -x picom; kill %4 %3 %2 %1 2>/dev/null
 EOT
 timeout 120 chroot "$R" dbus-run-session -- bash /tmp/drag-inside.sh | tee /tmp/drag.txt || true
 # Software rendering on a CI machine: well below a real PC, far above the 15 fps of the old fault.
 grep -qx 'files ok' /tmp/drag.txt || { echo "rustyfiles did not open a window" >&2; exit 1; }
-awk -F'fps=' '/fps=/ { n++; split($2, a, " "); if (a[1] + 0 < 35) slow = 1 } END { exit !(n == 2 && !slow) }' /tmp/drag.txt
+awk '/fps=/ {
+    n++
+    for (i = 1; i <= NF; i++) {
+        if ($i ~ /^fps=/) { split($i, a, "="); if (a[2] + 0 < 35) slow = 1 }
+        if ($i ~ /^p95_gap_ms=/) { split($i, a, "="); if (a[2] + 0 > 35) jank = 1 }
+        if ($i ~ /^worst_ms=/) { split($i, a, "="); if (a[2] + 0 > 120) stall = 1 }
+    }
+}
+END {
+    if (slow) print "FAIL: fps < 35" > "/dev/stderr"
+    if (jank) print "FAIL: p95_gap_ms > 35" > "/dev/stderr"
+    if (stall) print "FAIL: worst_ms > 120" > "/dev/stderr"
+    exit !(n == 2 && !slow && !jank && !stall)
+}' /tmp/drag.txt

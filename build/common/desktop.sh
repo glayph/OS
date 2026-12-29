@@ -55,12 +55,6 @@ fi
 cat >"$R/etc/modprobe.d/meowos-nouveau.conf" <<'CONF'
 install nouveau if [ -d /lib/firmware/nvidia/tu102 ]; then /sbin/modprobe --ignore-install nouveau $CMDLINE_OPTS; fi
 CONF
-
-# Without its firmware nouveau can leave NVIDIA cards with a black screen: stay on the
-# firmware framebuffer until Update & Security has installed it.
-cat >"$R/etc/modprobe.d/meowos-nouveau.conf" <<'CONF'
-install nouveau if [ -d /lib/firmware/nvidia/tu102 ]; then /sbin/modprobe --ignore-install nouveau $CMDLINE_OPTS; fi
-CONF
 }
 
 meowos_desktop_files() {
@@ -81,7 +75,6 @@ cp -R "$D/icons/MeowOS-Icons" "$R/usr/share/icons/"
 cp "$D/themes/design-system.json" "$R/usr/share/meowos/"
 cp -R "$D/icons/brightness" "$R/usr/share/meowos/"
 mkdir -p "$R/usr/share/meowos/settings-icons" && cp "$D/icons/settings/"*.svg "$R/usr/share/meowos/settings-icons/"
-cp "$D/wallpapers/light.svg" "$D/wallpapers/dark.svg" "$R/usr/share/backgrounds/meowos/"
 install -Dm755 "$D/themes/meowos-theme" "$R/usr/local/bin/meowos-theme"
 # Universal XFWM decorations own server-side titlebars; Qt receives a shared widget style.
 install -Dm755 "$D/themes/meowos-qt-theme.sh" "$R/etc/profile.d/90-meowos-qt-theme.sh"

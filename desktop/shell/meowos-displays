@@ -100,11 +100,20 @@ def main(mode):
     # A layout chosen in Display settings wins at login: xfsettingsd restores it.
     if mode == '--login' and '/Default/' in output('xfconf-query', '-c', 'displays', '-l'):
         return 0
-    args = plan(parse(output('xrandr', '--query')))
-    status = subprocess.run(['xrandr', *args]).returncode if args else 0
-    faster = fastest(output('xrandr', '--query'))       # after the layout: --auto picks 60 Hz again
+    query = output('xrandr', '--query')
+    args = plan(parse(query))
+    status = 0
+    if args:
+        try:
+            status = subprocess.run(['xrandr', *args], timeout=10).returncode
+        except (OSError, subprocess.SubprocessError):
+            status = 1
+    faster = fastest(output('xrandr', '--query') if args else query)       # after the layout: --auto picks 60 Hz again
     if faster:
-        subprocess.run(['xrandr', *faster])
+        try:
+            subprocess.run(['xrandr', *faster], timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
     if mode == '--hotplug':
         output('meowos-theme', 'apply')     # an automatic scale follows the new screen
     return status

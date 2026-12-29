@@ -1,9 +1,8 @@
 """Pure geometry helpers for the Meow OS edge Snap Assist overlay."""
-from dataclasses import dataclass
+from typing import NamedTuple
 
 
-@dataclass(frozen=True)
-class Rect:
+class Rect(NamedTuple):
     x: int
     y: int
     width: int

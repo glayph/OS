@@ -25,9 +25,15 @@ def check_connectivity():
         route_error = error or route_error
     code, nm_state, _ = _run(["nmcli", "-t", "networking", "connectivity", "check"], 4)
     _, dns_output, _ = _run(["nmcli", "-g", "IP4.DNS,IP6.DNS", "device", "show"], 3)
+    dns_servers = []
+    for line in dns_output.splitlines():
+        for entry in line.split(" | "):
+            value = entry.replace("\\:", ":").strip()
+            if value:
+                dns_servers.append(value)
     report = {"status": "limited", "message": "Could not verify internet access",
               "detail": "", "route": route,
-              "dns_servers": [v.strip() for v in dns_output.splitlines() if v.strip()],
+              "dns_servers": dns_servers,
               "nm_connectivity": nm_state.lower() if code == 0 else "unknown"}
     if not route:
         report.update(status="no-route", message="Connected, but no default route",
@@ -104,14 +110,28 @@ def parse_networks(output):
 def saved_profiles(run=_run):
     """{network name: profile id} for saved Wi-Fi connections (the two can differ)."""
     code, output, _ = run(["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"], 6)
-    saved = {}
+    uuids = []
     for line in output.splitlines() if code == 0 else []:
         fields = split_terse(line)
         if len(fields) == 2 and fields[1] == "802-11-wireless":
-            code_ssid, ssid, _ = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
-                                      "uuid", fields[0]], 4)
-            if code_ssid == 0 and ssid:
-                saved[split_terse(ssid)[0] if "\\" in ssid else ssid] = fields[0]
+            uuids.append(fields[0])
+    saved = {}
+    if not uuids:
+        return saved
+    if len(uuids) > 1:
+        code_ssid, ssid_output, _ = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+                                         "uuid", *uuids], 6)
+        lines = ssid_output.splitlines() if code_ssid == 0 else []
+        if len(lines) == len(uuids):
+            for uuid, ssid in zip(uuids, lines):
+                if ssid:
+                    saved[split_terse(ssid)[0] if "\\" in ssid else ssid] = uuid
+            return saved
+    for uuid in uuids:
+        code_ssid, ssid, _ = run(["nmcli", "-g", "802-11-wireless.ssid", "connection", "show",
+                                  "uuid", uuid], 4)
+        if code_ssid == 0 and ssid:
+            saved[split_terse(ssid)[0] if "\\" in ssid else ssid] = uuid
     return saved
 
 
@@ -125,7 +145,12 @@ def wifi_snapshot(rescan=False, run=_run):
     state["available"] = any(line.split(":")[0] == "wifi" for line in output.splitlines())
     if not state["available"]:
         return state
-    _, radio, _ = run(["nmcli", "-t", "-f", "WIFI-HW,WIFI", "radio"], 4)
+    rc, radio, err = run(["nmcli", "-t", "-f", "WIFI-HW,WIFI", "radio"], 4)
+    if rc != 0:
+        state["hardware"] = False
+        state["enabled"] = False
+        state["error"] = err or "Could not query Wi-Fi radio state."
+        return state
     flags = radio.split(":")
     state["hardware"] = flags[0] != "disabled"
     state["enabled"] = flags[-1] == "enabled"
@@ -163,8 +188,6 @@ def connect_wifi(ssid, password="", profile="", hidden=False, run=_run):
     if profile and not password:
         code, _, error = run(["nmcli", "-w", "30", "connection", "up", "uuid", profile], 40)
         return (code == 0, "" if code == 0 else explain(error))
-    if profile:                                       # a new password replaces the old profile
-        run(["nmcli", "connection", "delete", "uuid", profile], 10)
     known = set(saved_profiles(run).values())
     command = ["nmcli", "-w", "30", "device", "wifi", "connect", ssid]
     if password:
@@ -173,6 +196,10 @@ def connect_wifi(ssid, password="", profile="", hidden=False, run=_run):
         command += ["hidden", "yes"]
     code, _, error = run(command, 40)
     if code == 0:
+        if profile:
+            after = saved_profiles(run).get(ssid)
+            if after and after != profile:
+                run(["nmcli", "connection", "delete", "uuid", profile], 10)
         return True, ""
     created = saved_profiles(run).get(ssid)
     if created and created not in known:

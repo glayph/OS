@@ -7,54 +7,85 @@ if [[ -r /etc/profile.d/90-meowos-qt-theme.sh ]]; then
     # shellcheck disable=SC1091
     source /etc/profile.d/90-meowos-qt-theme.sh
 fi
-meowos-displays --login
 meowos-theme apply &            # the two do not depend on each other
+theme_pid=$!
+meowos-displays --login
 meowos-profile start
-wait $!
+wait "$theme_pid"
 # The shell waits for this so that its first frame is already composited (no black boxes).
 run=${XDG_RUNTIME_DIR:-/tmp}/meowos-compositor-ready
-[[ -n ${XDG_RUNTIME_DIR:-} ]] || run=$run-$(id -u)
+[[ -n ${XDG_RUNTIME_DIR:-} ]] || run=$run-$EUID
 : >"$run"
 # Everything below can wait until the shell is on its way: it starts as soon as the marker exists.
-for _ in $(seq 1 20); do
-    xfconf-query -c xfce4-keyboard-shortcuts -l >/dev/null 2>&1 && break
+{
+existing_keys=""
+for ((i=0; i<20; i++)); do
+    if existing_keys=$(xfconf-query -c xfce4-keyboard-shortcuts -l -v 2>/dev/null); then
+        break
+    fi
     sleep 0.1
 done
+declare -A shortcuts=()
+while IFS= read -r line; do
+    if [[ $line =~ ^([^[:space:]]+)[[:space:]]+(.*)$ ]]; then
+        shortcuts[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+    fi
+done <<< "$existing_keys"
+set_shortcut() {
+    local prop=$1 val=$2
+    [[ ${shortcuts[$prop]:-} == "$val" ]] && return 0
+    xfconf-query -c xfce4-keyboard-shortcuts -p "$prop" -n -t string -s "$val" 2>/dev/null
+}
 if [[ ! -e $conf/initialised ]]; then
     keys=/commands/custom
-    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/Super_L" -r 2>/dev/null
-    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary>Escape" -n -t string -s 'meowos-dock --menu'
-    xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/<Primary><Shift>Escape" -n -t string -s 'meowos-tasks'
-    touch "$conf/initialised"
+    [[ -n ${shortcuts[$keys/Super_L]+x} ]] && xfconf-query -c xfce4-keyboard-shortcuts -p "$keys/Super_L" -r 2>/dev/null
+    set_shortcut "$keys/<Primary>Escape" 'meowos-dock --menu'
+    set_shortcut "$keys/<Primary><Shift>Escape" 'meowos-tasks'
+    : >"$conf/initialised"
 fi
 for side in Left Right Up Down; do
-    xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>$side" -n -t string -s "meowos-dock --snap-${side,,}"
+    set_shortcut "/commands/custom/<Super>$side" "meowos-dock --snap-${side,,}"
 done
 # No automatic blanking for now: it is the main suspect for the screen suddenly going dark.
 xset s off s noblank -dpms
 # Windows-style desktop keys. Set at login so that every install method has them.
-key() { xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/$1" -n -t string -s "$2" 2>/dev/null; }
+key() { set_shortcut "/xfwm4/custom/$1" "$2"; }
 key '<Primary><Super>Left' left_workspace_key
 key '<Primary><Super>Right' right_workspace_key
 key '<Primary><Shift><Super>Left' move_window_left_workspace_key
 key '<Primary><Shift><Super>Right' move_window_right_workspace_key
 
 # Tapping the Windows key alone opens Start; held with another key it stays a modifier (Super+Tab).
-command -v xcape >/dev/null && ! pgrep -x -u "$(id -u)" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
+command -v xcape >/dev/null && ! pgrep -x -u "$EUID" xcape >/dev/null && xcape -e 'Super_L=Control_L|Escape'
+} &
 # Auto theme: a systemd user timer, so nothing of ours stays resident.
 systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP
-systemctl --user is-active -q meowos-auto.timer ||
+if ! systemctl --user is-active -q meowos-auto.timer; then
+    systemctl --user is-failed -q meowos-auto.timer && systemctl --user reset-failed meowos-auto.timer
     systemd-run --user -q --unit=meowos-auto --on-calendar='*-*-* 07,19:00:00' /usr/local/bin/meowos-theme apply
+fi
 # Offer updates and drivers shortly after login, then every few hours.
 # Battery Saver skips the periodic check; meowos-profile starts it again when the mode changes.
-command -v meowos-update-notify >/dev/null && ! grep -qsx eco "$conf/profile-active" &&
-    ! systemctl --user is-active -q meowos-updates.timer &&
+is_eco=0
+grep -qsx eco "$conf/profile-active" && is_eco=1
+if ((!is_eco)) && notify_bin=$(command -v meowos-update-notify) &&
+    ! systemctl --user is-active -q meowos-updates.timer; then
+    systemctl --user is-failed -q meowos-updates.timer && systemctl --user reset-failed meowos-updates.timer
     systemd-run --user -q --unit=meowos-updates --slice=background.slice --on-active=90 --on-unit-active=6h \
-        /usr/local/bin/meowos-update-notify
+        "$notify_bin"
+fi
 
 # Opening the browser is mostly reading it from disk: do that quietly after login. It only fills the
 # file cache, which the system takes back whenever something else needs the memory.
-if (($(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo) > 3500)) &&
-    ! grep -qsx eco "$conf/profile-active"; then
-    (sleep 20; nice ionice -c3 cat /usr/lib/chromium/chromium /usr/lib/chromium/*.pak >/dev/null 2>&1) &
+if ((!is_eco)); then
+    mem_kb=0
+    while read -r k v _; do
+        if [[ $k == MemTotal: ]]; then
+            mem_kb=$v
+            break
+        fi
+    done </proc/meminfo
+    if ((mem_kb / 1024 > 3500)); then
+        (sleep 20; nice ionice -c3 cat /usr/lib/chromium/chromium /usr/lib/chromium/*.pak >/dev/null 2>&1) &
+    fi
 fi

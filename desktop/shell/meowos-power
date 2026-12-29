@@ -13,6 +13,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
+from meowos_colors import palette_for  # noqa: E402
 import meowos_motion_gtk as motion  # noqa: E402
 from meowos_tokens import TOKENS  # noqa: E402
 
@@ -38,24 +39,27 @@ def dark():
 
 
 def stylesheet(night, composited):
-    card, fg, hover, border = (('#1a1a1a', '#ffffff', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.12)')
-                               if night else
-                               ('#fbfbff', '#15172b', 'rgba(91,72,224,0.10)', 'rgba(91,96,150,0.18)'))
-    shade = 'rgba(0,0,0,0.50)' if composited else '#0a0a0a'
+    palette = palette_for('dark' if night else 'light')
+    card = palette['bg_surface']
+    fg = palette['fg']
+    hover = palette['bg_hover']
+    border = palette['border']
+    accent = palette['accent']
+    shade = 'rgba(0,0,0,0.50)' if composited else palette['bg_base']
     return f"""
-#meowos-power {{ background: {shade}; }}
-#meowos-power .card {{ background: {card}; border: 1px solid {border}; border-radius: 14px; padding: 6px;
+#meowos-power {{ background: {shade}; font-family: Inter, sans-serif; }}
+#meowos-power .card {{ background: {card}; border: 1px solid {border}; border-radius: 12px; padding: 6px;
                       box-shadow: 0 18px 46px rgba(0,0,0,0.32); }}
 #meowos-power button {{ background: transparent; background-image: none; border: 2px solid transparent;
-                       border-radius: 9px; box-shadow: none; text-shadow: none; padding: 5px 10px;
+                       border-radius: 8px; box-shadow: none; text-shadow: none; padding: 5px 10px;
                        min-width: 148px; min-height: 22px; color: {fg}; }}
 #meowos-power button:hover, #meowos-power button:focus {{ background-color: {hover}; outline: none; }}
-#meowos-power button:focus {{ border-color: #4a9eff; }}
+#meowos-power button:focus {{ border-color: {accent}; }}
 #meowos-power button, #meowos-power button image {{ transition: -gtk-icon-transform {TOKENS['control.release'].duration_ms}ms ease,
     background-color {TOKENS['control.release'].duration_ms}ms ease, border-color {TOKENS['control.release'].duration_ms}ms ease; }}
 #meowos-power button:hover image, #meowos-power button:focus image {{ -gtk-icon-transform: scale(1.14); }}
 #meowos-power button:active image {{ -gtk-icon-transform: scale(0.9); }}
-#meowos-power label {{ color: {fg}; font-size: 10pt; font-weight: 500; }}
+#meowos-power label {{ color: {fg}; font-family: Inter, sans-serif; font-size: 10pt; font-weight: 500; }}
 """.encode()
 
 
@@ -95,12 +99,16 @@ class Power:
         # Centre the card on the primary monitor, not between two screens.
         display = screen.get_display()
         monitor = display.get_primary_monitor() or display.get_monitor(0)
-        area = monitor.get_geometry()
+        if monitor is not None:
+            area = monitor.get_geometry()
+            ax, ay, aw, ah = area.x, area.y, area.width, area.height
+        else:
+            ax, ay, aw, ah = 0, 0, width, height
         card.show_all()
         card_width, card_height = card.get_preferred_width()[1], card.get_preferred_height()[1]
         fixed = Gtk.Fixed()
-        fixed.put(card, area.x + max(0, (area.width - card_width) // 2),
-                  area.y + max(0, (area.height - card_height) // 2))
+        fixed.put(card, ax + max(0, (aw - card_width) // 2),
+                  ay + max(0, (ah - card_height) // 2))
         self.win.add(fixed)
         self.card = card
 
@@ -147,7 +155,7 @@ class Power:
 
     def clicked_outside(self, _window, event):
         area = self.card.get_allocation()
-        if not (area.x <= event.x_root < area.x + area.width and area.y <= event.y_root < area.y + area.height):
+        if not (area.x <= event.x < area.x + area.width and area.y <= event.y < area.y + area.height):
             Gtk.main_quit()
         return False
 

@@ -89,7 +89,10 @@ def write_theme_request(username, mode, state_dir='/var/tmp'):
             raise ValueError('theme request target must be a regular file')
         # The greeter and the logged-in user's dock are different Unix users.
         # The request carries no privileged command, only a validated enum.
-        os.fchmod(fd, 0o666)
+        try:
+            os.fchmod(fd, 0o666)
+        except PermissionError:
+            pass
         fcntl.flock(fd, fcntl.LOCK_EX)
         os.ftruncate(fd, 0)
         os.write(fd, (mode + '\n').encode('ascii'))

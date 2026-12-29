@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'DEBIAN_FRONTEND': 'noninteractive', 'LANG': 'C.UTF-8'}
 # Wait for other package tools, never remove anything (kernels included), keep edited config files.
@@ -26,7 +27,11 @@ def say(text, end='\n'):
     try:
         print(text, end=end, flush=True)
     except OSError:
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, sys.stdout.fileno())
+        finally:
+            os.close(devnull)
 
 
 def fail(code, message):
@@ -106,9 +111,20 @@ def change(arguments):
         return pacman('-Syu', '--needed', '--overwrite', 'etc/chromium/*,usr/lib/chromium/initial_preferences',
                       *arguments[1:] if arguments[0] == 'install' else [])
     # Finish anything an interrupted update left half done.
-    if stream(['dpkg', '--configure', '-a'])[0]:
+    for attempt in range(6):
+        code, output = stream(['dpkg', '--configure', '-a'])
+        if not code:
+            break
+        lower = output.lower()
+        if attempt < 5 and 'lock' in lower and ('another process' in lower or 'unable to lock' in lower or 'is locked' in lower):
+            time.sleep(2)
+            continue
         fail(1, 'An earlier installation could not be repaired.')
-    planned = subprocess.run(APT + ['-qq', '--print-uris', '-y'] + arguments, env=ENV, capture_output=True, text=True)
+    try:
+        planned = subprocess.run(APT + ['-qq', '--print-uris', '-y'] + arguments, env=ENV,
+                                 capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        fail(1, 'Could not plan package changes. You can try again.')
     if planned.returncode != 0:
         fail(1, 'Could not plan package changes. You can try again.')
     download = 0
@@ -178,7 +194,7 @@ def install_file(path):
         os.chmod(folder, 0o755)
         copy = os.path.join(folder, 'package' + suffix)
         try:
-            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK), 'rb') as source:
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), 'rb') as source:
                 if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
                     fail(1, 'This is not a file.')
                 with open(copy, 'wb') as target:
@@ -215,8 +231,28 @@ def remove(package):
 
 def package_known(name):
     cmd = ['pacman', '-Si', name] if ARCH else ['apt-cache', 'show', name]
-    result = subprocess.run(cmd, env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        result = subprocess.run(cmd, env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    except subprocess.TimeoutExpired:
+        return False
     return result.returncode == 0
+
+
+def unknown_packages(names):
+    if not names:
+        return []
+    cmd = ['pacman', '-Si', *names] if ARCH else ['apt-cache', 'show', *names]
+    try:
+        result = subprocess.run(cmd, env=ENV, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        return list(names)
+    if result.returncode == 0:
+        return []
+    if ARCH:
+        known = set(re.findall(r'^Name\s*:\s*(\S+)', result.stdout, re.M))
+    else:
+        known = set(re.findall(r'^Package:\s*(\S+)', result.stdout, re.M))
+    return [name for name in names if name not in known]
 
 
 def main(arguments):
@@ -240,10 +276,13 @@ def main(arguments):
     elif len(arguments) > 1 and arguments[0] == 'install':
         pattern = r'[a-z0-9][a-z0-9+._-]+' if ARCH else r'[a-z0-9][a-z0-9+.-]+'
         # Exact names from the signed archive only: no options, files or "name-" removals.
-        bad = [p for p in arguments[1:] if not re.fullmatch(pattern, p) or not package_known(p)]
+        packages = arguments[1:]
+        bad = [p for p in packages if not re.fullmatch(pattern, p)]
+        if not bad:
+            bad = unknown_packages(packages)
         if bad:
             fail(1, 'Unknown package: ' + ', '.join(bad))
-        change(['install'] + arguments[1:])
+        change(['install'] + packages)
     else:
         fail(1, 'Unknown command.')
     say('done')

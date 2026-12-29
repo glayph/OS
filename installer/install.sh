@@ -28,7 +28,14 @@ EOT
 cleanup() {
     local rc=$?
     if ((!DRY_RUN)) && mountpoint -q "$TARGET"; then umount -R "$TARGET" || true; fi
-    if ((rc)); then log "installation did not finish (exit $rc). Log: $LOG. It is safe to run again."; fi
+    if ((rc)); then
+        if ((DRY_RUN)); then
+            log "dry-run did not finish (exit $rc)."
+        else
+            log "installation did not finish (exit $rc). Log: $LOG. It is safe to run again."
+        fi
+    fi
+    if ((DRY_RUN)) && [[ -n ${LOG:-} ]]; then rm -f "$LOG"; fi
 }
 
 main() {
@@ -36,10 +43,10 @@ main() {
     while (($#)); do
         case $1 in
             --dry-run) DRY_RUN=1 ;;
-            --disk) disk=${2:?}; shift ;;
-            --fs) fs=${2:?}; shift ;;
+            --disk) [[ $# -ge 2 ]] || { usage; die "missing argument for $1"; }; disk=$2; shift ;;
+            --fs) [[ $# -ge 2 ]] || { usage; die "missing argument for $1"; }; fs=$2; shift ;;
             --keep-docs) trim=0 ;;
-            --firmware) mode=${2,,}; shift ;;
+            --firmware) [[ $# -ge 2 ]] || { usage; die "missing argument for $1"; }; mode=${2,,}; shift ;;
             --unattended) unattended=1 ;;
             --test-probe) probe=1 ;;
             -h | --help) usage; return 0 ;;

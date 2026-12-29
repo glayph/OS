@@ -4,7 +4,7 @@ The shell runs them through meowos_motion; desktop/animations/generate_motion.py
 window-manager ones into picom.conf. Change a value here, run the generator, done.
 Style: macOS-like. Unhurried, long soft landings; only window opening springs a little.
 """
-from dataclasses import dataclass
+from typing import NamedTuple
 
 from meowos_curves import CubicBezier, Spring, Steps, linear
 
@@ -18,13 +18,12 @@ SPRINGY = CubicBezier(0.3, 1.25, 0.4, 1.0)  # window open: a light overshoot, li
 BLINK = Steps(3)                             # crisp stepped state changes
 
 SPRINGS = {
-    'snap': Spring(stiffness=900, damping=57),     # selection highlights
-    'glide': Spring(stiffness=420, damping=41),    # anything a pointer can drag
+    'snap': Spring(stiffness=1600, damping=76),    # selection highlights
+    'glide': Spring(stiffness=900, damping=60),    # anything a pointer can drag
 }
 
 
-@dataclass(frozen=True)
-class Token:
+class Token(NamedTuple):
     role: str
     duration_ms: int
     curve: object = OUT

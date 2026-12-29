@@ -90,10 +90,16 @@ def slug(name):
     return re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-') or 'app'
 
 
+_DESKTOP_DIR = None
+
+
 def desktop_dir():
-    found = run('xdg-user-dir', 'DESKTOP')
-    path = found.stdout.strip() if not found.returncode else ''
-    return path or os.path.expanduser('~/Desktop')
+    global _DESKTOP_DIR
+    if _DESKTOP_DIR is None:
+        found = run('xdg-user-dir', 'DESKTOP')
+        path = found.stdout.strip() if not found.returncode else ''
+        _DESKTOP_DIR = path or os.path.expanduser('~/Desktop')
+    return _DESKTOP_DIR
 
 
 def shortcut_path(entry):
@@ -147,14 +153,18 @@ def remove_appimage(desktop_file):
     os.remove(desktop_file)
 
 
-def _inside(root, path):
+def _inside(root, path, root_real=None):
     """Follows links as if root were "/", so that nothing found can lie outside the unpacked app."""
+    if root_real is None:
+        root_real = os.path.realpath(root)
+    root_prefix = root + os.sep
+    root_real_prefix = root_real + os.sep
     for _ in range(20):
         path = os.path.normpath(path)
-        if not path.startswith(root + os.sep):
+        if not path.startswith(root_prefix):
             return ''
         if not os.path.islink(path):
-            return path if os.path.realpath(path).startswith(os.path.realpath(root) + os.sep) else ''
+            return path if os.path.realpath(path).startswith(root_real_prefix) else ''
         link = os.readlink(path)
         path = os.path.join(root, link.lstrip('/')) if os.path.isabs(link) else os.path.join(os.path.dirname(path), link)
     return ''
@@ -163,8 +173,11 @@ def _inside(root, path):
 def _is_program(path):
     if not os.path.isfile(path) or not os.access(path, os.X_OK) or re.search(r'\.so(\.\d+)*$', path):
         return False
-    with open(path, 'rb') as handle:
-        head = handle.read(4)
+    try:
+        with open(path, 'rb') as handle:
+            head = handle.read(4)
+    except OSError:
+        return False
     return head.startswith(b'#!') or head == b'\x7fELF'
 
 
@@ -176,9 +189,15 @@ def _files(root):
 
 def find_program(root, name):
     """(program, menu name, icon file) inside an unpacked app; program is '' when unsure."""
+    root_real = os.path.realpath(root)
     files = sorted(_files(root), key=lambda f: (f.count(os.sep), f))
-    for entry in (f for f in files if f.endswith('.desktop') and _inside(root, f)):
-        with open(_inside(root, entry), errors='replace') as handle:
+    for entry in files:
+        if not entry.endswith('.desktop'):
+            continue
+        resolved = _inside(root, entry, root_real)
+        if not resolved:
+            continue
+        with open(resolved, errors='replace') as handle:
             text = handle.read(100000)
         fields = dict(reversed(re.findall(r'^(Name|Exec|Icon|NoDisplay|Type)=(.*)$', text.split('\n[Desktop Action')[0], re.M)))
         if fields.get('NoDisplay') == 'true' or fields.get('Type', 'Application') != 'Application':
@@ -190,13 +209,20 @@ def find_program(root, name):
         options = [os.path.join(root, command.lstrip('/'))] if os.path.isabs(command) else []
         options += [f for f in files if os.path.basename(f) == os.path.basename(command)]
         for option in options:
-            program = _inside(root, option)
+            program = _inside(root, option, root_real)
             if program and _is_program(program):
                 icon = fields.get('Icon', '')
                 pictures = [f for f in files if icon and os.path.splitext(os.path.basename(f))[0]
                             == os.path.splitext(os.path.basename(icon))[0] and f.endswith(('.png', '.svg'))]
-                best = max(pictures, key=lambda f: os.path.getsize(f) if _inside(root, f) else 0, default='')
-                return program, fields.get('Name', name), _inside(root, best) if best else ''
+                def _picture_size(f):
+                    if not _inside(root, f, root_real) or not os.path.isfile(f):
+                        return 0
+                    try:
+                        return os.path.getsize(f)
+                    except OSError:
+                        return 0
+                best = max(pictures, key=_picture_size, default='')
+                return program, fields.get('Name', name), _inside(root, best, root_real) if best else ''
     helpers = re.compile(r'(sandbox|crashpad|updater|uninstall|install|\.sh$)', re.I)
     programs = [f for f in files if not os.path.islink(f) and _is_program(f)]
     key = slug(name).replace('-', '')
@@ -254,8 +280,18 @@ def install_portable(path):
             raise OSError('No program to start was found in this file. It may be source code or a library; '
                           'use "Open archive" to look inside.')
         target = os.path.join(PORTABLE_DIR, slug(name))
-        shutil.rmtree(target, ignore_errors=True)
-        os.rename(root, target)
+        backup = None
+        if os.path.lexists(target):
+            backup = os.path.join(work, 'backup')
+            os.rename(target, backup)
+        try:
+            os.rename(root, target)
+        except OSError:
+            if backup is not None and os.path.lexists(backup):
+                os.rename(backup, target)
+            raise
+        if backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
         moved = lambda f: os.path.join(target, os.path.relpath(f, root)) if f else ''
         libraries = [os.path.join(target, d) for d in ('usr/lib', 'usr/lib64', 'usr/lib/x86_64-linux-gnu', 'lib')
                      if os.path.isdir(os.path.join(target, d))]

@@ -22,7 +22,7 @@ fun measure() {
             if (b < bottom) bottom = b;
         }
     }
-    if (left == NULL) return 0;
+    if (left == NULL || right <= left || bottom <= top) return 0;
     if (left == global.ox && top == global.oy && right - left == global.sw && bottom - top == global.sh) return 0;
     global.ox = left;
     global.oy = top;
@@ -79,6 +79,8 @@ fun ease(t) {
 
 tick = 0;
 logo_done = 0;
+ring_done = 0;
+word_done = 0;
 last_ring = -1;
 
 fun refresh() {
@@ -87,6 +89,8 @@ fun refresh() {
         build();
         relayout();
         global.logo_done = 0;
+        global.ring_done = 0;
+        global.word_done = 0;
         global.last_ring = -1;
     }
     # The callback runs 50 times a second.
@@ -109,10 +113,17 @@ fun refresh() {
         ring.SetImage(ring_image[ring_idx]);
         global.last_ring = ring_idx;
     }
-    ring.SetOpacity(ease((tick - 20) / 30));
-    w = ease((tick - 30) / 35);
-    word.SetOpacity(w);
-    word.SetY(cy + 170 * k - word_image.GetHeight() / 2 + (1 - w) * 14 * k);
+    if (!ring_done) {
+        r_op = ease((tick - 20) / 30);
+        ring.SetOpacity(r_op);
+        if (r_op >= 1) global.ring_done = 1;
+    }
+    if (!word_done) {
+        w = ease((tick - 30) / 35);
+        word.SetOpacity(w);
+        word.SetY(cy + 170 * k - word_image.GetHeight() / 2 + (1 - w) * 14 * k);
+        if (w >= 1) global.word_done = 1;
+    }
 }
 Plymouth.SetRefreshFunction(refresh);
 

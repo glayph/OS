@@ -29,13 +29,17 @@ class CubicBezier:
             return p
         x1, y1, x2, y2 = self.points
         low, high = 0.0, 1.0
+        t = 0.5
         for _ in range(40):              # bisection: x(t) is monotonic, so this cannot diverge
             t = (low + high) / 2
-            if self._at(x1, x2, t) < p:
+            x = self._at(x1, x2, t)
+            if abs(x - p) < 1e-5:
+                break
+            if x < p:
                 low = t
             else:
                 high = t
-        return self._at(y1, y2, (low + high) / 2)
+        return self._at(y1, y2, t)
 
 
 class Steps:
@@ -88,7 +92,7 @@ def hermite(start, velocity, target, duration, t):
 
     Used when a timed animation is interrupted, so that the speed on screen does not jump.
     """
-    if t >= duration:
+    if duration <= 0 or t >= duration:
         return target, 0.0
     s = max(0.0, t / duration)
     delta = target - start

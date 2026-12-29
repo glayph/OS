@@ -21,22 +21,24 @@ import meowos_updates as updates  # noqa: E402
 
 class Installer(Gtk.Window):
     def __init__(self, path):
-        super().__init__(title='Install app', resizable=False, border_width=18,
+        super().__init__(title='Install app', resizable=True, border_width=16,
                          window_position=Gtk.WindowPosition.CENTER)
+        self.set_icon_name('system-software-install')
         self.path = path
         self.kind = apps.classify(path)
+        self._destroyed = False
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.add(box)
-        if self.kind:
-            name, version, about = apps.describe(path)
-        else:
-            name, version, about = os.path.basename(path), '', ''
-        title = Gtk.Label(xalign=0)
-        title.set_markup(f'<b><big>{GLib.markup_escape_text(name or "Unknown app")}</big></b>')
-        box.add(title)
-        for text in (version, about, os.path.basename(path)):
-            if text:
-                box.add(Gtk.Label(label=text, xalign=0, wrap=True, max_width_chars=46))
+        name = os.path.basename(path)
+        self.app_name = name
+        self.title_label = Gtk.Label(xalign=0)
+        self.title_label.set_markup(f'<b><big>{GLib.markup_escape_text(name or "Unknown app")}</big></b>')
+        box.add(self.title_label)
+        self.version_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
+        self.about_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
+        box.add(self.version_label)
+        box.add(self.about_label)
+        box.add(Gtk.Label(label=name, xalign=0, wrap=True, max_width_chars=46))
         self.folder = self.shortcut = None
         if self.kind == 'appimage':
             box.add(Gtk.Label(label='Install location', xalign=0))
@@ -49,8 +51,14 @@ class Installer(Gtk.Window):
             box.add(self.shortcut)
         elif self.kind in ('deb', 'pacman', 'snap'):
             box.add(Gtk.Label(label='Install location: system folders (set by the package)', xalign=0))
-        self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=46)
-        box.add(self.status)
+        self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, selectable=True)
+        status_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                           vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+        status_scroll.set_shadow_type(Gtk.ShadowType.NONE)
+        status_scroll.set_propagate_natural_height(True)
+        status_scroll.set_max_content_height(160)
+        status_scroll.add(self.status)
+        box.pack_start(status_scroll, True, True, 0)
         self.bar = Gtk.ProgressBar(no_show_all=True)
         box.add(self.bar)
         actions = Gtk.Box(spacing=8, halign=Gtk.Align.END)
@@ -78,12 +86,38 @@ class Installer(Gtk.Window):
         box.add(actions)
         self.busy = False
         self.connect('delete-event', lambda *_: self.busy)
+        self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
         if not self.kind:
             self.status.set_text('Snap files are not supported on this system.' if lower.endswith('.snap') else
                                  'This file cannot be installed here. Windows programs (.exe, .msi) do not run.')
             self.install_button.set_sensitive(False)
         else:
-            self.status.set_text('Install only software you trust.')
+            self.status.set_text('Inspecting package…')
+            threading.Thread(target=self._inspect, daemon=True).start()
+
+    def _inspect(self):
+        try:
+            name, version, about = apps.describe(self.path)
+            error = ''
+        except (OSError, ValueError, subprocess.SubprocessError) as problem:
+            name, version, about = os.path.basename(self.path), '', ''
+            error = str(problem)
+        GLib.idle_add(self._apply_description, name, version, about, error)
+
+    def _apply_description(self, name, version, about, error):
+        if self._destroyed:
+            return False
+        self.app_name = name or os.path.basename(self.path)
+        self.title_label.set_markup(f'<b><big>{GLib.markup_escape_text(self.app_name or "Unknown app")}</big></b>')
+        if version:
+            self.version_label.set_text(version)
+            self.version_label.show()
+        if about:
+            self.about_label.set_text(about)
+            self.about_label.show()
+        if not self.busy:
+            self.status.set_text(f'Could not inspect package: {error}' if error else 'Install only software you trust.')
+        return False
 
     def look_inside(self, *_):
         command = ['meowos-app', 'editor'] if self.path.lower().endswith('.sh') else ['xarchiver']
@@ -130,7 +164,7 @@ class Installer(Gtk.Window):
                     error = 'Permission was not given, so nothing changed.'
                 elif code == 0:
                     entries = (snap_entries(self.path) if self.kind == 'snap'
-                               else apps.package_entries(apps.describe(self.path)[0]))
+                               else apps.package_entries(self.app_name))
         except OSError as problem:
             code, error = 1, str(problem)
         GLib.idle_add(self.finish, code, error, entries)

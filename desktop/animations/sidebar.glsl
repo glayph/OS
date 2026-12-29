@@ -8,12 +8,28 @@ vec4 default_post_processing(vec4 c);
 // colour stay solid. c is premultiplied, so scaling all four channels is what makes it see-through.
 // Is this a light window? Five spread-out reads of its own picture decide. Only the window's own
 // kind of surface turns into glass, so dark text on a light window (and light on dark) stays solid.
+ivec2 win_size;
+vec2 win_fsize;
+vec2 win_inv_size;
+
 float light_window() {
-    ivec2 size = textureSize(tex, 0);
-    const ivec2 spots[5] = ivec2[](ivec2(1, 1), ivec2(5, 1), ivec2(3, 3), ivec2(1, 5), ivec2(5, 5));
+    // Sample only inside the sidebar (x < 250) and below the 28px title bar.
+    const vec2 spots[5] = vec2[](
+        vec2(1.0 / 6.0, 1.0 / 6.0),
+        vec2(5.0 / 6.0, 1.0 / 6.0),
+        vec2(0.5, 0.5),
+        vec2(1.0 / 6.0, 5.0 / 6.0),
+        vec2(5.0 / 6.0, 5.0 / 6.0)
+    );
+    const vec3 W = vec3(0.2126, 0.7152, 0.0722);
+    float sb_w = min(249.0, win_fsize.x) * win_inv_size.x;
+    float top = min(28.0 * win_inv_size.y, 0.5);
     float votes = 0.0;
-    for (int i = 0; i < 5; i++)
-        votes += step(0.5, dot(texelFetch(tex, size * spots[i] / 6, 0).rgb, vec3(0.2126, 0.7152, 0.0722)));
+    for (int i = 0; i < 5; i++) {
+        vec2 uv = vec2(sb_w * spots[i].x, mix(top, 1.0, spots[i].y));
+        vec4 s = texture(tex, uv);
+        votes += step(0.5 * max(s.a, 0.001), dot(s.rgb, W));
+    }
     return step(2.5, votes);
 }
 
@@ -34,13 +50,16 @@ vec4 glass(vec4 c) {
     // The five reads that judge the window are only paid where they can matter.
     if (neutral * max(dark, light) <= 0.0)
         return c;
+    win_size = textureSize(tex, 0);
+    win_fsize = vec2(win_size);
+    win_inv_size = 1.0 / win_fsize;
     float tone = light_window();
     dark *= 1.0 - tone;
     light *= tone;
-    float surface = neutral * max(dark, light) * (1.0 - step(250.0, texcoord.x));
+    float surface = neutral * max(dark, light);
     // Light falls from above: the sheet is a little clearer lower down.
-    vec2 size = vec2(textureSize(tex, 0));
-    float height = texcoord.y / size.y;
+    vec2 size = win_fsize;
+    float height = texcoord.y * win_inv_size.y;
     c *= 1.0 - surface * mix(0.42, 0.52, smoothstep(0.0, 1.0, height));
     // A thin milky veil, strongest at the top, so dark glass reads as glass and not as paint.
     c.rgb += surface * dark * mix(0.085, 0.030, smoothstep(0.0, 0.6, height)) * c.a;

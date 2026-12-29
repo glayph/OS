@@ -7,34 +7,64 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}/meowos
 mkdir -p "$conf"
 
 gl_renderer() {
+    compgen -G '/dev/dri/renderD*' >/dev/null || return 0
     command -v glxinfo >/dev/null 2>&1 || return 0
-    timeout 3s glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: *//p' | head -n 1
+    timeout 3s glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: *//{p;q;}'
 }
 
 software_renderer() {
     local renderer_lc=${1,,}
-    [[ -z $renderer_lc || $renderer_lc == *llvmpipe* || $renderer_lc == *softpipe* ||
+    [[ -n $renderer_lc ]] && [[ $renderer_lc == *llvmpipe* || $renderer_lc == *softpipe* ||
        $renderer_lc == *swrast* || $renderer_lc == *software* ]]
 }
 
-ram_mb() { awk '/MemTotal/{print int($2/1024)}' /proc/meminfo; }
+vm_renderer() {
+    local renderer_lc=${1,,}
+    [[ -n $renderer_lc ]] && [[ $renderer_lc == *virgl* || $renderer_lc == *svga* ||
+       $renderer_lc == *qxl* || $renderer_lc == *virtio* || $renderer_lc == *bochs* ]]
+}
 
-# Automatic: the only machines that need something other than Balanced are the very small ones.
+mem_mb=""
+ram_mb() {
+    [[ -n $mem_mb ]] || mem_mb=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
+    echo "$mem_mb"
+}
+
+renderer=$(gl_renderer)
+
+# Automatic: small machines and VM/software renderers default to eco; GPU machines get balanced.
 detect() {
-    if (($(ram_mb) < 900)); then echo eco; else echo balanced; fi
+    if (($(ram_mb) < 900)) || software_renderer "$renderer" || vm_renderer "$renderer"; then
+        echo eco
+    else
+        echo balanced
+    fi
 }
 
 choice=${1:-start}
 case $choice in
-    eco | balanced | smooth | auto) echo "$choice" >"$conf/profile" ;;
-    start) ;;
+    eco | balanced | smooth | auto | start) ;;
     *) echo "usage: meowos-profile eco|balanced|smooth|auto|start" >&2; exit 2 ;;
 esac
 # One switch at a time. Each run applies what the file says once it has the lock, so after quick
 # repeated clicks the last choice wins.
 exec 9>"${XDG_RUNTIME_DIR:-$conf}/meowos-profile.lock"
 command -v flock >/dev/null 2>&1 && flock -w 30 9
-choice=$(cat "$conf/profile" 2>/dev/null || echo auto)
+if [[ $choice != start ]]; then
+    tmp=$(mktemp "$conf/profile.XXXXXX") || exit 1
+    if printf '%s\n' "$choice" >"$tmp"; then
+        mv -f "$tmp" "$conf/profile"
+    else
+        rm -f "$tmp"
+        exit 1
+    fi
+fi
+choice=auto
+[[ -r $conf/profile ]] && IFS= read -r choice <"$conf/profile"
+case $choice in
+    eco | balanced | smooth | auto) ;;
+    *) choice=auto ;;
+esac
 
 # The CPU side of the mode: power-profiles-daemon first, then the system tunables it does not cover.
 # Hardware without a performance level (most VMs, many desktops) stays on balanced.
@@ -77,31 +107,35 @@ background() {
 }
 background
 
+settings_json=""
+[[ -r $conf/settings.json ]] && settings_json=$(<"$conf/settings.json")
+
 # Settings > Taskbar > Animations off: keep the compositor, but make window motion instant.
 still() {
-    grep -qs '"animations": *false' "$conf/settings.json"
+    [[ $settings_json =~ \"animations\":[[:space:]]*false ]]
 }
 
 # Settings > Taskbar > Reduce motion: windows only fade; nothing travels or scales.
 reduced() {
-    grep -qs '"reduced_motion": *true' "$conf/settings.json"
+    [[ $settings_json =~ \"reduced_motion\":[[:space:]]*true ]]
 }
 
 # Settings > Personalize > Frosted glass (on/off), Glass coverage (standard, full) and Focus blur.
 # A file written by an older version says "glass": "off" and has no "frosted" key.
 frosted() {
-    grep -qs '"frosted": *false' "$conf/settings.json" && return 1
-    grep -qs '"frosted": *true' "$conf/settings.json" && return 0
+    [[ $settings_json =~ \"frosted\":[[:space:]]*false ]] && return 1
+    [[ $settings_json =~ \"frosted\":[[:space:]]*true ]] && return 0
     [[ $(glass) != off ]]
 }
 glass() {
-    local value
-    value=$(grep -os '"glass": *"[a-z]*"' "$conf/settings.json" | grep -o '[a-z]*"$')
-    value=${value%\"}
-    echo "${value:-standard}"
+    if [[ $settings_json =~ \"glass\":[[:space:]]*\"([a-z]*)\" ]]; then
+        echo "${BASH_REMATCH[1]:-standard}"
+    else
+        echo standard
+    fi
 }
 focus() {
-    grep -qs '"focus_blur": *true' "$conf/settings.json"
+    [[ $settings_json =~ \"focus_blur\":[[:space:]]*true ]]
 }
 
 wm_shadows() {      # xfwm4 blends these on the processor when there is no GPU
@@ -110,22 +144,22 @@ wm_shadows() {      # xfwm4 blends these on the processor when there is no GPU
     done
 }
 wm() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
-running() { pgrep -x -u "$(id -u)" picom >/dev/null; }
+running() { pgrep -x -u "$UID" picom >/dev/null; }
 
 stop_picom() {
-    pkill -x -u "$(id -u)" picom
-    for _ in $(seq 1 20); do
+    pkill -x -u "$UID" picom
+    for ((i=0; i<20; i++)); do
         running || return 0
         sleep 0.1
     done
-    pkill -KILL -x -u "$(id -u)" picom
+    pkill -KILL -x -u "$UID" picom
     sleep 0.1
 }
 
 # picom draws the shadows, the focus effect and the window animations. xfwm4 takes a moment to let
 # go of the screen after wm false, and picom refuses to start until it has: so try a few times.
 try_picom() {
-    for _ in $(seq 1 8); do
+    for ((i=0; i<8; i++)); do
         if picom "$@" --daemon 9>&-; then       # the daemon must not keep our lock
             sleep 0.3
             running && return 0
@@ -137,19 +171,35 @@ try_picom() {
 
 # A GPU whose OpenGL fails still gets the effects through XRender; xfwm4 is the last resort.
 start_picom() {
+    local args=() skip=0
     wm false
     try_picom "$@" && return
-    [[ " $* " != *" --backend xrender "* ]] && try_picom "$@" --backend xrender && return
+    if [[ " $* " != *" --backend xrender "* && " $* " != *" --backend=xrender "* ]]; then
+        for arg in "$@"; do
+            if ((skip)); then
+                skip=0
+                continue
+            fi
+            case $arg in
+                --backend) skip=1 ;;
+                --backend=*) ;;
+                *) args+=("$arg") ;;
+            esac
+        done
+        try_picom "${args[@]}" --backend xrender && return
+    fi
     wm true
 }
 
 # The shell turns its surfaces translucent only while something really blurs behind them.
 mark_blur() {
-    [[ $(cat "$conf/blur-active" 2>/dev/null) == "$1" ]] || printf '%s\n' "$1" >"$conf/blur-active"
+    local cur=""
+    [[ -r $conf/blur-active ]] && IFS= read -r cur <"$conf/blur-active"
+    [[ $cur == "$1" ]] || printf '%s\n' "$1" >"$conf/blur-active"
 }
 
 blurring() {
-    running && ! pgrep -u "$(id -u)" -f 'picom .*--backend xrender' >/dev/null &&
+    running && ! pgrep -u "$UID" -f 'picom .*--backend xrender' >/dev/null &&
         grep -Eqs '^blur-background[[:space:]]*=[[:space:]]*true' "$config"
 }
 
@@ -162,9 +212,8 @@ mark_render() {
     xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s "$motion" >/dev/null 2>&1 || true
 }
 
-# What is drawn. Nothing below looks at the power mode.
+# What is drawn. Nothing below looks at the power mode; picom.conf already uses fast blur-strength = 4.
 software=0
-renderer=$(gl_renderer)
 if ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
     software=1
 fi
@@ -195,7 +244,7 @@ still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
 if reduced; then
     edits+=(-e 's/(^|[ \t{])(scale-x|scale-y) = "[^"]*"/\1\2 = "1"/' -e 's/(offset-x|offset-y) = "[^"]*"/\1 = "0"/')
     edits+=(-e '/preset = /s/duration = [0-9.]+/duration = 0.001/')
-    edits+=(-e '/triggers = \[ "(hide|show)" \]/,/shadow-offset-y/s/duration = [0-9.]+/duration = 0.001/')
+    edits+=(-e '/triggers = \[ "(hide|show)" \]/,/shadow-opacity/s/duration = [0-9.]+/duration = 0.001/')
 fi
 base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
 config=$base
@@ -203,7 +252,11 @@ if ((${#edits[@]})); then
     config=$conf/picom-active.conf
     tmp=$(mktemp "$conf/picom.XXXXXX")
     if sed -E "${edits[@]}" "$base" >"$tmp"; then
-        mv -f "$tmp" "$config"
+        if [[ -f $config ]] && cmp -s "$tmp" "$config"; then
+            rm -f "$tmp"
+        else
+            mv -f "$tmp" "$config"
+        fi
     else
         rm -f "$tmp"
         exit 1
@@ -214,7 +267,9 @@ fi
 # rebuild its textures and blur buffers, or flash the screen.
 shaders=${base%/*}
 wanted=$(cat "$config" "$shaders"/*.glsl 2>/dev/null | cksum)
-if running && [[ $(cat "$conf/picom-applied" 2>/dev/null) == "$wanted" ]]; then
+applied=""
+[[ -r $conf/picom-applied ]] && IFS= read -r applied <"$conf/picom-applied"
+if running && [[ $applied == "$wanted" ]]; then
     exit 0
 fi
 stop_picom

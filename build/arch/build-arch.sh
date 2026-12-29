@@ -112,12 +112,20 @@ in_root mkinitcpio -k "$version" -g /boot/initramfs-live.img
 echo "== ISO"
 cp "$R/usr/lib/modules/$version/vmlinuz" "$WORK/iso/arch/boot/x86_64/vmlinuz-linux"
 mv "$R/boot/initramfs-live.img" "$WORK/iso/arch/boot/x86_64/initramfs-linux.img"
-rm -rf "$R"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/tmp/* "$R"/usr/share/{doc,man,info,gtk-doc,help}/*
+fw=$R/usr/lib/firmware
+if [[ -d $fw ]]; then
+    # Drop server NIC, datacentre and Arm SoC firmware on x86_64; keep PC Wi-Fi, Bluetooth, wired, GPU and audio.
+    (cd "$fw" && rm -rf netronome liquidio qed mellanox mrvl/prestera dpaa2 cxgb3 cxgb4 bnx2x cirrus/*.wmfw.bak \
+        ueagle-atm vsc myricom slicoss tigon qcom ti-connectivity amlogic meson imx nxp arm)
+fi
+rm -rf "${R:?}"/var/cache/pacman/pkg/* "$R"/var/log/*.log "$R"/var/log/journal/* "$R"/tmp/* \
+    "$R"/usr/share/{doc,man,info,gtk-doc,help}/* "$R"/usr/share/zoneinfo/{right,posix}/* "$R"/usr/include/*
+find "$R/usr/lib" -type f -name '*.a' -delete
 find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' ! -name locale.alias -exec rm -rf {} +
 in_root gpgconf --homedir /etc/pacman.d/gnupg --kill all || true
 rm -rf "$R/etc/pacman.d/gnupg"
 : >"$R/etc/machine-id"
-mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 19 -b 256K -no-exports -no-recovery -wildcards -e 'boot/*'
+mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 19 -b 1M -no-exports -no-recovery -wildcards -e 'boot/*'
 # The same boot menu as the Debian image, with Arch's kernel parameters.
 sed -e 's|linux /live/vmlinuz boot=live components|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=n|' \
     -e 's|initrd /live/initrd|initrd /arch/boot/x86_64/initramfs-linux.img|' -e 's| ---$||' \

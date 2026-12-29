@@ -21,7 +21,7 @@ DESKTOP_PKGS=(
 # Choose only the firmware and microcode this machine needs, from PCI/USB vendor IDs.
 hardware_pkgs() {
     local ids
-    ids=$(cat /sys/bus/pci/devices/*/vendor /sys/bus/usb/devices/*/idVendor 2>/dev/null | sed 's/^0x//' | sort -u)
+    ids=$({ cat /sys/bus/pci/devices/*/vendor /sys/bus/usb/devices/*/idVendor 2>/dev/null || true; } | sed 's/^0x//' | sort -u)
     local -A map=([8086]=intel [8087]=intel [10ec]=realtek [0bda]=realtek [168c]=atheros [17cb]=atheros
                   [0cf3]=atheros [14c3]=mediatek [0e8d]=mediatek [14e4]=broadcom [1002]="amdgpu radeon" [10de]=nvidia)
     local id name

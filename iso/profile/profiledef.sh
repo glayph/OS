@@ -11,8 +11,8 @@ buildmodes=('iso')
 bootmodes=('bios.syslinux' 'uefi.grub')
 pacman_conf="pacman.conf"
 airootfs_image_type="squashfs"
-# Maximized XZ BCJ compression with stripped unused NFS export tables and recovery metadata
-airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19' '-b' '256K' '-no-exports' '-no-recovery')
+# High-ratio zstd compression (1M blocks) with stripped unused NFS export tables and recovery metadata
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19' '-b' '1M' '-no-exports' '-no-recovery')
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
   ["/root"]="0:0:750"

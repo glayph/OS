@@ -13,7 +13,7 @@ jobs:
       options: --privileged
     steps:
       - name: Install tools
-        run: pacman -Syu --needed --noconfirm git archiso grub mtools libisoburn shellcheck libxml2 python
+        run: pacman -Syu --needed --noconfirm git archiso grub mtools libisoburn shellcheck libxml2 python xorg-server-xvfb python-gobject gtk3 cairo python-xlib
       - uses: actions/checkout@v4
       - name: Static checks
         run: bash tests/test-build.sh
@@ -67,6 +67,8 @@ jobs:
           apt-get update
           apt-get install -y git ca-certificates curl patch python3 debootstrap squashfs-tools xorriso ${{ matrix.grub }} grub-common mtools librsvg2-bin fonts-dejavu-core meson ninja-build gcc pkg-config cmake libconfig-dev libdbus-1-dev libegl-dev libev-dev libgl-dev libepoxy-dev libpcre2-dev libpixman-1-dev libx11-xcb-dev libxcb1-dev "libxcb-*-dev" uthash-dev
       - uses: actions/checkout@v4
+      - name: Static checks
+        run: bash tests/test-build.sh
       - name: Build Debian live ISO
         shell: bash
         run: |

@@ -3,6 +3,7 @@
 
 meowos-settings [home|system|display|sound|power|about|network|personalize|taskbar|apps|accounts|update]
 """
+import functools
 import json
 import os
 import platform
@@ -129,12 +130,60 @@ def spawn(*command):
             pass
 
 
+_DEBOUNCE_TIMERS = {}
+
+
+def debounced_spawn(key, command, delay_ms=120):
+    pending = _DEBOUNCE_TIMERS.pop(key, 0)
+    if pending:
+        GLib.source_remove(pending)
+
+    def fire():
+        _DEBOUNCE_TIMERS.pop(key, None)
+        spawn(*command)
+        return False
+
+    _DEBOUNCE_TIMERS[key] = GLib.timeout_add(delay_ms, fire)
+
+
+_SETTINGS_CACHE = {'data': None}
+_SETTING_SUBSCRIBERS = []
+_SETTINGS_MONITOR = None
+
+
+def _cached_settings():
+    if _SETTINGS_CACHE['data'] is None:
+        _SETTINGS_CACHE['data'] = saved()
+    return _SETTINGS_CACHE['data']
+
+
+def _invalidate_settings_cache():
+    _SETTINGS_CACHE['data'] = None
+
+
+def _notify_setting_subscribers(*_):
+    _invalidate_settings_cache()
+    data = _cached_settings()
+    for callback in list(_SETTING_SUBSCRIBERS):
+        callback(data)
+
+
+def _ensure_settings_monitor():
+    global _SETTINGS_MONITOR
+    if _SETTINGS_MONITOR is None:
+        path = os.path.join(CONF, 'settings.json')
+        _SETTINGS_MONITOR = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+        _SETTINGS_MONITOR.connect('changed', _notify_setting_subscribers)
+    return _SETTINGS_MONITOR
+
+
 def saved():
     return prefs.load(CONF)
 
 
 def save(key, value):
     prefs.save(key, value, CONF)
+    _invalidate_settings_cache()
 
 
 def real_name():
@@ -166,7 +215,7 @@ def css(dark):
         accent = palette['accent']
     default = accent == palette['accent']
     accent_fg = palette['accent_fg'] if default else best_foreground(accent)
-    selected = f'alpha({fg}, 0.09)'
+    selected = f'alpha({accent}, 0.14)'
     dots = ''.join(f'.cs button.dot-{i} {{ background: {c}; }}\n' for i, (_v, c) in enumerate(ACCENTS))
     tiles = ''.join(f'.cs .tile-{key} {{ background: {c}; }}\n' for key, c in TILE_COLOURS.items())
     css_text = f"""
@@ -178,9 +227,11 @@ def css(dark):
 
     .cs .side list row {{ border-radius: 10px; padding: 7px 12px; margin: 2px 10px; background: transparent; outline: none; }}
     .cs .side list row:hover {{ background: alpha({fg}, 0.06); }}
-    .cs .side list row:selected {{ background: {selected}; border: none; box-shadow: none; }}
+    .cs .side list row:selected {{ background: {selected}; border: none; box-shadow: inset 3px 0 0 {accent}; }}
+    .cs .side list row:selected label {{ font-weight: 600; }}
     .cs .side list row:focus {{ background: alpha({fg}, 0.09); }}
     .cs .side.mini list row {{ padding: 5px 2px; margin: 1px 6px; }}
+    .cs .side.mini list row:selected {{ box-shadow: inset 2px 0 0 {accent}; }}
     .cs button.profile {{ background: transparent; border-color: transparent; padding: 8px 10px; margin: 10px 8px 6px; }}
     .cs button.profile:hover {{ background: alpha({fg}, 0.06); }}
     .cs .side.mini button.profile {{ padding: 4px; margin: 10px 4px 6px; }}
@@ -198,7 +249,7 @@ def css(dark):
     .cs button.crumb:hover label {{ color: {fg}; }}
     .cs .crumb-mark {{ font-size: 15pt; color: alpha({fg}, 0.45); }}
     .cs button.back {{ padding: 0; min-width: 30px; min-height: 30px; }}
-    .cs .section {{ font-size: 11pt; font-weight: 600; margin-top: 16px; }}
+    .cs .section {{ font-size: 11.5pt; font-weight: 600; color: alpha({fg}, 0.85); margin-top: 18px; }}
 
     .cs .card {{ background: {card}; border-radius: 10px; border: 1px solid alpha({fg}, 0.09); box-shadow: none; }}
     .cs .feature {{ padding: 18px; background-image: linear-gradient(120deg, alpha({accent}, 0.20), alpha({accent}, 0.02) 65%); }}
@@ -213,7 +264,7 @@ def css(dark):
     .cs flowboxchild {{ padding: 0; }}
     .cs .item {{ padding: 13px 18px; min-height: 40px; }}
     .cs .sub {{ padding-left: 48px; border-top: 1px solid alpha({fg}, 0.07); background: alpha({fg}, 0.015); }}
-    .cs button.disclosure {{ background: transparent; border: none; border-radius: 7px; padding: 0; }}
+    .cs button.disclosure {{ background: transparent; border: none; border-radius: 10px; padding: 0; }}
     .cs button.disclosure:hover {{ background: alpha({fg}, 0.045); }}
     .cs button.disclosure label {{ font-weight: 400; }}
     .cs button.disclosure.card {{ background: {card}; border: 1px solid alpha({fg}, 0.09); }}
@@ -229,14 +280,14 @@ def css(dark):
     .cs levelbar block.filled {{ min-height: 6px; border: none; border-radius: 3px; background: {accent}; }}
     .cs levelbar block.empty {{ background: transparent; border: none; }}
     .cs button {{ background: {control}; color: {fg}; border: 1px solid alpha({fg}, 0.13); box-shadow: none;
-                 text-shadow: none; border-radius: 9px; padding: 3px 14px; min-height: 28px;
+                 text-shadow: none; border-radius: 8px; padding: 3px 14px; min-height: 28px;
                  transition: background-color {TOKENS['control.press'].duration_ms}ms linear; }}
     .cs button:hover {{ background: alpha({fg}, 0.09); }}
     .cs button.flat {{ background: transparent; border-color: transparent; padding: 0 6px; }}
     .cs button.flat:hover, .cs button.flat:checked {{ background: alpha({fg}, 0.09); }}
     .cs combobox button {{ padding: 2px 10px; }}
     .cs entry {{ background: {control}; color: {fg}; border: 1px solid alpha({fg}, 0.13); box-shadow: none;
-                border-radius: 9px; min-height: 28px; }}
+                border-radius: 8px; min-height: 28px; }}
     .cs entry:focus {{ border-color: alpha({accent}, 0.7); }}
     .cs switch {{ border-radius: 12px; border: 1px solid alpha({fg}, 0.45); background: transparent; box-shadow: none; }}
     .cs switch:checked {{ background: {accent}; border-color: {accent}; }}
@@ -246,8 +297,8 @@ def css(dark):
     .cs switch image {{ color: transparent; }}
     .cs .segments button {{ border-radius: 0; margin: 0; }}
     .cs .segments button + button {{ border-left-width: 0; }}
-    .cs .segments button:first-child {{ border-radius: 9px 0 0 9px; }}
-    .cs .segments button:last-child {{ border-radius: 0 9px 9px 0; }}
+    .cs .segments button:first-child {{ border-radius: 8px 0 0 8px; }}
+    .cs .segments button:last-child {{ border-radius: 0 8px 8px 0; }}
     .cs .segments button:checked {{ background: {accent}; border-color: {accent}; }}
     .cs .segments button:checked label {{ color: {accent_fg}; }}
     .cs button.dot {{ min-width: 20px; min-height: 20px; padding: 0; border-radius: 99px; border: 3px solid transparent; }}
@@ -259,7 +310,7 @@ def css(dark):
                        border: 4px solid {card}; background: {accent}; box-shadow: 0 0 0 1px alpha({fg}, 0.18); }}
     """
     # GTK 3 cannot play SVG animations, so the icons are animated with CSS instead.
-    stored = prefs.load(CONF)
+    stored = _cached_settings()
     if stored['animations'] and not stored['reduced_motion']:
         css_text += """
         .cs button image { transition: -gtk-icon-transform 140ms ease-out; }
@@ -303,7 +354,7 @@ def row(title, control=None, note='', icon=True):
     text.add(box.title_label)
     box.note_label = None
     if note:
-        box.note_label = styled(Gtk.Label(label=note, xalign=0, wrap=True, max_width_chars=48), 'note')
+        box.note_label = styled(Gtk.Label(label=note, xalign=0, wrap=True), 'note')
         text.add(box.note_label)
     box.pack_start(text, True, True, 0)
     if control:
@@ -339,7 +390,8 @@ def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=Non
     button = styled(Gtk.Button(), 'disclosure')
     button.add(head)
     if animate is None:
-        animate = saved().get('animations', True) and not saved().get('reduced_motion', False)
+        stored = _cached_settings()
+        animate = stored.get('animations', True) and not stored.get('reduced_motion', False)
     revealer = Gtk.Revealer(transition_duration=TOKENS['reveal'].duration_ms if animate else 0, reveal_child=opened,
                             transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN if animate
                             else Gtk.RevealerTransitionType.NONE)
@@ -376,6 +428,7 @@ def expander(title, *rows, note='', icon=None, opens_on_search=True, toggled=Non
     return box
 
 
+@functools.lru_cache(maxsize=1)
 def power_note():
     levels = run('powerprofilesctl', 'list')
     if levels and 'performance:' not in levels:
@@ -435,15 +488,15 @@ def follow_setting(widget, signal, key, show):
     """Keep a control in step with a setting changed on another page, in the dock or by an import."""
     handler = widget.connect(signal, lambda w, *_: save(key, show(w, None)))
 
-    def follow(*_):
+    def follow(data=None):
+        current = _cached_settings() if data is None else data
         widget.handler_block(handler)
-        show(widget, saved()[key])
+        show(widget, current[key])
         widget.handler_unblock(handler)
-    path = os.path.join(CONF, 'settings.json')
-    widget.setting_watch = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
-    widget.setting_watch.connect('changed', follow)
-    widget.connect('destroy', lambda *_: widget.setting_watch.cancel())
-    widget.connect('map', follow)
+    _ensure_settings_monitor()
+    _SETTING_SUBSCRIBERS.append(follow)
+    widget.connect('destroy', lambda *_: _SETTING_SUBSCRIBERS.remove(follow) if follow in _SETTING_SUBSCRIBERS else None)
+    widget.connect('map', lambda *_: follow())
     return widget
 
 
@@ -476,13 +529,33 @@ def segments(choices, active, action):
     return box
 
 
+_AVATAR_CACHE = {}
+
+
+def _load_avatar_pixbuf(size):
+    path = prefs.avatar_path()
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    key = (path, stat.st_mtime_ns, stat.st_size)
+    if key not in _AVATAR_CACHE:
+        try:
+            _AVATAR_CACHE.clear()
+            _AVATAR_CACHE[key] = GdkPixbuf.Pixbuf.new_from_file(path)
+        except GLib.Error:
+            _AVATAR_CACHE[key] = None
+    cached = _AVATAR_CACHE[key]
+    if cached is None:
+        return None
+    if cached.get_width() == size and cached.get_height() == size:
+        return cached
+    return cached.scale_simple(size, size, GdkPixbuf.InterpType.BILINEAR)
+
+
 def avatar_widget(size):
     """The person's photo in a circle, or their initial on the accent colour."""
-    pixbuf = None
-    try:
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(prefs.avatar_path(), size, size, False)
-    except GLib.Error:
-        pass
+    pixbuf = _load_avatar_pixbuf(size)
     if pixbuf is None:
         label = styled(Gtk.Label(label=real_name()[:1].upper(), valign=Gtk.Align.CENTER,
                                  halign=Gtk.Align.CENTER), 'avatar')
@@ -579,6 +652,7 @@ def uptime_text():
     return f'{minutes // 60} h {minutes % 60} min'
 
 
+@functools.lru_cache(maxsize=1)
 def is_administrator():
     if os.getuid() == 0:
         return True
@@ -599,6 +673,8 @@ def accounts():
     actions.add(button('Sign out…', 'meowos-power'))
     role = 'Administrator' if is_administrator() else 'Standard user'
     who = row(real_name(), actions, f'{GLib.get_user_name()} · {role}')
+    who._destroyed = False
+    who.connect('destroy', lambda *_: setattr(who, '_destroyed', True))
     who.search_text += ' lock screen sign out or shut down'
     who.pack_start(picture, False, False, 0)
     who.reorder_child(picture, 0)
@@ -616,17 +692,25 @@ def accounts():
         source = choose_file(widget.get_toplevel(), 'Choose a photo', Gtk.FileChooserAction.OPEN,
                              ('*.png', '*.jpg', '*.jpeg', '*.webp', '*.PNG', '*.JPG', '*.JPEG'))
         if source:
-            try:
-                save_photo(source)
-            except (GLib.Error, OSError):
+            widget.set_sensitive(False)
+
+            def done(_res):
+                _AVATAR_CACHE.clear()
+                widget.set_sensitive(True)
+                refresh_identity()
+
+            def failed(_error):
+                widget.set_sensitive(True)
                 tell(widget.get_toplevel(), 'That picture could not be used.')
-            refresh_identity()
+
+            later(lambda: save_photo(source), done, owner=who, on_error=failed)
 
     def remove_photo(_button):
         try:
             os.unlink(prefs.avatar_path())
         except FileNotFoundError:
             pass
+        _AVATAR_CACHE.clear()
         refresh_identity()
 
     photo = Gtk.Box(spacing=6)
@@ -657,6 +741,7 @@ def accounts():
                                                   'passwd; printf "\\nPress Enter to close. "; read _')), opened=True))]
 
 
+@functools.lru_cache(maxsize=1)
 def system_name():
     try:
         with open('/etc/os-release') as f:
@@ -668,6 +753,7 @@ def system_name():
     return 'Meow OS'
 
 
+@functools.lru_cache(maxsize=1)
 def processor_name():
     try:
         with open('/proc/cpuinfo') as f:
@@ -703,12 +789,17 @@ def hero(title, note, key):
     return box
 
 
+@functools.lru_cache(maxsize=1)
+def _has_blueman():
+    return bool(shutil.which('blueman-manager'))
+
+
 def system():
     cards = [nav_card('Display', 'Night light, scale, resolution and monitors', 'display'),
              nav_card('Sound', 'Output volume and mute', 'sound'),
              nav_card('Power and battery', 'Sleep and lid behaviour, up time', 'power'),
              nav_card('About', 'Device name, hardware and storage', 'about')]
-    if shutil.which('blueman-manager'):
+    if _has_blueman():
         cards.insert(2, row('Bluetooth devices', button('Open', 'blueman-manager'), 'Pair and manage devices'))
     return [hero(platform.node() or 'This PC', system_name(), 'system'), group(*cards)]
 
@@ -746,7 +837,8 @@ def power():
 
 
 def about():
-    _fraction, memory = memory_use()
+    mem_fraction, memory = memory_use()
+    disk_fraction, disk_usage = storage_use()
     try:
         disk = shutil.disk_usage('/')
         disk_text = f'{disk.free / 1e9:.1f} GB free of {disk.total / 1e9:.1f} GB'
@@ -764,7 +856,8 @@ def about():
                            row('Storage', value(disk_text)),
                            row('Kernel', value(platform.release())), opened=True),
                   heading='Device specifications'),
-            group(usage_row('Storage', *storage_use()), usage_row('Memory', *memory_use()), heading='Usage')]
+            group(usage_row('Storage', disk_fraction, disk_usage),
+                  usage_row('Memory', mem_fraction, memory), heading='Usage')]
 
 
 def asset_dir(installed, *source):
@@ -802,6 +895,7 @@ def colour_icon(name, size):
 
 ICON_FRAMES = 24
 ICON_FRAME_CACHE = {}
+_ICON_FRAME_PENDING = set()
 
 
 def svg_frames(name, size):
@@ -842,47 +936,89 @@ def svg_frames(name, size):
 
 
 def play_icon(image, name, size=26):
-    stored = prefs.load(CONF)
+    stored = _cached_settings()
     if not stored['animations'] or stored['reduced_motion'] or read('software-render') == '1':
         return
-    frames = svg_frames(name, size)
-    if not frames:
-        return
+    key = (name, size)
     image._run = run_id = getattr(image, '_run', 0) + 1     # a new click replaces the running one
-    pending = iter(frames)
 
-    def step():
-        frame = next(pending, None)
-        if frame is None or image._run != run_id:
-            return False
-        image.set_from_pixbuf(frame)
-        return True
-    step()
-    GLib.timeout_add(16, step)
+    def animate(frames):
+        if not frames or image._run != run_id:
+            return
+        pending = iter(frames)
+
+        def step():
+            frame = next(pending, None)
+            if frame is None or image._run != run_id:
+                return False
+            image.set_from_pixbuf(frame)
+            return True
+
+        step()
+        GLib.timeout_add(16, step)
+
+    if key in ICON_FRAME_CACHE:
+        animate(ICON_FRAME_CACHE[key])
+        return
+    if key in _ICON_FRAME_PENDING:
+        return
+    _ICON_FRAME_PENDING.add(key)
+
+    def finish(frames):
+        _ICON_FRAME_PENDING.discard(key)
+        toplevel = image.get_toplevel()
+        if getattr(toplevel, '_destroyed', False):
+            return
+        current = getattr(toplevel, 'current', None)
+        if current is not None and PARENTS.get(current, current) != name:
+            return
+        animate(frames)
+
+    def failed(_error):
+        _ICON_FRAME_PENDING.discard(key)
+
+    later(lambda: svg_frames(name, size), finish, on_error=failed)
+
+
+_THEME_CACHE = {}
+
+
+def _invalidate_theme_cache():
+    _THEME_CACHE.clear()
 
 
 def is_dark():
-    return read('applied', 'dark') != 'light'
+    if 'dark' not in _THEME_CACHE:
+        _THEME_CACHE['dark'] = read('applied', 'dark') != 'light'
+    return _THEME_CACHE['dark']
 
 
 def accent_colour():
-    accent = read('accent')
-    if re.fullmatch(r'#[0-9a-fA-F]{6}', accent):
-        return accent
-    return palette_for('dark' if is_dark() else 'light')['accent']
+    if 'accent' not in _THEME_CACHE:
+        accent = read('accent')
+        if re.fullmatch(r'#[0-9a-fA-F]{6}', accent):
+            _THEME_CACHE['accent'] = accent
+        else:
+            _THEME_CACHE['accent'] = palette_for('dark' if is_dark() else 'light')['accent']
+    return _THEME_CACHE['accent']
 
 
 def current_wallpaper():
-    try:
-        with open(os.path.join(CONF, 'wallpaper.json')) as f:
-            path = json.load(f)
-        if isinstance(path, str) and os.path.isfile(path):
-            # The desktop shows the variant of a light/dark pair that matches the theme.
-            paired = re.sub(r'-(light|dark)(\.\w+)$', lambda m: f'-{"dark" if is_dark() else "light"}{m[2]}', path)
-            return paired if os.path.isfile(paired) else path
-    except (OSError, ValueError):
-        pass
-    return os.path.join(WALL_DIR, 'dark.svg' if is_dark() else 'light.svg')
+    if 'wallpaper' not in _THEME_CACHE:
+        result = None
+        try:
+            with open(os.path.join(CONF, 'wallpaper.json')) as f:
+                path = json.load(f)
+            if isinstance(path, str) and os.path.isfile(path):
+                # The desktop shows the variant of a light/dark pair that matches the theme.
+                paired = re.sub(r'-(light|dark)(\.\w+)$', lambda m: f'-{"dark" if is_dark() else "light"}{m[2]}', path)
+                result = paired if os.path.isfile(paired) else path
+        except (OSError, ValueError):
+            pass
+        if result is None:
+            result = os.path.join(WALL_DIR, 'dark.svg' if is_dark() else 'light.svg')
+        _THEME_CACHE['wallpaper'] = result
+    return _THEME_CACHE['wallpaper']
 
 
 def rounded(cr, x, y, w, h, r):
@@ -948,7 +1084,36 @@ def canvas(width, height, draw):
 
 
 def desktop_preview(width, height):
-    return canvas(width, height, lambda cr, w, h: paint_desktop(cr, 0, 0, w, h, is_dark(), current_wallpaper(), 10))
+    aspect = height / width
+    min_w = min(width, 150)
+
+    class Preview(Gtk.DrawingArea):
+        def do_get_request_mode(self):
+            return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+        def do_get_preferred_width(self):
+            return (min_w, width)
+
+        def do_get_preferred_height_for_width(self, for_width):
+            w = max(min_w, min(width, for_width))
+            h = round(w * aspect)
+            return (h, h)
+
+        def do_get_preferred_height(self):
+            return (round(min_w * aspect), height)
+
+    area = Preview(valign=Gtk.Align.CENTER)
+
+    def on_draw(widget, cr):
+        alloc = widget.get_allocation()
+        draw_w = max(1, min(width, alloc.width))
+        draw_h = max(1, min(height, round(draw_w * aspect)))
+        ox = (alloc.width - draw_w) / 2
+        oy = (alloc.height - draw_h) / 2
+        paint_desktop(cr, ox, oy, draw_w, draw_h, is_dark(), current_wallpaper(), 10)
+
+    area.connect('draw', on_draw)
+    return area
 
 
 def searchable(widget, title, words=''):
@@ -959,7 +1124,8 @@ def searchable(widget, title, words=''):
 
 def theme_cards():
     """Light, Dark and Automatic shown as pictures of the desktop they give."""
-    box = Gtk.Box(spacing=12, homogeneous=True)
+    box = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=12, row_spacing=10,
+                      min_children_per_line=1, max_children_per_line=3, homogeneous=True)
     styled(box, 'item')
     first = None
     choices = {}
@@ -978,11 +1144,11 @@ def theme_cards():
         item = Gtk.RadioButton(group=first, draw_indicator=False)
         first = first or item
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        inner.add(canvas(140, 86, draw))
+        inner.add(canvas(132, 82, draw))
         inner.add(Gtk.Label(label=label))
         item.add(inner)
         item.set_active(read('mode', 'light') == key)
-        choices[key] = item, item.connect('toggled', lambda w, k=key: w.get_active() and spawn('meowos-theme', k))
+        choices[key] = item, item.connect('toggled', lambda w, k=key: w.get_active() and debounced_spawn('theme', ('meowos-theme', k)))
         box.add(styled(item, 'choice'))
 
     def follow(*_):                 # the mode can change elsewhere: dock, menu, timer, terminal
@@ -1027,7 +1193,7 @@ def wallpaper_cards():
             cr.new_path()
         item = styled(Gtk.Button(tooltip_text=name[:-4].replace('-', ' ').title()), 'choice')
         item.add(canvas(100, 62, draw))
-        item.connect('clicked', lambda _w, p=path: (spawn('meowos-wallpaper', 'set', p)))
+        item.connect('clicked', lambda _w, p=path: debounced_spawn('wallpaper', ('meowos-wallpaper', 'set', p)))
         flow.add(item)
     outer.add(flow)
     return searchable(outer, 'Wallpaper', 'background picture')
@@ -1088,6 +1254,8 @@ def section(title, widget, *members):
 
 def home():
     hero_card = styled(Gtk.Box(spacing=22), 'card', 'feature')
+    hero_card._destroyed = False
+    hero_card.connect('destroy', lambda *_: setattr(hero_card, '_destroyed', True))
     hero_card.add(desktop_preview(212, 128))
     words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=5)
     words.add(styled(Gtk.Label(label=platform.node() or 'This PC', xalign=0, ellipsize=Pango.EllipsizeMode.END),
@@ -1103,7 +1271,7 @@ def home():
             return check_connectivity().get('message', 'Network status unavailable')
         except Exception:
             return 'Network status unavailable'
-    later(probe, online.set_text)
+    later(probe, online.set_text, owner=hero_card)
 
     tiles = [tile_button('Display', 'Scale and monitors', 'display'),
              tile_button('Sound', 'Volume and mute', 'sound'),
@@ -1133,13 +1301,14 @@ def sound():
     # Sound page beyond the viewport on 640px and smaller screens.
     scale.set_draw_value(False)
     # Inside a row the slider only gets its minimum width, which was zero: an unusable dot.
-    scale.set_size_request(200, -1)
+    scale.set_size_request(140, -1)
+    scale.set_hexpand(True)
     scale.set_sensitive(False)
     mute = Gtk.Switch(sensitive=False, valign=Gtk.Align.CENTER)
     output = row('Output volume', scale, 'Looking for a sound device\u2026')
     note = output.note_label
     scale._destroyed = False
-    state = {'timer': 0, 'busy': False, 'pending': None}
+    state = {'timer': 0, 'busy': False, 'pending': None, 'muted': False}
 
     def on_destroy(*_):
         scale._destroyed = True
@@ -1160,7 +1329,8 @@ def sound():
                 dispatch(nxt)
 
         def apply(value=level):
-            if float(value) > 0:        # moving the slider unmutes, or it seems to do nothing
+            if float(value) > 0 and state['muted']:   # moving the slider unmutes, or it seems to do nothing
+                state['muted'] = False
                 run('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '0')
             run('wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', value)
         later(apply, done, owner=scale)
@@ -1185,7 +1355,9 @@ def sound():
         state['timer'] = GLib.timeout_add(50, flush)
 
     def on_mute(widget, _pspec):
-        state_ = '1' if widget.get_active() else '0'
+        muted = widget.get_active()
+        state['muted'] = muted
+        state_ = '1' if muted else '0'
         later(lambda: run('wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', state_), lambda _r: None, owner=scale)
 
     def fill(parts):
@@ -1196,7 +1368,9 @@ def sound():
             return
         scale.set_value(level * 100)
         note.set_text(f'{round(level * 100)}%')
-        mute.set_active('[MUTED]' in parts)
+        muted = '[MUTED]' in parts
+        state['muted'] = muted
+        mute.set_active(muted)
         scale.set_sensitive(True)
         mute.set_sensitive(True)
         scale.connect('value-changed', on_changed)
@@ -1411,7 +1585,8 @@ class WifiPanel(Gtk.Box):
         if self.expanded != '':
             return row('Hidden network', self.action('Join\u2026', lambda: self.expand('')),
                        self.messages.get('', 'Connect to a network that does not show its name'))
-        form = Gtk.Box(spacing=6)
+        form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        entries = Gtk.Box(spacing=6)
         name = Gtk.Entry(placeholder_text='Network name', hexpand=True)
         secret = Gtk.Entry(placeholder_text='Password (empty if open)', visibility=False, hexpand=True)
 
@@ -1419,8 +1594,13 @@ class WifiPanel(Gtk.Box):
             if name.get_text():
                 self.join(name.get_text(), secret.get_text(), hidden=True)
         secret.connect('activate', lambda *_: submit())
-        for widget in (name, secret, self.action('Join', submit), self.action('Cancel', lambda: self.expand(None))):
-            form.add(widget)
+        entries.add(name)
+        entries.add(secret)
+        actions = Gtk.Box(spacing=6, halign=Gtk.Align.END)
+        actions.add(self.action('Cancel', lambda: self.expand(None)))
+        actions.add(self.action('Join', submit))
+        form.add(entries)
+        form.add(actions)
         form.search_text = 'hidden network'
         return styled(form, 'item')
 
@@ -1575,7 +1755,8 @@ def backup_rows():
 
 
 def personalize():
-    swatches = Gtk.Box(spacing=5)
+    swatches = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=5, row_spacing=5,
+                           min_children_per_line=4, max_children_per_line=8, homogeneous=True)
     current = read('accent') or 'none'
     dots = []
 
@@ -1583,14 +1764,14 @@ def personalize():
         for dot in dots:
             dot.get_style_context().remove_class('chosen')
         styled(widget, 'chosen')
-        spawn('meowos-theme', 'accent', colour)
+        debounced_spawn('accent', ('meowos-theme', 'accent', colour))
 
     def choose_any(widget):
         rgba = widget.get_rgba()
         colour = '#%02x%02x%02x' % tuple(round(c * 255) for c in (rgba.red, rgba.green, rgba.blue))
         for dot in dots:
             dot.get_style_context().remove_class('chosen')
-        retheme('accent', colour)
+        debounced_spawn('accent', ('meowos-theme', 'accent', colour))
     picker = Gtk.ColorButton(title='Any accent colour', tooltip_text='Any colour')
     initial = Gdk.RGBA()
     if initial.parse(current if current != 'none' else palette_for('dark' if read('applied', 'dark') != 'light' else 'light')['accent']):
@@ -1627,8 +1808,8 @@ def personalize():
         'Style',
         row('Surface style', dropdown([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid')],
                                       read('surface-style', 'glass-hybrid'),
-                                      lambda v: spawn('meowos-theme', 'style',
-                                                      'glass' if v == 'glass-hybrid' else 'neu'))),
+                                      lambda v: debounced_spawn('theme-style', ('meowos-theme', 'style',
+                                                                'glass' if v == 'glass-hybrid' else 'neu')))),
         row('Custom colour', picker),
         row('Glass coverage', choice('glass', [('standard', 'Standard'), ('full', 'All apps')]),
             'All apps is heavier and can tint pictures'),
@@ -1638,9 +1819,9 @@ def personalize():
     windows = expander(
         'Windows and pointer',
         row('Pointer size', dropdown([('24', 'Small'), ('32', 'Medium'), ('48', 'Large')], read('cursor-size', '24'),
-                                     lambda v: retheme('tune', 'cursor-size', v))),
+                                     lambda v: debounced_spawn('cursor-size', ('meowos-theme', 'tune', 'cursor-size', v)))),
         row('Window buttons', dropdown([('left', 'Left'), ('right', 'Right')], read('window-buttons', 'left'),
-                                       lambda v: retheme('tune', 'window-buttons', v))))
+                                       lambda v: debounced_spawn('window-buttons', ('meowos-theme', 'tune', 'window-buttons', v)))))
 
     # Without 3D graphics these have no visible effect: show that instead of a live-looking switch.
     if read('software-render') == '1':
@@ -1654,7 +1835,7 @@ def personalize():
         grey_out(look)
 
     preview = styled(Gtk.Box(), 'card', 'feature')
-    preview.set_center_widget(desktop_preview(384, 224))
+    preview.pack_start(desktop_preview(384, 224), True, True, 0)
     frosted_note = ('This computer has no 3D graphics, so the blur cannot be drawn'
                     if read('software-render') == '1' else 'Blur behind title bars, menus and the desktop bars')
     frosted = setting_switch('frosted')
@@ -1862,7 +2043,6 @@ def apps():
                 box.add(item)
                 pending.append((entry, name, item, remove))
             index = stop
-            box.show_all()
             if index < len(entries):
                 return True
             later(lambda: meowos_apps.owners([meowos_apps.system_entry(p[0]) for p in pending]),
@@ -2212,6 +2392,8 @@ class Window(Gtk.ApplicationWindow):
         styled(self.find_button, 'flat')
         side.add(self.find_button)
         self.results = Gtk.ListBox(no_show_all=True)
+        self._results_ready = False
+        self._search_query = ''
         self.results.connect('row-activated', self.open_result)
         side.add(self.results)
 
@@ -2346,6 +2528,9 @@ class Window(Gtk.ApplicationWindow):
         self.get_style_context().remove_class('compact')
         if compact:
             self.get_style_context().add_class('compact')
+        policy = Gtk.PolicyType.AUTOMATIC if compact else Gtk.PolicyType.NEVER
+        for scroller in self.scrollers.values():
+            scroller.set_policy(policy, Gtk.PolicyType.AUTOMATIC)
         # Resizing from inside size-allocate is ignored by GTK, so do it just after.
         GLib.idle_add(lambda: not self._destroyed and self.show_sidebar() and False)
 
@@ -2361,11 +2546,13 @@ class Window(Gtk.ApplicationWindow):
         """Full names, or icons only (also forced when the window is narrow)."""
         small = self.collapsed or bool(self.compact)
         width = self.get_allocated_width() or 780
-        self.sidebar.set_size_request(MINI_SIDEBAR if small else max(244, sidebar_width(width) + 40), -1)
+        self.sidebar.set_size_request(MINI_SIDEBAR if small else max(208, min(224, sidebar_width(width))), -1)
         context = self.sidebar.get_style_context()
         context.add_class('mini') if small else context.remove_class('mini')
         self.search.set_visible(not small)
         self.toggle.set_visible(not self.compact)     # a narrow window has no room to expand
+        self.toggle.set_halign(Gtk.Align.CENTER if small else Gtk.Align.START)
+        self.toggle.set_margin_start(0 if small else 12)
         self.find_button.set_visible(small and not self.compact)
         self.profile_text.set_visible(not small)
         if small:
@@ -2376,19 +2563,22 @@ class Window(Gtk.ApplicationWindow):
 
     def search_all(self):
         query = self.search.get_text().strip().lower()
-        for child in self.results.get_children():
-            child.destroy()
-        labels = {p[0]: p[1] for p in PAGES}
-        for key, names in INDEX.items():
-            for name in names:
-                if query and query in name.lower():
+        self._search_query = query
+        if not self._results_ready:
+            labels = {p[0]: p[1] for p in PAGES}
+            for key, names in INDEX.items():
+                for name in names:
                     item = Gtk.ListBoxRow()
                     item.key, item.name = key, name
+                    item._search_key = name.lower()
                     text = Gtk.Label(label=f'{name}  ·  {labels[key]}', xalign=0, ellipsize=Pango.EllipsizeMode.END)
                     item.add(text)
                     item.set_tooltip_text(text.get_text())
-                    self.results.add(item)
                     item.show_all()
+                    self.results.add(item)
+            self.results.set_filter_func(lambda r: bool(self._search_query) and self._search_query in r._search_key)
+            self._results_ready = True
+        self.results.invalidate_filter()
         self.results.set_visible(bool(query))
         self.side.set_visible(not query)
 
@@ -2439,7 +2629,8 @@ class Window(Gtk.ApplicationWindow):
 
     def transition_to(self, key):
         """Sub-pages slide sideways; top-level pages rise from below."""
-        if not saved()['animations'] or saved().get('reduced_motion') or not self.current or self.current == key:
+        stored = _cached_settings()
+        if not stored['animations'] or stored.get('reduced_motion') or not self.current or self.current == key:
             return Gtk.StackTransitionType.NONE
         if PARENTS.get(key) == self.current:
             return Gtk.StackTransitionType.SLIDE_LEFT
@@ -2482,6 +2673,7 @@ class App(Gtk.Application):
         self.window = None
         self.provider = Gtk.CssProvider()
         self._restyle_id = 0
+        self._redraw_id = 0
 
     def restyle(self, *_):
         self._restyle_id = 0
@@ -2499,10 +2691,24 @@ class App(Gtk.Application):
             # Follow theme and accent changes while the window is open.
             self.watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
 
+            def redraw():
+                self._redraw_id = 0
+                if self.window and not self.window._destroyed:
+                    self.window.queue_draw()
+                return False
+
             def on_conf_changed(_m, f, *_):
-                if self.window:
-                    GLib.timeout_add(250, lambda: self.window.queue_draw() and False)
-                if f is not None and f.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent'):
+                if f is None:
+                    return
+                name = f.get_basename()
+                if name not in ('applied', 'applied-style', 'surface-style', 'accent', 'wallpaper.json', 'mode'):
+                    return
+                _invalidate_theme_cache()
+                if self.window and not self.window._destroyed:
+                    if self._redraw_id:
+                        GLib.source_remove(self._redraw_id)
+                    self._redraw_id = GLib.timeout_add(250, redraw)
+                if name in ('applied', 'applied-style', 'surface-style', 'accent'):
                     if self._restyle_id:
                         GLib.source_remove(self._restyle_id)
                     self._restyle_id = GLib.timeout_add(200, self.restyle)

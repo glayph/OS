@@ -19,4 +19,4 @@ if [[ $samples =~ ^[1-9][0-9]?$ ]]; then
         ((i == samples)) || sleep 1
     done
 fi
-systemd-analyze 2>/dev/null
+systemd-analyze 2>/dev/null || true

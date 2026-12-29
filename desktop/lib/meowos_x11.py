@@ -15,6 +15,7 @@ class DockTargetPublisher:
     def __init__(self):
         self.connection = None
         self.atom = None
+        self._atoms = {}
         self.failed = False
         if display is None:
             return
@@ -35,6 +36,7 @@ class DockTargetPublisher:
         """Write {window_xid: (x, y)} in one batch; return False if unavailable."""
         if self.connection is None or self.atom is None:
             return False
+        self.failed = False
         try:
             for xid, point in targets.items():
                 window = self.connection.create_resource_object('window', int(xid))
@@ -45,6 +47,7 @@ class DockTargetPublisher:
             # Per-window BadWindow errors are expected if an app exits during
             # the batch; valid targets are still published and the next Dock
             # refresh will reconcile the remaining windows.
+            self.failed = False
             return True
         except (OSError, ValueError, TypeError, error.XError):
             self.failed = True
@@ -56,7 +59,9 @@ class DockTargetPublisher:
             return
         try:
             window = self.connection.create_resource_object('window', int(xid))
-            atom = self.connection.intern_atom(name)
+            atom = self._atoms.get(name)
+            if atom is None:
+                atom = self._atoms[name] = self.connection.intern_atom(name)
             if on:
                 window.change_property(atom, Xatom.CARDINAL, 32, [1], X.PropModeReplace)
             else:
@@ -73,6 +78,7 @@ class DockTargetPublisher:
                 pass
         self.connection = None
         self.atom = None
+        self._atoms.clear()
 
 
 class WindowShaper:
@@ -92,6 +98,7 @@ class WindowShaper:
             self.connection = display.Display()
             self.connection.set_error_handler(lambda *_: None)     # the window may just have closed
             if not self.connection.has_extension('SHAPE'):
+                self.connection.close()
                 self.connection = None
         except Exception:
             self.connection = None

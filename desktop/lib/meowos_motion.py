@@ -265,7 +265,12 @@ class Scheduler:
             inspector.dropped += max(0, round(interval / self.governor.budget) - 1)
             self.governor.observe(interval)
         began = self.timer()
-        for key, animation in sorted(self._running.items(), key=lambda item: item[1].lane):
+        if not self._running:
+            self.clock.reset()                # idle: the next start must not see a huge step
+            return False
+        items = (tuple(self._running.items()) if len(self._running) == 1
+                 else sorted(self._running.items(), key=lambda item: item[1].lane))
+        for key, animation in items:
             if self._running.get(key) is not animation:
                 continue                      # an earlier callback replaced or removed it
             arrived = animation.advance(dt)
@@ -279,7 +284,8 @@ class Scheduler:
             if inspector.recording:
                 inspector.timeline.append((now, animation.token.role, animation.prop, animation.value))
             if not self._call(animation.update, animation.value):
-                self._running.pop(key, None)
+                if self._running.get(key) is animation:
+                    self._running.pop(key, None)
             elif arrived:
                 self._call(animation.done)
         if not self._running:

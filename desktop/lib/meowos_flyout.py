@@ -72,6 +72,8 @@ class DateFlyout(Gtk.Box):
         foot.pack_end(more, False, False, 0)
         self.add(foot)
 
+        self._last_time = None
+        self._last_date = None
         self.timer = GLib.timeout_add_seconds(1, self.tick)
         self.connect('destroy', self.stop)
         self.tick()
@@ -83,9 +85,15 @@ class DateFlyout(Gtk.Box):
             self.timer = 0
 
     def tick(self):
-        self.time.set_text(time.strftime(clock_format(self.settings)))
+        time_text = time.strftime(clock_format(self.settings))
+        if time_text != self._last_time:
+            self._last_time = time_text
+            self.time.set_text(time_text)
         today = datetime.date.today()
-        self.date.set_text(f'{self.selected:%A}, {self.selected.day} {self.selected:%B %Y}')
+        date_text = f'{self.selected:%A}, {self.selected.day} {self.selected:%B %Y}'
+        if date_text != self._last_date:
+            self._last_date = date_text
+            self.date.set_text(date_text)
         if today != self.today:
             self.today = today
             self.fill()

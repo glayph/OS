@@ -11,14 +11,14 @@ import cairo
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
 import meowos_motion_gtk as motion  # noqa: E402
 import meowos_session as session  # noqa: E402
 
 LIMIT = 25.0      # seconds; never leave the user looking at a cover
-SETTLE = 0.15     # after the shell is ready, let the first frames draw
+SETTLE = 0.05     # after the shell is ready, let the first frames draw
 
 
 def main():
@@ -28,8 +28,7 @@ def main():
     window = Gtk.Window(type=Gtk.WindowType.POPUP)      # override-redirect: above every panel
     window.set_title('meowos-splash')
     window.set_app_paintable(True)
-    state = {'surface': None, 'ready': None, 'fade': None}
-    began = GLib.get_monotonic_time()
+    state = {'surface': None, 'ready': None, 'fade': None, 'resize_id': 0, 'monitor': None, 'limit_id': 0}
 
     def paint_size(*_):
         width, height = screen.get_width(), screen.get_height()
@@ -49,6 +48,16 @@ def main():
         window.move(0, 0)
         window.queue_draw()
 
+    def debounced_paint_size():
+        state['resize_id'] = 0
+        paint_size()
+        return False
+
+    def schedule_paint_size(*_):
+        if state['resize_id']:
+            GLib.source_remove(state['resize_id'])
+        state['resize_id'] = GLib.timeout_add(60, debounced_paint_size)
+
     def draw(_widget, cr):
         if state['surface'] is None:
             cr.set_source_rgb(0.93, 0.94, 0.98)
@@ -60,28 +69,50 @@ def main():
     def set_fade(value):
         window.set_opacity(value)
 
-    def step():
-        now = GLib.get_monotonic_time()
-        elapsed = (now - began) / 1e6
-        if state['fade'] is None:
-            if state['ready'] is None and session.is_marked(session.SHELL):
-                state['ready'] = now
-            if elapsed > LIMIT or (state['ready'] is not None and (now - state['ready']) / 1e6 > SETTLE):
-                state['fade'] = now
-                motion.animate(window, 'opacity', 0.0, 'splash.fade', set_fade, start=0.999,
-                               done=Gtk.main_quit)
-        if window.get_window() is not None:
-            window.get_window().raise_()
-        return True
+    def begin_fade():
+        if state['fade'] is not None:
+            return False
+        state['fade'] = GLib.get_monotonic_time()
+        if state['limit_id']:
+            GLib.source_remove(state['limit_id'])
+            state['limit_id'] = 0
+        if state['monitor'] is not None:
+            state['monitor'].cancel()
+            state['monitor'] = None
+        motion.animate(window, 'opacity', 0.0, 'splash.fade', set_fade, start=0.999,
+                       done=Gtk.main_quit)
+        return False
+
+    def on_shell_ready():
+        if state['ready'] is None and state['fade'] is None:
+            state['ready'] = GLib.get_monotonic_time()
+            GLib.timeout_add(int(SETTLE * 1000), begin_fade)
+
+    def on_monitor_changed(_monitor, _file, _other, event_type):
+        if event_type in (
+            Gio.FileMonitorEvent.CREATED,
+            Gio.FileMonitorEvent.CHANGES_DONE_HINT,
+            Gio.FileMonitorEvent.MOVED_IN,
+        ) or session.is_marked(session.SHELL):
+            on_shell_ready()
 
     window.connect('draw', draw)
-    screen.connect('size-changed', paint_size)
+    screen.connect('size-changed', schedule_paint_size)
     paint_size()
     window.realize()
     window.get_window().input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through
     window.set_opacity(0.999)       # not fully opaque, so picom never unredirects and flickers
     window.show_all()
-    GLib.timeout_add(30, step)
+    if session.is_marked(session.SHELL):
+        on_shell_ready()
+    else:
+        try:
+            shell_file = Gio.File.new_for_path(session.runtime_path(session.SHELL))
+            state['monitor'] = shell_file.monitor_file(Gio.FileMonitorFlags.NONE, None)
+            state['monitor'].connect('changed', on_monitor_changed)
+        except GLib.Error:
+            pass
+    state['limit_id'] = GLib.timeout_add(int(LIMIT * 1000), begin_fade)
     Gtk.main()
 
 

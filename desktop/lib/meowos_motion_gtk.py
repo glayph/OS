@@ -15,6 +15,7 @@ from gi.repository import GLib, Gtk  # noqa: E402
 from meowos_motion import FULL, OFF, REDUCED, Scheduler  # noqa: E402
 
 FRAME_MS = 16
+WATCHDOG_MS = 70          # one-shot watchdog while a frame clock leads
 STALL_US = 50000          # no frame for this long: the watchdog steps instead
 
 
@@ -68,7 +69,7 @@ class Driver:
         self.scheduler.wake = self._arm
         self._watched = {}                # id(widget) -> (widget, destroy handler)
         self._leader = None
-        self._tick = self._timer = 0
+        self._tick = self._timer = self._timer_ms = 0
         self._last = 0
 
     # -- public ------------------------------------------------------------------------------
@@ -119,7 +120,7 @@ class Driver:
 
     def _release_idle(self):
         for key, (widget, handler) in list(self._watched.items()):
-            if not self.scheduler.owns(widget):
+            if not self.scheduler.owns(widget) and widget is not self._leader:
                 del self._watched[key]
                 if widget.handler_is_connected(handler):
                     widget.disconnect(handler)
@@ -150,17 +151,19 @@ class Driver:
         self._leader, self._tick = None, 0
 
     def _arm(self):
-        if not self._timer:
-            self._last = GLib.get_monotonic_time()
-            self._timer = GLib.timeout_add(FRAME_MS, self._on_timer)
         if not self._tick:
             self._lead()
+        if not self._timer:
+            self._last = GLib.get_monotonic_time()
+            self._timer_ms = WATCHDOG_MS if self._tick else FRAME_MS
+            self._timer = GLib.timeout_add(self._timer_ms, self._on_timer)
 
     def _stop(self):
         self._drop_leader()
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
+        self._timer_ms = 0
         self.scheduler.clock.reset()
 
     def _step(self, stamp_us):
@@ -175,12 +178,18 @@ class Driver:
         if not self._step(clock.get_frame_time()) or not widget.get_mapped():
             self._leader, self._tick = None, 0       # returning False removes this callback
             return False
+        if self._timer:
+            GLib.source_remove(self._timer)
+        self._timer_ms = WATCHDOG_MS
+        self._timer = GLib.timeout_add(WATCHDOG_MS, self._on_timer)
         return True
 
     def _on_timer(self):
         now = GLib.get_monotonic_time()
         if self._tick and now - self._last < STALL_US:
-            return True                              # the frame clock is doing the work
+            self._timer_ms = WATCHDOG_MS
+            self._timer = GLib.timeout_add(WATCHDOG_MS, self._on_timer)
+            return False                             # frame clock is active; re-arm watchdog
         if self._tick:
             self._drop_leader()
         timer = self._timer
@@ -189,6 +198,11 @@ class Driver:
             return False
         if not self._tick:
             self._lead()
+        delay = WATCHDOG_MS if self._tick else FRAME_MS
+        if delay != self._timer_ms:
+            self._timer_ms = delay
+            self._timer = GLib.timeout_add(delay, self._on_timer)
+            return False
         return True
 
 

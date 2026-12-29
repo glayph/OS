@@ -30,7 +30,8 @@ def clean(value):
     result, seen = [], set()
     for item in value:
         if (isinstance(item, (list, tuple)) and len(item) == 2 and isinstance(item[0], str)
-                and item[0] in CATALOG and item[0] not in seen and item[1] in (1, 2)):
+                and item[0] in CATALOG and item[0] not in seen
+                and not isinstance(item[1], bool) and item[1] in (1, 2)):
             seen.add(item[0])
             result.append([item[0], int(item[1])])
     return result

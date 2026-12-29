@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -94,18 +95,43 @@ def write_text_atomic(path, text):
         raise
 
 
+_LOAD_CACHE = {}
+
+
+def _invalidate_load_cache(path):
+    for key in [k for k in _LOAD_CACHE if k[0] == path]:
+        _LOAD_CACHE.pop(key, None)
+
+
 def load(conf=None):
-    stored = _read_json(os.path.join(conf or config_dir(), 'settings.json'), {})
-    return {**DEFAULTS, **clean(stored)}
+    path = os.path.join(conf or config_dir(), 'settings.json')
+    try:
+        stat = os.stat(path)
+        key = (path, stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return dict(DEFAULTS)
+    cached = _LOAD_CACHE.get(key)
+    if cached is not None:
+        return dict(cached)
+    stored = _read_json(path, {})
+    result = {**DEFAULTS, **clean(stored)}
+    _LOAD_CACHE[key] = result
+    return dict(result)
 
 
 def save(key, value, conf=None):
-    path = os.path.join(conf or config_dir(), 'settings.json')
-    data = _read_json(path, {})
-    if not isinstance(data, dict):
-        data = {}
-    data[key] = value
-    write_text_atomic(path, json.dumps(data))
+    folder = conf or config_dir()
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, 'settings.json')
+    lock_path = path + '.lock'
+    with open(lock_path, 'a+', encoding='utf-8') as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        data = _read_json(path, {})
+        if not isinstance(data, dict):
+            data = {}
+        data[key] = value
+        write_text_atomic(path, json.dumps(data))
+        _invalidate_load_cache(path)
 
 
 def export_profile(conf=None):
@@ -129,11 +155,14 @@ def export_profile(conf=None):
 
 def import_profile(profile, conf=None):
     """Apply an exported profile. Unknown keys and unsafe values are ignored."""
-    if not isinstance(profile, dict) or profile.get('meowos_profile') != 1:
+    version = profile.get('meowos_profile') if isinstance(profile, dict) else None
+    if isinstance(version, bool) or version != 1:
         raise ValueError('not a Meow OS profile')
     conf = conf or config_dir()
     settings = {**DEFAULTS, **clean(profile.get('settings'))}
-    write_text_atomic(os.path.join(conf, 'settings.json'), json.dumps(settings))
+    settings_path = os.path.join(conf, 'settings.json')
+    write_text_atomic(settings_path, json.dumps(settings))
+    _invalidate_load_cache(settings_path)
     theme = profile.get('theme') if isinstance(profile.get('theme'), dict) else {}
     for name, pattern in THEME_FILES.items():
         value = theme.get(name)
@@ -151,10 +180,12 @@ def reset(conf=None):
     """Back to the shipped look. Pinned apps, photo and name are personal data and stay."""
     conf = conf or config_dir()
     for name in ('settings.json', *THEME_FILES):
+        path = os.path.join(conf, name)
         try:
-            os.unlink(os.path.join(conf, name))
+            os.unlink(path)
         except FileNotFoundError:
             pass
+    _invalidate_load_cache(os.path.join(conf, 'settings.json'))
 
 
 def month_grid(year, month, week_start='sunday'):

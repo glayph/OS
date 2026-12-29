@@ -61,13 +61,22 @@ def _design_system_path() -> Path:
     raise FileNotFoundError("Meow OS design-system.json was not found")
 
 
+_DESIGN_SYSTEM_CACHE: dict[tuple[str, int, int], dict[str, Any]] = {}
+
+
 def load_design_system(path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
     source = Path(path) if path else _design_system_path()
+    stat = source.stat()
+    key = (str(source), stat.st_mtime_ns, stat.st_size)
+    cached = _DESIGN_SYSTEM_CACHE.get(key)
+    if cached is not None:
+        return dict(cached)
     with source.open(encoding="utf-8") as handle:
         data = json.load(handle)
     if not isinstance(data, dict) or not isinstance(data.get("themes"), dict):
         raise ValueError(f"invalid Meow OS design system: {source}")
-    return data
+    _DESIGN_SYSTEM_CACHE[key] = data
+    return dict(data)
 
 
 def palette_for(mode: str, design_system: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -64,11 +64,21 @@ def frame(name):
 
 def draw_brightness(cr, value, alpha=1.0):
     scale = (HANDLE - 2) / MOON_DISC
+    frames = brightness_frames(value)
     cr.save()
     cr.scale(scale, scale)
+    if len(frames) == 1:
+        name, weight = frames[0]
+        image = frame(name)
+        if image is not None:
+            cr.set_source_surface(image, -image.get_width() / 2, -image.get_height() / 2)
+            cr.get_source().set_filter(cairo.FILTER_GOOD)
+            cr.paint_with_alpha(alpha * weight)
+        cr.restore()
+        return
     cr.push_group()
     cr.set_operator(cairo.OPERATOR_ADD)               # a true cross-fade between frames
-    for name, weight in brightness_frames(value):
+    for name, weight in frames:
         image = frame(name)
         if image is not None:
             cr.set_source_surface(image, -image.get_width() / 2, -image.get_height() / 2)
@@ -123,6 +133,9 @@ class VectorSlider(Gtk.Scale):
         self.unavailable = False
         self.shown = 0.0
         self.moving = False
+        self._caption_text = None
+        self._caption_layout = None
+        self._caption_size = (0, 0)
         self.tint, self.on_tint = (self.rgb(value) for value in (tint, on_tint))
         self.set_draw_value(False)
         self.set_round_digits(0)
@@ -222,10 +235,17 @@ class VectorSlider(Gtk.Scale):
         """A small percentage inside the bar, on whichever side the handle leaves free."""
         if not self.unavailable and not self.get_sensitive():
             return                                        # nothing has been read yet
-        layout = self.create_pango_layout(None)
         text = 'N/A' if self.unavailable else f'{self.get_value():.0f}%'
-        layout.set_markup(f'<span size="7000" weight="600">{text}</span>', -1)
-        wide, tall = layout.get_pixel_size()
+        if text != self._caption_text or self._caption_layout is None:
+            layout = self._caption_layout
+            if layout is None:
+                layout = self.create_pango_layout(None)
+                self._caption_layout = layout
+            layout.set_markup(f'<span size="7000" weight="600">{text}</span>', -1)
+            self._caption_size = layout.get_pixel_size()
+            self._caption_text = text
+        layout = self._caption_layout
+        wide, tall = self._caption_size
         room = 10
         place = room if rtl else width - wide - room
         covered = (centre - HANDLE / 2 < place + wide + 4) if rtl else (centre + HANDLE / 2 > place - 4)

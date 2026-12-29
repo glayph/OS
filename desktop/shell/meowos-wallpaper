@@ -17,6 +17,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 import gi
@@ -91,8 +92,15 @@ def stop(forget=True):
             os.unlink(path)
         except OSError:
             pass
-    if forget and os.path.exists(SAVED):
-        os.remove(SAVED)
+    if forget:
+        try:
+            os.remove(SAVED)
+        except FileNotFoundError:
+            pass
+
+
+def stop_async(forget=True):
+    threading.Thread(target=stop, args=(forget,), daemon=True).start()
 
 
 def set_still(path):
@@ -225,6 +233,14 @@ def engine(path):
             '--input-cursor=no',
             '--panscan=1.0',
             '--hwdec=auto-safe',
+            '--vo=gpu',
+            '--scale=bilinear',
+            '--cscale=bilinear',
+            '--dscale=bilinear',
+            '--demuxer-max-bytes=16M',
+            '--demuxer-max-back-bytes=8M',
+            '--cache=no',
+            '--interpolation=no',
             '--no-config',
             '--really-quiet',
             '--stop-screensaver=no',
@@ -240,16 +256,39 @@ def engine(path):
     paused = [False]
     win_handlers = {}
 
+    def _is_eco_profile():
+        try:
+            with open(os.path.join(CONF, 'profile-active'), encoding='utf-8') as f:
+                return f.read().strip() == 'eco'
+        except OSError:
+            return False
+
+    def _on_primary_monitor(w, primary_geom):
+        if primary_geom is None:
+            return True
+        wx, wy, ww, wh = w.get_geometry()
+        return (
+            wx < primary_geom.x + primary_geom.width
+            and wx + ww > primary_geom.x
+            and wy < primary_geom.y + primary_geom.height
+            and wy + wh > primary_geom.y
+        )
+
     def update_pause(*_args):
         if exited[0]:
             return
-        space = wnck.get_active_workspace()
-        hidden = any(
-            (w.is_maximized() or w.is_fullscreen())
-            and not w.is_minimized()
-            and (space is None or w.is_on_workspace(space))
-            for w in wnck.get_windows()
-        )
+        if _is_eco_profile():
+            hidden = True
+        else:
+            space = wnck.get_active_workspace()
+            primary_geom = _primary_monitor_geometry(display)
+            hidden = any(
+                (w.is_maximized() or w.is_fullscreen())
+                and not w.is_minimized()
+                and (space is None or w.is_on_workspace(space))
+                and _on_primary_monitor(w, primary_geom)
+                for w in wnck.get_windows()
+            )
         if hidden != paused[0]:
             _set_mpv_pause(player, hidden, used_sigstop)
             paused[0] = hidden
@@ -284,8 +323,6 @@ def engine(path):
     GLib.child_watch_add(GLib.PRIORITY_DEFAULT, player.pid, on_player_exit)
     GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, quit_engine)
     GLib.idle_add(update_pause)
-    # A change of power mode has no window event: look for it now and then.
-    GLib.timeout_add_seconds(5, lambda: (update_pause(), True)[1])
     try:
         Gtk.main()
     finally:
@@ -392,7 +429,7 @@ def picker():
         bar.add(add)
         if is_live:
             off = Gtk.Button(label='Turn off')
-            off.connect('clicked', lambda *_: stop())
+            off.connect('clicked', lambda *_: stop_async())
             bar.add(off)
         page.add(bar)
         notebook.append_page(page, Gtk.Label(label=title))

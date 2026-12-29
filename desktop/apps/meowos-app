@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Meow OS glass apps: meowos-app editor|photos|terminal [path]"""
-import json, os, shutil, subprocess, sys, tempfile
+import json, os, re, shutil, stat, subprocess, sys, tempfile, threading
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
@@ -9,17 +9,17 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 
 from meowos_layout import fit_window_size  # noqa: E402
 
 CSS = b"""
-.side { background: alpha(@theme_selected_bg_color, 0.07); border-radius: 18px; margin: 10px 0 10px 10px; padding: 8px; }
-.side button { border-radius: 12px; padding: 8px 12px; background: none; border: none; box-shadow: none; }
+.side { background: alpha(@theme_selected_bg_color, 0.07); border-radius: 12px; margin: 10px 0 10px 10px; padding: 8px; }
+.side button { border-radius: 8px; padding: 8px 12px; background: none; border: none; box-shadow: none; }
 .side button:hover { background: alpha(@theme_selected_bg_color, 0.13); }
 .bar { padding: 8px 10px 0; }
 .bar > button { border-radius: 999px; min-width: 34px; min-height: 34px; padding: 0; }
-.page { margin: 10px; border-radius: 18px; border: none; background: @theme_base_color; padding: 8px; }
+.page { margin: 10px; border-radius: 12px; border: none; background: @theme_base_color; padding: 8px; }
 .page iconview, .page textview, .page textview text { background: transparent; }
-menubar { padding: 2px 8px; background: transparent; }
+.meowos-app menubar { padding: 2px 8px; background: transparent; }
 .bar separator { margin: 6px 4px; }
-.group { background: alpha(@theme_fg_color, 0.05); border: none; border-radius: 14px; padding: 4px 4px 2px; }
-.group button { border-radius: 9px; padding: 4px 2px; min-width: 48px; }
+.group { background: alpha(@theme_fg_color, 0.05); border: none; border-radius: 12px; padding: 4px 4px 2px; }
+.group button { border-radius: 8px; padding: 4px 2px; min-width: 48px; }
 .group button label { font-size: 8pt; }
 .group button:hover { background: alpha(@theme_selected_bg_color, 0.15); }
 .group-title { font-size: 8.5pt; font-weight: bold; opacity: 0.78; }
@@ -52,7 +52,7 @@ def load_prefs():
 
 
 class Shell(Gtk.Window):
-    """Menu bar, command toolbar, sidebar, content card and status line.
+    """Menu bar, command toolbar, content card and status line.
 
     Each app lists its commands once: (menu, label, icon or None, shortcut, method).
     GROUPS lays the toolbar out as titled cards: (title, [(command, short name, icon)]).
@@ -63,6 +63,7 @@ class Shell(Gtk.Window):
     def __init__(self, title, icon_name=None, scrollable=True):
         super().__init__(title=title)
         self.app_name = title
+        self.get_style_context().add_class('meowos-app')
         if icon_name:
             self.set_icon_name(icon_name)
         initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 960, 640)
@@ -76,21 +77,16 @@ class Shell(Gtk.Window):
                                              vscrollbar_policy=Gtk.PolicyType.NEVER, no_show_all=True)
         self.bar_scroll.set_shadow_type(Gtk.ShadowType.NONE)
         self.bar_scroll.add(self.bar)
-        body, main = Gtk.Box(), Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.nav = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, no_show_all=True)
-        self.nav.get_style_context().add_class('side')
-        self.nav.set_size_request(min(160, max(104, int(initial_width * 0.19))), -1)
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.page = Gtk.ScrolledWindow() if scrollable else Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.page.get_style_context().add_class('page')
         self.status = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
         self.status.get_style_context().add_class('status')
         main.pack_start(self.page, True, True, 0)
         main.add(self.status)
-        body.add(self.nav)
-        body.pack_start(main, True, True, 0)
         self.outer.add(self.menubar)
         self.outer.add(self.bar_scroll)
-        self.outer.pack_start(body, True, True, 0)
+        self.outer.pack_start(main, True, True, 0)
         self.add(self.outer)
         self.shortcuts, self.actions = {}, {}
         self.connect('key-press-event', self.on_key)
@@ -190,6 +186,8 @@ class Shell(Gtk.Window):
                     json.dump(data, f)
                     f.flush()
                     os.fsync(f.fileno())
+                if os.path.exists(PREFS):
+                    os.chmod(tmp, stat.S_IMODE(os.stat(PREFS).st_mode))
                 os.replace(tmp, PREFS)
             except BaseException:
                 try:
@@ -376,8 +374,14 @@ class Editor(Shell):
         new_title = f'{mark}{os.path.basename(self.path or "Untitled")} - Editor'
         if self.get_title() != new_title:
             self.set_title(new_title)
-        text = self.text()
-        self.status.set_text(f'{self.path or "Not saved yet"}  ·  {self.buf.get_line_count()} lines  ·  {len(text.split())} words')
+        chars = self.buf.get_char_count()
+        lines = self.buf.get_line_count()
+        if chars > 500_000:
+            self.status.set_text(f'{self.path or "Not saved yet"}  ·  {lines} lines  ·  {chars:,} chars')
+        else:
+            text = self.text()
+            words = sum(1 for _ in re.finditer(r'\S+', text))
+            self.status.set_text(f'{self.path or "Not saved yet"}  ·  {lines} lines  ·  {words} words')
 
     def text(self):
         return self.buf.get_text(*self.buf.get_bounds(), True)
@@ -402,6 +406,9 @@ class Editor(Shell):
         def read():
             if not os.path.exists(path):
                 return self.set(path, '')
+            with open(path, 'rb') as f:
+                if b'\0' in f.read(8192):
+                    raise OSError('this is not a text file')
             with open(path, encoding='utf-8', newline='') as f:
                 text = f.read()
             if '\0' in text:
@@ -432,29 +439,47 @@ class Editor(Shell):
     def save(self):
         if not self.path:
             return self.save_as()
+        target = os.path.abspath(self.path)
+        folder = os.path.dirname(target) or '.'
+        content = self.text()
+        self.status.set_text(f'Saving {os.path.basename(target)}…')
+
         def write():
-            target = os.path.abspath(self.path)
-            folder = os.path.dirname(target) or '.'
-            fd, tmp = tempfile.mkstemp(dir=folder, prefix='.meowos-', suffix='.tmp')
+            error = None
             try:
-                with os.fdopen(fd, 'w', encoding='utf-8', newline='') as f:
-                    f.write(self.text())
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.replace(tmp, target)
-            except BaseException:
+                fd, tmp = tempfile.mkstemp(dir=folder, prefix='.meowos-', suffix='.tmp')
                 try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
-                raise
+                    with os.fdopen(fd, 'w', encoding='utf-8', newline='') as f:
+                        f.write(content)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    if os.path.exists(target):
+                        os.chmod(tmp, stat.S_IMODE(os.stat(target).st_mode))
+                    os.replace(tmp, target)
+                except BaseException:
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
+                    raise
+            except (OSError, UnicodeError) as problem:
+                error = problem
+            GLib.idle_add(done, error)
+
+        def done(error):
+            if error is not None:
+                self.status.set_text(f'Failed: {error}')
+                return False
             self._updating = True
             try:
                 self.buf.set_modified(False)
             finally:
                 self._updating = False
             self.title()
-        return self.guard(write)
+            return False
+
+        threading.Thread(target=write, daemon=True).start()
+        return True
 
     def show_find(self):
         self.finder.show()
@@ -533,8 +558,9 @@ class Photos(Shell):
     def __init__(self, path):
         super().__init__('Photos', icon_name='image-viewer')
         self.original, self.scale, self.files, self.index, self.timer = None, 1.0, [], 0, 0
-        self._fit_mode, self._last_alloc = True, (0, 0)
-        self.connect('destroy', lambda *_: self._stop_slideshow())
+        self._fit_mode, self._last_alloc, self._resize_timer = True, (0, 0), 0
+        self._gen, self._destroyed = 0, False
+        self.connect('destroy', lambda *_: (setattr(self, '_destroyed', True), self._stop_slideshow(), self._cancel_resize()))
         self.commands([
             ('File', 'Open', 'document-open-symbolic', '<Ctrl>o', self.choose),
             ('File', 'Save a copy', 'document-save-as-symbolic', '<Ctrl>s', self.save_copy),
@@ -554,18 +580,44 @@ class Photos(Shell):
             ('View', 'Full screen', None, 'F11', self.toggle_fullscreen),
         ])
         self.image = Gtk.Image()
-        self.page.add(self.image)
+        self.view_stack = Gtk.Stack()
+        self.view_stack.add_named(self.image, 'image')
+        empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
+                        halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        empty_icon = Gtk.Image.new_from_icon_name('folder-pictures-symbolic', Gtk.IconSize.DIALOG)
+        empty_icon.set_pixel_size(48)
+        empty_icon.set_opacity(0.45)
+        empty_title = Gtk.Label(label='No pictures here')
+        empty_title.get_style_context().add_class('group-title')
+        empty_sub = Gtk.Label(label='Open a picture or add images to ~/Pictures.')
+        empty_sub.set_opacity(0.6)
+        empty.add(empty_icon)
+        empty.add(empty_title)
+        empty.add(empty_sub)
+        self.view_stack.add_named(empty, 'empty')
+        self.page.add(self.view_stack)
         self.page.connect('size-allocate', self._on_resize)
         self.load_folder(os.path.abspath(path or os.path.expanduser('~/Pictures')))
         GLib.idle_add(self.step, 0)
+
+    def _cancel_resize(self):
+        if self._resize_timer:
+            GLib.source_remove(self._resize_timer)
+            self._resize_timer = 0
 
     def _on_resize(self, _widget, alloc):
         dims = (alloc.width, alloc.height)
         if dims[0] <= 1 or dims[1] <= 1 or dims == self._last_alloc:
             return
         self._last_alloc = dims
+        self._cancel_resize()
+        self._resize_timer = GLib.timeout_add(60, self._flush_resize)
+
+    def _flush_resize(self):
+        self._resize_timer = 0
         if self.original and self._fit_mode:
             self.show_at(None)
+        return False
 
     def _stop_slideshow(self):
         if self.timer:
@@ -580,18 +632,57 @@ class Photos(Shell):
         self.index = self.files.index(path) if path in self.files else 0
 
     def step(self, by):
+        self._gen += 1
+        gen = self._gen
         if not self.files:
             self.original = None
             self.image.clear()
+            self.view_stack.set_visible_child_name('empty')
             self.status.set_text('No pictures here')
             return False
+        self.view_stack.set_visible_child_name('image')
         self.index = (self.index + by) % len(self.files)
+        idx = self.index
+        total = len(self.files)
+        path = self.files[idx]
+        area = self.page.get_allocation()
+        alloc_w, alloc_h = area.width, area.height
         self.original = None
         self.image.clear()
+        self.status.set_text(f'Loading {os.path.basename(path)}…')
+
         def load():
-            self.original = GdkPixbuf.Pixbuf.new_from_file(self.files[self.index]).apply_embedded_orientation()
+            try:
+                orig = GdkPixbuf.Pixbuf.new_from_file(path).apply_embedded_orientation()
+                w, h = orig.get_width(), orig.get_height()
+                if alloc_w > 1 and alloc_h > 1:
+                    fit = min(1.0, max(alloc_w - 30, 100) / w, max(alloc_h - 30, 100) / h)
+                    pixbuf = (orig if abs(fit - 1.0) < 1e-6 else orig.scale_simple(
+                        max(1, int(w * fit)), max(1, int(h * fit)), GdkPixbuf.InterpType.BILINEAR))
+                else:
+                    fit, pixbuf = None, None
+                error = None
+            except (OSError, GLib.Error) as problem:
+                orig, w, h, fit, pixbuf, error = None, 0, 0, None, None, problem
+            GLib.idle_add(self._on_loaded, gen, orig, pixbuf, fit, w, h, path, idx, total, error)
+
+        threading.Thread(target=load, daemon=True).start()
+        return False
+
+    def _on_loaded(self, gen, orig, pixbuf, fit, w, h, path, idx, total, error):
+        if self._destroyed or gen != self._gen:
+            return False
+        if error is not None:
+            self.status.set_text(f'Failed: {error}')
+            return False
+        self.original = orig
+        self._fit_mode = True
+        if pixbuf is not None:
+            self.scale = fit
+            self.image.set_from_pixbuf(pixbuf)
+            self.status.set_text(f'{os.path.basename(path)}  ·  {w}×{h}  ·  {self.scale:.0%}  ·  {idx + 1}/{total}')
+        else:
             self.show_at(None)
-        self.guard(load)
         return False
 
     def show_at(self, scale):
@@ -601,13 +692,35 @@ class Photos(Shell):
         area = self.page.get_allocation()
         if scale is None and (area.width <= 1 or area.height <= 1):
             return
-        w, h = self.original.get_width(), self.original.get_height()
+        orig = self.original
+        w, h = orig.get_width(), orig.get_height()
         fit = min(1.0, max(area.width - 30, 100) / w, max(area.height - 30, 100) / h)
-        self.scale = fit if scale is None else scale
-        pixbuf = (self.original if abs(self.scale - 1.0) < 1e-6 else self.original.scale_simple(
-            max(1, int(w * self.scale)), max(1, int(h * self.scale)), GdkPixbuf.InterpType.BILINEAR))
+        target_scale = fit if scale is None else scale
+        self.scale = target_scale
+        self._gen += 1
+        gen = self._gen
+        idx = self.index
+        total = len(self.files)
+        path = self.files[idx]
+        if abs(target_scale - 1.0) < 1e-6:
+            self.image.set_from_pixbuf(orig)
+            self.status.set_text(f'{os.path.basename(path)}  ·  {w}×{h}  ·  {target_scale:.0%}  ·  {idx + 1}/{total}')
+            return
+
+        def rescale():
+            pixbuf = orig.scale_simple(
+                max(1, int(w * target_scale)), max(1, int(h * target_scale)), GdkPixbuf.InterpType.BILINEAR)
+            GLib.idle_add(self._on_scaled, gen, pixbuf, target_scale, w, h, path, idx, total)
+
+        threading.Thread(target=rescale, daemon=True).start()
+
+    def _on_scaled(self, gen, pixbuf, scale, w, h, path, idx, total):
+        if self._destroyed or gen != self._gen:
+            return False
+        self.scale = scale
         self.image.set_from_pixbuf(pixbuf)
-        self.status.set_text(f'{os.path.basename(self.files[self.index])}  ·  {w}×{h}  ·  {self.scale:.0%}  ·  {self.index + 1}/{len(self.files)}')
+        self.status.set_text(f'{os.path.basename(path)}  ·  {w}×{h}  ·  {scale:.0%}  ·  {idx + 1}/{total}')
+        return False
 
     def turn(self, angle):
         if self.original:
@@ -639,8 +752,26 @@ class Photos(Shell):
             self.guard(lambda: self.original.savev(path, kind, [], []))
 
     def wallpaper(self):
-        if self.original:
-            self.guard(lambda: subprocess.run(['meowos-wallpaper', 'set', self.files[self.index]], check=True, timeout=20))
+        if not self.original:
+            return
+        path = self.files[self.index]
+        self.status.set_text('Setting wallpaper…')
+
+        def work():
+            try:
+                subprocess.run(['meowos-wallpaper', 'set', path], check=True, timeout=20)
+                error = None
+            except (OSError, subprocess.SubprocessError) as problem:
+                error = problem
+            GLib.idle_add(done, error)
+
+        def done(error):
+            if self._destroyed:
+                return False
+            self.status.set_text(f'Failed: {error}' if error is not None else 'Wallpaper updated')
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
 
     def trash(self):
         if self.original and self.ask('Move this picture to trash?'):
@@ -656,6 +787,19 @@ class Photos(Shell):
 
 
 class Terminal(Shell):
+    DARK_COLORS = ('#e0e0e0', '#121212', (
+        '#2e2e2e', '#f28b82', '#81c995', '#fdd663',
+        '#8ab4f8', '#c58af9', '#78d9ec', '#c4c7c5',
+        '#8e918f', '#ff9b93', '#99d6a9', '#ffe082',
+        '#a8c7fa', '#d7aefb', '#9ce5f3', '#ffffff',
+    ))
+    LIGHT_COLORS = ('#111113', '#fafafa', (
+        '#18181b', '#b3261e', '#137333', '#9a6700',
+        '#1967d2', '#7627bb', '#007b83', '#52525b',
+        '#5f6368', '#c5221f', '#188038', '#835c00',
+        '#185abc', '#8430ce', '#006a71', '#27272a',
+    ))
+
     def __init__(self, path):
         gi.require_version('Vte', '2.91')
         from gi.repository import Vte
@@ -668,6 +812,12 @@ class Terminal(Shell):
         self.page.get_style_context().add_class('term')
         self.tabs = Gtk.Notebook(scrollable=True, show_border=False, show_tabs=False)
         self.page.pack_start(self.tabs, True, True, 0)
+        gtk_settings = Gtk.Settings.get_default()
+        theme_handlers = (
+            gtk_settings.connect('notify::gtk-theme-name', lambda *_: self.update_all_colors()),
+            gtk_settings.connect('notify::gtk-application-prefer-dark-theme', lambda *_: self.update_all_colors()),
+        )
+        self.connect('destroy', lambda *_: [gtk_settings.disconnect(h) for h in theme_handlers])
         self.commands([
             ('File', 'New tab', 'tab-new-symbolic', '<Ctrl><Shift>t', self.tab),
             ('File', 'Close tab', 'window-close-symbolic', '<Ctrl><Shift>w', self.close_tab),
@@ -681,6 +831,26 @@ class Terminal(Shell):
             ('View', 'Full screen', None, 'F11', self.toggle_fullscreen),
         ])
         self.tab()
+
+    def _is_dark(self):
+        settings = Gtk.Settings.get_default()
+        theme_name = (settings.get_property('gtk-theme-name') or '').lower()
+        prefer_dark = bool(settings.get_property('gtk-application-prefer-dark-theme'))
+        return prefer_dark or theme_name.endswith('dark')
+
+    def _apply_colors(self, term):
+        def rgba(value):
+            colour = Gdk.RGBA()
+            colour.parse(value)
+            return colour
+        fg, bg, palette = self.DARK_COLORS if self._is_dark() else self.LIGHT_COLORS
+        term.set_colors(rgba(fg), rgba(bg), [rgba(c) for c in palette])
+
+    def update_all_colors(self):
+        for i in range(self.tabs.get_n_pages()):
+            term = self.tabs.get_nth_page(i)
+            if term is not None:
+                self._apply_colors(term)
 
     def current(self):
         if self.tabs.get_n_pages() == 0:
@@ -703,18 +873,7 @@ class Terminal(Shell):
     def tab(self):
         term = self.Vte.Terminal(scrollback_lines=5000)
         term.set_font(Pango.FontDescription('JetBrains Mono 11'))
-        def rgba(value):
-            colour = Gdk.RGBA()
-            colour.parse(value)
-            return colour
-        settings = Gtk.Settings.get_default()
-        theme_name = (settings.get_property('gtk-theme-name') or '').lower()
-        prefer_dark = bool(settings.get_property('gtk-application-prefer-dark-theme'))
-        dark = prefer_dark or theme_name.endswith('dark')
-        fg, bg = ('#e6e7fb', '#12142a') if dark else ('#1b1e36', '#ffffff')
-        term.set_colors(rgba(fg), rgba(bg), [rgba(c) for c in (
-            '#2b2e4a #e0496e #1f9d74 #b7791f #4c6ef5 #8b5cf6 #0e8fa8 #8c90b0 '
-            '#565a7c #ff6b8a #34c79a #e0a030 #7b93ff #a78bfa #35c3da #b9bcd6').split()])
+        self._apply_colors(term)
         term.spawn_async(self.Vte.PtyFlags.DEFAULT, self.cwd, [os.environ.get('SHELL', '/bin/bash')], None,
                          GLib.SpawnFlags.DEFAULT, None, None, -1, None, None)
         term.connect('child-exited', self.closed)

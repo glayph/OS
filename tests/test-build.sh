@@ -9,7 +9,7 @@ check() { local n=$1; shift; if "$@" >/tmp/check.out 2>&1; then ok "$n"; else ba
          # In GitHub Actions, put the reason in an annotation as well.
          [[ -z ${GITHUB_ACTIONS:-} ]] || echo "::error::$n: $(tail -8 /tmp/check.out | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; fi; }
 
-mapfile -t scripts < <(grep -rlE '^#!/usr/bin/env bash' build installer desktop system tests iso)
+mapfile -t scripts < <(grep -rlE '^#!/usr/bin/env bash|^#!/bin/bash' build installer desktop system tests iso)
 for f in "${scripts[@]}" system/boot/startx.sh iso/airootfs/root/.bash_profile; do check "bash -n $f" bash -n "$f"; done
 if command -v shellcheck >/dev/null; then
     check "shellcheck (${#scripts[@]} scripts)" shellcheck -x -S warning "${scripts[@]}"
@@ -77,4 +77,5 @@ if command -v pacman >/dev/null; then
 else echo "SKIP  package names (no pacman on this host)"; fi
 check "release requires a passing QEMU job and valid ISO checksums" python3 tests/test-workflow-release.py
 check "Settings responsiveness and recovery contracts" python3 tests/test-settings-performance.py
+check "P3 performance, CSS hygiene, compositor, and contrast gates" python3 tests/test-perf-gates.py
 exit $fail

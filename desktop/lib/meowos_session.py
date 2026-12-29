@@ -158,12 +158,12 @@ def publish_look(conf, user, shared=SHARED, walls=WALLS):
     wall = wallpaper_for(conf, user, walls)
     # The stock wallpapers follow light and dark by themselves: only a chosen one is copied.
     chosen = os.path.dirname(wall) != walls or os.path.basename(wall) not in ('light.svg', 'dark.svg')
-    look = {'accent': read('accent'), 'wallpaper': wall if chosen else '',
-            'stamp': os.path.getmtime(wall) if chosen else 0}
     state, picture = lock_paths(user, shared)
-    if read_look(user, shared=shared)[0] == look and (not chosen or os.path.exists(picture)):
-        return
     try:
+        look = {'accent': read('accent'), 'wallpaper': wall if chosen else '',
+                'stamp': os.path.getmtime(wall) if chosen else 0}
+        if read_look(user, shared=shared)[0] == look and (not chosen or os.path.exists(picture)):
+            return
         if chosen:
             image = soften(wall)
             _replace(picture, lambda target: image.savev(target, 'jpeg', ['quality'], ['88']))

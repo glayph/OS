@@ -64,10 +64,10 @@ def upgrades():
     return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
 
 
-def read(path):
+def read(path, limit=None):
     try:
         with open(path) as f:
-            return f.read().strip()
+            return (f.read() if limit is None else f.read(limit)).strip()
     except OSError:
         return ''
 
@@ -149,14 +149,55 @@ def available(package):
     return bool(found) and found.group(1) != '(none)'
 
 
+def _installed_set(packages):
+    if not packages:
+        return set()
+    if ARCH:
+        text = output('pacman', '-Qq', *packages)
+        return {line.strip() for line in text.splitlines() if line.strip()}
+    text = output('dpkg-query', '-W', '-f=${Package}\t${Status}\n', *packages)
+    found = set()
+    for line in text.splitlines():
+        if '\t' in line:
+            pkg, status = line.split('\t', 1)
+            if 'install ok installed' in status:
+                found.add(pkg.strip())
+    return found
+
+
+def _available_set(packages):
+    if not packages:
+        return set()
+    if ARCH:
+        text = output('pacman', '-Si', *packages)
+        return set(re.findall(r'^Name\s*:\s*(\S+)', text, re.M))
+    text = output('apt-cache', 'policy', *packages)
+    found = set()
+    current = None
+    for line in text.splitlines():
+        header = re.match(r'^(\S+):\s*$', line)
+        if header:
+            current = header.group(1)
+            continue
+        if current is not None:
+            cand = re.match(r'^\s+Candidate:\s*(\S+)', line)
+            if cand and cand.group(1) != '(none)':
+                found.add(current)
+    return found
+
+
 def drivers():
     """[(package, reason)] recommended and not installed yet."""
     found = devices()
-    need = wanted(found, read('/proc/cpuinfo'), bool(glob.glob('/sys/class/bluetooth/hci*')))
+    need = wanted(found, read('/proc/cpuinfo', limit=4096), bool(glob.glob('/sys/class/bluetooth/hci*')))
     if ARCH:
         need = arch_names(need, {vendor for vendor, kind, _ in found if kind.startswith('0x03')})
     need.update(BASICS)
-    return [(p, why) for p, why in sorted(need.items()) if not installed(p) and available(p)]
+    candidates = sorted(need)
+    already = _installed_set(candidates)
+    missing = [p for p in candidates if p not in already]
+    avail = _available_set(missing)
+    return [(p, need[p]) for p in missing if p in avail]
 
 
 def unsupported():
