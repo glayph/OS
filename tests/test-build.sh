@@ -75,4 +75,5 @@ if command -v pacman >/dev/null; then
     mapfile -t pk < <(grep -hv '^#' iso/packages.x86_64 build/arch/packages.txt | tr -s ' ' '\n' | grep .; printf '%s\n' "${BASE_PKGS[@]}" "${DESKTOP_PKGS[@]}" grub intel-ucode amd-ucode linux-firmware-{amdgpu,radeon,nvidia})
     check "all package names resolve in Arch repositories" pacman -Sp --print-format '%n' "${pk[@]}"
 else echo "SKIP  package names (no pacman on this host)"; fi
+check "release requires a passing QEMU job and valid ISO checksums" python3 tests/test-workflow-release.py
 exit $fail

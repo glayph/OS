@@ -116,8 +116,8 @@ jobs:
   # Boot the Debian image in a virtual machine and keep pictures of what appears (branch boot-shots).
   boot-debian:
     needs: [debian]
-    # Run even if the other architecture failed.
-    if: ${{ !cancelled() }}
+    # The Debian ISO must exist before its QEMU smoke test starts.
+    if: ${{ needs.debian.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -143,18 +143,42 @@ jobs:
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" boot-shots-debian
 
   release:
-    needs: [arch, debian]
-    # Publish whatever built successfully, even if one base failed.
-    if: ${{ !cancelled() && (needs.arch.result == 'success' || needs.debian.result == 'success') }}
+    needs: [arch, debian, boot-arch, boot-debian]
+    # Publish an ISO only after its matching QEMU boot job succeeds.
+    if: ${{ !cancelled() && ((needs.arch.result == 'success' && needs['boot-arch'].result == 'success') || (needs.debian.result == 'success' && needs['boot-debian'].result == 'success')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download boot-tested Arch image
+        if: ${{ needs['boot-arch'].result == 'success' }}
+        uses: actions/download-artifact@v4
         with:
+          name: iso-arch
           path: iso
-          pattern: iso-*
-          merge-multiple: true
+      - name: Download boot-tested Debian image
+        if: ${{ needs['boot-debian'].result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: iso-debian-x86_64
+          path: iso
+      - name: Verify ISO checksums
+        shell: bash
+        run: |
+          shopt -s nullglob
+          images=(iso/*.iso)
+          if ((${#images[@]} == 0)); then
+            echo "::error::No QEMU-verified ISO was downloaded."
+            exit 1
+          fi
+          for image in "${images[@]}"; do
+            checksum="${image}.sha256"
+            if [[ ! -s $checksum ]]; then
+              echo "::error::Missing SHA-256 checksum: $checksum"
+              exit 1
+            fi
+            (cd iso && sha256sum -c "$(basename "$checksum")")
+          done
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -162,4 +186,4 @@ jobs:
           gh release create "build-${{ github.run_number }}" iso/* \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Meow OS build ${{ github.run_number }}" \
-            --notes "Automated build. meow-OS-debian-*: Debian 13 live desktop (x86_64 PCs, and arm64 with UEFI). meow-OS-arch-*: Arch live desktop (x86_64). Not tested on real hardware."
+            --notes "Automated build. Only ISO images that passed their matching QEMU boot job are included. Verify downloads with the accompanying .sha256 file. Not tested on real hardware."

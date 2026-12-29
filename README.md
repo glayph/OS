@@ -48,7 +48,7 @@ show the account photo or display name.
 
 ## Build
 
-Every push to `main` runs `.github/workflows/build.yml`, which publishes the ISOs under **Releases**.
+Every push to `main` runs `.github/workflows/build.yml`. It publishes only ISO images whose matching QEMU boot job passes, after verifying each `.sha256` checksum. QEMU smoke tests do not guarantee real-hardware compatibility.
 
 The file manager is [rustyfiles](https://github.com/gelenmedya/rustyfiles) (its Linux build is beta). The arm64 image is paused.
 
