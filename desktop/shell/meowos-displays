@@ -39,6 +39,32 @@ def plan(outputs):
     return args
 
 
+MODE = re.compile(r'^\s+(\d+x\d+)\s+(\d.*)$')
+RATE = re.compile(r'(\d+\.\d+)([* +]*)')
+
+
+def fastest(query):
+    """xrandr arguments raising each screen to the highest refresh rate of its current resolution.
+
+    X starts at the panel's preferred mode, which on many 90 to 165 Hz screens is the 60 Hz one.
+    """
+    args, name = [], None
+    for line in query.splitlines():
+        head = OUTPUT.match(line)
+        if head:
+            name = head[1] if head[2] == 'connected' else None
+            continue
+        mode = MODE.match(line)
+        if not (name and mode):
+            continue
+        rates = [(float(value), '*' in flags) for value, flags in RATE.findall(mode[2])]
+        current = next((value for value, active in rates if active), None)
+        best = max((value for value, _ in rates), default=0)
+        if current is not None and best > current + 1:
+            args += ['--output', name, '--mode', mode[1], '--rate', f'{best:.2f}']
+    return args
+
+
 SIZE = re.compile(r' (\d+)x(\d+)\+\d+\+\d+ .*?(\d+)mm x (\d+)mm')
 
 
@@ -76,6 +102,9 @@ def main(mode):
         return 0
     args = plan(parse(output('xrandr', '--query')))
     status = subprocess.run(['xrandr', *args]).returncode if args else 0
+    faster = fastest(output('xrandr', '--query'))       # after the layout: --auto picks 60 Hz again
+    if faster:
+        subprocess.run(['xrandr', *faster])
     if mode == '--hotplug':
         output('meowos-theme', 'apply')     # an automatic scale follows the new screen
     return status

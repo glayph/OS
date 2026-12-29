@@ -1471,6 +1471,8 @@ def personalize():
                                       lambda v: spawn('meowos-theme', 'style',
                                                       'glass' if v == 'glass-hybrid' else 'neu'))),
         row('Custom colour', picker),
+        row('Glass effect', choice('glass', [('off', 'Off'), ('standard', 'Standard'), ('full', 'All apps')]),
+            'All apps is heavier and can tint pictures'),
         row('Focus blur', toggle('focus_blur')),
         row('Corners', choice('corners', [('round', 'Round'), ('soft', 'Soft'), ('square', 'Square')])),
         row('Panel opacity', choice('opacity', [('70', '70%'), ('85', '85%'), ('100', '100%')])))
@@ -1889,7 +1891,7 @@ INDEX = {
     'sound': ['Output volume', 'Mute'],
     'network': ['Wi-Fi', 'Internet', 'Advanced network settings'],
     'personalize': ['Theme', 'Accent colour', 'Wallpaper', 'Power mode', 'Surface style', 'Custom colour', 'Corners',
-                    'Panel opacity', 'Pointer size', 'Window buttons', 'Height', 'Date and clock position',
+                    'Panel opacity', 'Glass effect', 'Focus blur', 'Pointer size', 'Window buttons', 'Height', 'Date and clock position',
                     'Show date', '24-hour clock', 'Show seconds', 'Week starts on', 'Dock size', 'Alignment',
                     'Floating dock', 'Animations', 'Control center tiles', 'Export your setup', 'Import a setup',
                     'Reset to defaults'],

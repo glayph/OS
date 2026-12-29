@@ -6,6 +6,17 @@ vec4 default_post_processing(vec4 c);
 
 // Only flat, colourless surfaces (very dark or very light) let the blur through. Text, icons and
 // colour stay solid. c is premultiplied, so scaling all four channels is what makes it see-through.
+// Is this a light window? Nine spread-out reads of its own picture decide. Only the window's own
+// kind of surface turns into glass, so dark text on a light window (and light on dark) stays solid.
+float light_window() {
+    ivec2 size = textureSize(tex, 0);
+    float votes = 0.0;
+    for (int x = 1; x <= 5; x += 2)
+        for (int y = 1; y <= 5; y += 2)
+            votes += step(0.5, dot(texelFetch(tex, size * ivec2(x, y) / 6, 0).rgb, vec3(0.2126, 0.7152, 0.0722)));
+    return step(4.5, votes);
+}
+
 vec4 glass(vec4 c) {
     vec3 rgb = c.rgb / max(c.a, 0.001);
     float high = max(rgb.r, max(rgb.g, rgb.b));
@@ -14,6 +25,12 @@ vec4 glass(vec4 c) {
     float neutral = 1.0 - smoothstep(0.10, 0.18, high - low);
     float dark = 1.0 - smoothstep(0.22, 0.34, luma);
     float light = smoothstep(0.86, 0.93, luma);
+    // The nine reads that judge the window are only paid where they can matter.
+    if (neutral * max(dark, light) <= 0.0)
+        return c;
+    float tone = light_window();
+    dark *= 1.0 - tone;
+    light *= tone;
     float surface = neutral * max(dark, light);
     // Light falls from above: the sheet is a little clearer lower down.
     vec2 size = vec2(textureSize(tex, 0));

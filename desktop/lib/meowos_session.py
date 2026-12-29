@@ -50,11 +50,14 @@ def wallpaper_for(conf, user=None, walls=WALLS):
         chosen = json.loads(read(os.path.join(conf, 'wallpaper.json')) or '""')
     except ValueError:
         chosen = ''
-    if isinstance(chosen, str) and chosen and os.path.exists(chosen):
-        return chosen
     mode = read(os.path.join(conf, 'applied')) or read(os.path.join(conf, 'mode'))
     if mode not in ('light', 'dark'):
         mode = read(f'/var/tmp/meowos-mode-{user}') if user else ''
+    if isinstance(chosen, str) and chosen and os.path.exists(chosen):
+        # A pair such as glass-dunes-light/-dark follows the theme, as on the desktop.
+        import re
+        paired = re.sub(r'-(light|dark)(\.\w+)$', lambda m: f'-{"light" if mode == "light" else "dark"}{m[2]}', chosen)
+        return paired if os.path.exists(paired) else chosen
     return os.path.join(walls, 'dark.svg' if mode == 'dark' else 'light.svg')
 
 
@@ -104,3 +107,95 @@ def set_root_picture(surface):
     context.free()
     connection.sync()
     connection.close()
+
+
+# The lock screen runs as another user and cannot read the home folder, so the desktop leaves it a
+# softened copy of the wallpaper and the accent colour.
+SHARED = '/var/tmp'
+
+
+def lock_paths(user, shared=SHARED):
+    return (os.path.join(shared, f'meowos-look-{user}.json'), os.path.join(shared, f'meowos-look-{user}.jpg'))
+
+
+def soften(path, width=1280):
+    """The picture blurred like the desktop's frosted glass, as a pixbuf `width` pixels wide."""
+    import gi
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import GdkPixbuf
+    _format, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
+    height = max(1, round(width * h / w))
+    image = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width, height, False)
+    for divisor in (6, 12, 6):          # down and up again: a cheap, even blur
+        small = image.scale_simple(max(1, width // divisor), max(1, height // divisor), GdkPixbuf.InterpType.BILINEAR)
+        image = small.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR)
+    return image
+
+
+def _replace(path, write):
+    """Writes a world-readable file in a shared folder without following anyone's link."""
+    import tempfile
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.meowos-')
+    os.close(handle)
+    try:
+        write(temporary)
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def publish_look(conf, user, shared=SHARED, walls=WALLS):
+    """Called by the desktop whenever its wallpaper or accent may have changed."""
+    import json
+    def read(name):
+        try:
+            with open(os.path.join(conf, name), encoding='utf-8') as handle:
+                return handle.read().strip()
+        except (OSError, UnicodeError):
+            return ''
+    wall = wallpaper_for(conf, user, walls)
+    # The stock wallpapers follow light and dark by themselves: only a chosen one is copied.
+    chosen = os.path.dirname(wall) != walls or os.path.basename(wall) not in ('light.svg', 'dark.svg')
+    look = {'accent': read('accent'), 'wallpaper': wall if chosen else '',
+            'stamp': os.path.getmtime(wall) if chosen else 0}
+    state, picture = lock_paths(user, shared)
+    if read_look(user, shared=shared)[0] == look and (not chosen or os.path.exists(picture)):
+        return
+    try:
+        if chosen:
+            image = soften(wall)
+            _replace(picture, lambda target: image.savev(target, 'jpeg', ['quality'], ['88']))
+        elif os.path.exists(picture):
+            os.unlink(picture)
+        def write(target):
+            with open(target, 'w', encoding='utf-8') as handle:
+                json.dump(look, handle)
+        _replace(state, write)
+    except Exception as error:          # a video wallpaper or a full disk must not disturb the desktop
+        print(f'meowos: lock screen look not saved: {error}')
+
+
+def read_look(user, uid=None, shared=SHARED):
+    """({accent, ...}, picture path or None); only files that belong to `uid` are believed."""
+    import json
+    import stat
+    uid = os.getuid() if uid is None else uid
+    def trusted(path):
+        try:
+            found = os.lstat(path)
+        except OSError:
+            return False
+        return stat.S_ISREG(found.st_mode) and found.st_uid == uid and found.st_size < 8_000_000
+    state, picture = lock_paths(user, shared)
+    look = {}
+    if trusted(state):
+        try:
+            with open(state, encoding='utf-8') as handle:
+                look = json.load(handle)
+        except (OSError, ValueError):
+            pass
+    if not isinstance(look, dict):
+        look = {}
+    return look, picture if look.get('wallpaper') and trusted(picture) else None

@@ -26,6 +26,14 @@ class Layout(unittest.TestCase):
             line = f'eDP-1 connected primary {pixels}+0+0 (normal left) {size}'
             self.assertEqual(displays.recommended_scale(line), wanted, (pixels, size))
 
+    def test_highest_refresh_rate_is_chosen(self):
+        query = '\n'.join(['eDP-1 connected primary 1920x1080+0+0 (normal) 344mm x 193mm',
+                           '   1920x1080     60.00*+  90.00    59.94  ',
+                           '   1280x720     120.00    60.00  ',
+                           'DP-1 disconnected (normal left)'])
+        self.assertEqual(' '.join(displays.fastest(query)), '--output eDP-1 --mode 1920x1080 --rate 90.00')
+        self.assertEqual(displays.fastest(query.replace('60.00*+  90.00', '60.00 +  90.00*')), [])
+
     def test_single_screen_is_left_alone(self):
         self.assertEqual(plan('eDP-1 connected primary 1920x1080+0+0 (normal) 344mm x 193mm'), '')
 

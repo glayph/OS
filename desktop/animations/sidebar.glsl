@@ -1,0 +1,56 @@
+#version 330
+// Settings in Standard glass: only the sidebar is glass, so its pictures and cards stay exact.
+in vec2 texcoord;
+uniform sampler2D tex;
+vec4 default_post_processing(vec4 c);
+
+// Only flat, colourless surfaces (very dark or very light) let the blur through. Text, icons and
+// colour stay solid. c is premultiplied, so scaling all four channels is what makes it see-through.
+// Is this a light window? Nine spread-out reads of its own picture decide. Only the window's own
+// kind of surface turns into glass, so dark text on a light window (and light on dark) stays solid.
+float light_window() {
+    ivec2 size = textureSize(tex, 0);
+    float votes = 0.0;
+    for (int x = 1; x <= 5; x += 2)
+        for (int y = 1; y <= 5; y += 2)
+            votes += step(0.5, dot(texelFetch(tex, size * ivec2(x, y) / 6, 0).rgb, vec3(0.2126, 0.7152, 0.0722)));
+    return step(4.5, votes);
+}
+
+vec4 glass(vec4 c) {
+    // The title bar, as title.glsl draws it on other windows.
+    if (texcoord.y < 28.0)
+        return c * 0.80;
+    if (texcoord.x >= 250.0)
+        return c;
+    vec3 rgb = c.rgb / max(c.a, 0.001);
+    float high = max(rgb.r, max(rgb.g, rgb.b));
+    float low = min(rgb.r, min(rgb.g, rgb.b));
+    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float neutral = 1.0 - smoothstep(0.10, 0.18, high - low);
+    float dark = 1.0 - smoothstep(0.22, 0.34, luma);
+    float light = smoothstep(0.86, 0.93, luma);
+    // 2px frame plus the 248px sidebar (see _fit_sidebar in meowos-settings).
+    // The nine reads that judge the window are only paid where they can matter.
+    if (neutral * max(dark, light) <= 0.0)
+        return c;
+    float tone = light_window();
+    dark *= 1.0 - tone;
+    light *= tone;
+    float surface = neutral * max(dark, light) * (1.0 - step(250.0, texcoord.x));
+    // Light falls from above: the sheet is a little clearer lower down.
+    vec2 size = vec2(textureSize(tex, 0));
+    float height = texcoord.y / size.y;
+    c *= 1.0 - surface * mix(0.36, 0.46, smoothstep(0.0, 1.0, height));
+    // A thin milky veil, strongest at the top, so dark glass reads as glass and not as paint.
+    c.rgb += surface * dark * mix(0.050, 0.015, smoothstep(0.0, 0.6, height)) * c.a;
+    // A one pixel rim catches that light, brightest along the top edge.
+    vec2 from = min(texcoord, size - texcoord);
+    if (min(from.x, from.y) < 1.0)
+        c.rgb = mix(c.rgb, vec3(c.a), texcoord.y < 1.0 ? 0.34 : 0.14);
+    return c;
+}
+
+vec4 window_shader() {
+    return default_post_processing(glass(texelFetch(tex, ivec2(texcoord), 0)));
+}

@@ -17,27 +17,25 @@ from meowos_colors import best_foreground, palette_for  # noqa: E402
 from meowos_layout import write_theme_request  # noqa: E402
 import meowos_session as session  # noqa: E402
 
-WALL = '/usr/share/backgrounds/meowos/greeter.jpg'
 CSS = b"""
 window { background: @meowos_bg_base; color: @meowos_fg; font-family: Inter, sans-serif; }
 .time { font-family: 'Lobster Two', Outfit, cursive; font-size: 88pt; font-weight: 400; color: @meowos_fg;
-        text-shadow: 0 1px 0 alpha(@meowos_bg_elevated,0.8); }
-.date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: @meowos_fg_sec; }
-.card { padding: 28px 40px 18px; border-radius: 28px; border: 1px solid @meowos_border_subtle;
-        background-image: linear-gradient(160deg, alpha(@meowos_bg_elevated,0.88), alpha(@meowos_bg_surface,0.72) 45%,
-                          alpha(@meowos_bg_surface,0.66) 75%, alpha(@meowos_bg_elevated,0.82));
-        box-shadow: 0 18px 46px alpha(black,0.22), inset 0 1px 0 alpha(@meowos_bg_elevated,0.9); }
+        text-shadow: 0 1px 14px alpha(@meowos_bg_base,0.85), 0 0 3px alpha(@meowos_bg_base,0.7); }
+.date { font-family: Outfit, Inter, sans-serif; font-size: 14pt; color: @meowos_fg;
+        text-shadow: 0 1px 8px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
+.card { padding: 28px 40px 18px; background: transparent; border: none; box-shadow: none; }
 .avatar { min-width: 68px; min-height: 68px; border-radius: 34px; color: @meowos_accent_fg; font-size: 20pt; font-weight: 600;
           background-image: linear-gradient(135deg, @meowos_accent, @meowos_bg_elevated); }
-.name { font-family: Outfit, Inter, sans-serif; font-size: 14pt; font-weight: 500; }
-.hint { font-size: 9pt; color: @meowos_fg_sec; }
+.name { font-family: Outfit, Inter, sans-serif; font-size: 14pt; font-weight: 500;
+        text-shadow: 0 1px 8px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
+.hint { font-size: 9pt; color: @meowos_fg; text-shadow: 0 1px 6px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
 entry { min-height: 40px; border-radius: 20px; padding: 0 14px; background: @meowos_bg_elevated;
         color: @meowos_fg; border: 1px solid @meowos_border; box-shadow: inset 0 1px 3px alpha(black,0.12); }
 entry:focus { border-color: @meowos_accent; }
 button { background: @meowos_bg_panel; background-image: none; color: @meowos_fg; border: 1px solid @meowos_border;
          border-radius: 19px; box-shadow: none; text-shadow: none; min-height: 36px; min-width: 36px; padding: 0; }
 button:hover { background: @meowos_bg_hover; }
-.error { font-size: 9pt; color: @meowos_error; }
+.error { font-size: 10pt; font-weight: 600; color: @meowos_error; text-shadow: 0 0 4px @meowos_bg_base, 0 0 2px @meowos_bg_base; }
 .power-actions button { min-width: 42px; min-height: 42px; border-radius: 12px; padding: 0; }
 popover.power-menu { background: @meowos_bg_elevated; border: 1px solid @meowos_border; border-radius: 14px; }
 popover.power-menu button { background: transparent; border: none; border-radius: 9px; padding: 0 10px;
@@ -47,7 +45,7 @@ popover.power-menu button:disabled { opacity: 0.42; }
 """
 
 
-SHADOW = 96  # room around the login card: 18px offset + 46px blur
+SHAKE = 24  # room beside the login card for the wrong-password shake
 
 
 class Greeter:
@@ -74,7 +72,11 @@ class Greeter:
         self.is_locked = bool(self.ldm.get_lock_hint())
         self.theme_path = f'/var/tmp/meowos-mode-{self.user}'
         self.theme_mode = self.read_theme_mode()
+        self.read_look()
+        self.backgrounds = []           # (image, width, height) for every screen
         self.secret = None
+        self.shift = 0                  # the shake, applied while drawing so nothing is laid out again
+        self.picture = None             # the desktop's wallpaper, prepared before it is needed
         self._anim_id = 0
         self._theme_refresh_id = 0
 
@@ -112,28 +114,7 @@ class Greeter:
         window = Gtk.Window(decorated=False)
         window.set_default_size(width, height)
         layers = Gtk.Overlay()
-        wall_added = False
-        if os.path.exists(WALL):
-            try:
-                # Scale to cover the screen, then crop the overflow, so there are no bars.
-                fmt, w, h = GdkPixbuf.Pixbuf.get_file_info(WALL)
-                if fmt is not None and w > 0 and h > 0:
-                    scale = max(width / w, height / h)
-                    big = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                        WALL, max(1, int(w * scale) + 1), max(1, int(h * scale) + 1), False
-                    )
-                    crop_x = max(0, (big.get_width() - width) // 2)
-                    crop_y = max(0, (big.get_height() - height) // 2)
-                    crop_w = min(width, big.get_width() - crop_x)
-                    crop_h = min(height, big.get_height() - crop_y)
-                    crop = big.new_subpixbuf(crop_x, crop_y, crop_w, crop_h).copy()
-                    del big
-                    layers.add(Gtk.Image.new_from_pixbuf(crop))
-                    wall_added = True
-            except (GLib.Error, ZeroDivisionError, ValueError) as error:
-                print(f'meowos-greeter: wallpaper load failed: {error}', file=sys.stderr)
-        if not wall_added:
-            layers.add(Gtk.Box())
+        layers.add(self.background(width, height))
         self.screen_size = (screen.get_width(), screen.get_height())
         self.area = (mon_x, mon_y, width, height)
         # The desktop's wallpaper, faded in over the login background after the password is accepted.
@@ -173,12 +154,9 @@ class Greeter:
         self.message.get_style_context().add_class('hint')
         for widget in (avatar, name, self.entry, self.message):
             self.card.add(widget)
-        # Keep padding inside the overlay child so the card's shadow is not clipped.
-        card_top = max(24, min(SHADOW, height // 12))
-        for side in ('start', 'end', 'bottom'):
-            self.card.set_property('margin-' + side, SHADOW)
-        self.card.set_margin_top(card_top)
-        self.card_base_top = card_top
+        for side in ('start', 'end'):
+            self.card.set_property('margin-' + side, SHAKE)
+        self.card.connect('draw', lambda _card, cr: cr.translate(self.shift, 0))
         self.card.set_opacity(0)
         column.add(self.card)
         layers.add_overlay(column)
@@ -235,21 +213,7 @@ class Greeter:
                     continue
                 bg = Gtk.Window(decorated=False)
                 bg.set_default_size(mg.width, mg.height)
-                if os.path.exists(WALL):
-                    try:
-                        fmt, bw, bh = GdkPixbuf.Pixbuf.get_file_info(WALL)
-                        if fmt is not None and bw > 0 and bh > 0:
-                            sc = max(mg.width / bw, mg.height / bh)
-                            bimg = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                                WALL, max(1, int(bw * sc) + 1), max(1, int(bh * sc) + 1), False
-                            )
-                            bx = max(0, (bimg.get_width() - mg.width) // 2)
-                            by = max(0, (bimg.get_height() - mg.height) // 2)
-                            bcrop = bimg.new_subpixbuf(bx, by, min(mg.width, bimg.get_width() - bx), min(mg.height, bimg.get_height() - by)).copy()
-                            del bimg
-                            bg.add(Gtk.Image.new_from_pixbuf(bcrop))
-                    except (GLib.Error, ZeroDivisionError, ValueError):
-                        pass
+                bg.add(self.background(mg.width, mg.height))
                 bg.show_all()
                 bg.move(mg.x, mg.y)
                 self.secondary_wins.append(bg)
@@ -259,7 +223,9 @@ class Greeter:
         self.entry.grab_focus()
         self.tick()
         GLib.timeout_add_seconds(1, self.tick)
-        self.animate(0, 40)
+        self.animate(0, 10)
+        if not self.is_locked:
+            GLib.timeout_add(400, self.prepare_picture)
         self.start_auth()
 
     def read_theme_mode(self):
@@ -269,17 +235,39 @@ class Greeter:
         except OSError:
             return 'light'
 
+    def read_look(self):
+        try:
+            self.look, self.look_picture = session.read_look(self.user, pwd.getpwnam(self.user).pw_uid)
+        except KeyError:
+            self.look, self.look_picture = {}, None
+
+    def background(self, width, height):
+        """The desktop's wallpaper, softened; it covers the screen and is cropped, never stretched."""
+        image = Gtk.Image()
+        self.backgrounds.append((image, width, height))
+        self.paint_background(image, width, height)
+        return image
+
+    def paint_background(self, image, width, height):
+        try:
+            picture = self.look_picture
+            if picture is None:             # the stock wallpaper of the current mode
+                picture = os.path.join(session.WALLS, f'{self.theme_mode}.svg')
+            soft = session.soften(picture)
+            scale = max(width / soft.get_width(), height / soft.get_height())
+            big = soft.scale_simple(int(soft.get_width() * scale) + 1, int(soft.get_height() * scale) + 1,
+                                    GdkPixbuf.InterpType.BILINEAR)
+            image.set_from_pixbuf(big.new_subpixbuf((big.get_width() - width) // 2,
+                                                    (big.get_height() - height) // 2, width, height))
+        except (GLib.Error, AttributeError, TypeError, ZeroDivisionError, ValueError) as error:
+            print(f'meowos-greeter: wallpaper load failed: {error}', file=sys.stderr)
+
     def theme_css(self):
         palette = palette_for(self.theme_mode)
         accent = palette['accent']
-        try:
-            home = pwd.getpwnam(self.user).pw_dir
-            with open(os.path.join(home, '.config', 'meowos', 'accent'), encoding='utf-8') as handle:
-                candidate = handle.read().strip()
-            if len(candidate) == 7 and candidate[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in candidate[1:]):
-                accent = candidate
-        except (KeyError, OSError):
-            pass
+        candidate = str(self.look.get('accent', ''))
+        if len(candidate) == 7 and candidate[0] == '#' and all(c in '0123456789abcdefABCDEF' for c in candidate[1:]):
+            accent = candidate
         accent_fg = best_foreground(accent)
         error = '#ff7185' if self.theme_mode == 'dark' else '#b3204a'
         definitions = {
@@ -295,7 +283,8 @@ class Greeter:
         return (header + CSS.decode('utf-8')).encode('utf-8')
 
     def on_theme_file_changed(self, _monitor, file, *_args):
-        if file is None or file.get_basename() != os.path.basename(self.theme_path):
+        look_files = [os.path.basename(path) for path in session.lock_paths(self.user)]
+        if file is None or file.get_basename() not in [os.path.basename(self.theme_path), *look_files]:
             return
         if self._theme_refresh_id:
             GLib.source_remove(self._theme_refresh_id)
@@ -303,8 +292,10 @@ class Greeter:
 
     def refresh_theme(self):
         self._theme_refresh_id = 0
-        mode = self.read_theme_mode()
-        if mode != self.theme_mode:
+        # The session answers a mode switch with a new mode file and, for paired wallpapers, a new picture.
+        mode, before = self.read_theme_mode(), self.look
+        self.read_look()
+        if mode != self.theme_mode or before != self.look:
             self.theme_mode = mode
             self.repaint_theme()
         return False
@@ -324,6 +315,8 @@ class Greeter:
         if settings is not None:
             settings.set_property('gtk-application-prefer-dark-theme', self.theme_mode == 'dark')
         self.theme_provider.load_from_data(self.theme_css())
+        for image, width, height in self.backgrounds:
+            self.paint_background(image, width, height)
         self.update_theme_button()
 
     def toggle_theme(self, *_):
@@ -364,30 +357,23 @@ class Greeter:
         return True
 
     def animate(self, step, frames, shake=False):
-        """Entrance: the card slides in with a bounce. Wrong password: it shakes."""
+        """Entrance: the card fades in where it stays. Wrong password: it shakes."""
         if self._anim_id:
             GLib.source_remove(self._anim_id)
             self._anim_id = 0
-            self.card.set_margin_start(SHADOW)
-            self.card.set_margin_end(SHADOW)
-            self.card.set_margin_top(self.card_base_top)
-            if shake:
-                self.card.set_opacity(1)
+            self.shift = 0
+            self.card.set_opacity(1)
 
         def frame():
             nonlocal step
             step += 1
-            t = step / frames
+            t = min(1.0, step / frames)
             if shake:
-                offset = int(18 * (1 - t) * (1 if (step // 3) % 2 else -1)) if t < 1 else 0
-                self.card.set_margin_start(SHADOW + max(offset, 0) * 2)
-                self.card.set_margin_end(SHADOW + max(-offset, 0) * 2)
+                self.shift = int(18 * (1 - t) * (1 if (step // 3) % 2 else -1)) if t < 1 else 0
+                self.card.queue_draw()
             else:
-                u = t - 1
-                offset = int(24 * (1 - (1 + 2.70158 * u ** 3 + 1.70158 * u ** 2)))
-                self.card.set_opacity(min(t * 2, 1))
-                self.card.set_margin_top(self.card_base_top + 2 * offset)
-            if step >= frames:
+                self.card.set_opacity(t)
+            if t >= 1:
                 self._anim_id = 0
                 return False
             return True
@@ -404,36 +390,29 @@ class Greeter:
         width, height = self.screen_size
         return session.cover_surface(path, width, height, [self.area])
 
-    def leave(self):
-        """Card and clock lift away while the desktop's wallpaper fades in, then the session starts."""
-        picture = None
-        if not self.is_locked:          # unlocking returns to open windows, not to bare wallpaper
+    def prepare_picture(self):
+        if self.picture is None:
             try:
-                picture = self.desktop_picture()
-                x, y, width, height = self.area
-                self.next_wall.set_from_pixbuf(Gdk.pixbuf_get_from_surface(picture, x, y, width, height))
-                self.next_wall.set_opacity(0)
-                self.next_wall.show()
+                self.picture = self.desktop_picture()
             except (GLib.Error, TypeError, ZeroDivisionError, OSError) as error:
                 print(f'meowos-greeter: transition picture unavailable: {error}', file=sys.stderr)
-        began = GLib.get_monotonic_time()
-        top = self.column.get_margin_top()
+        return False
 
-        def frame():
-            progress = min(1.0, (GLib.get_monotonic_time() - began) / 450000)
-            eased = progress * progress * (3 - 2 * progress)
-            self.column.set_opacity(max(0.0, 1 - eased * 1.4))
-            self.power.set_opacity(max(0.0, 1 - eased * 1.4))
-            # A negative bottom margin lifts the centred column by half as much.
-            self.column.set_margin_bottom(int(80 * eased))
-            self.next_wall.set_opacity(eased)
-            if progress < 1:
-                return True
-            GLib.timeout_add(40, self.start_session, picture, top)
-            return False
-        GLib.timeout_add(16, frame)
+    def leave(self):
+        """Straight to the desktop's wallpaper and the session: an animation here only adds waiting."""
+        if self.is_locked:              # unlocking returns to open windows, not to bare wallpaper
+            self.start_session(None)
+            return
+        self.prepare_picture()
+        if self.picture is not None:
+            x, y, width, height = self.area
+            self.next_wall.set_from_pixbuf(Gdk.pixbuf_get_from_surface(self.picture, x, y, width, height))
+            self.next_wall.show()
+            self.column.hide()
+            self.power.hide()
+        GLib.timeout_add(30, self.start_session, self.picture)     # after that picture is on screen
 
-    def start_session(self, picture, _top):
+    def start_session(self, picture):
         if picture is not None:
             try:
                 session.set_root_picture(picture)     # stays on screen while the desktop loads
@@ -444,9 +423,8 @@ class Greeter:
         except GLib.Error as error:
             print(error.message, file=sys.stderr)
             self.next_wall.hide()
-            self.column.set_opacity(1)
-            self.power.set_opacity(1)
-            self.column.set_margin_bottom(0)
+            self.column.show()
+            self.power.show()
             self.message.get_style_context().add_class('error')
             self.message.set_text('Could not start session. Try again.')
             self.entry.set_text('')

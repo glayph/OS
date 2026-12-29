@@ -12,7 +12,7 @@
 +					float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
 +					float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy,
 +					              vec2(0.06711056, 0.00583715)))) - 0.5;
-+					color.rgb = (mix(vec3(luma), color.rgb, 1.75) + grain * 0.028) *
++					color.rgb = (mix(vec3(luma), color.rgb, 1.4) + grain * 0.018) *
 +					            step(0.001, color.a);
 +				}
 +				out_color = color * opacity * mask_factor();

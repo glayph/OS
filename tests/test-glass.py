@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Frosted glass: the shell turns translucent only with blur, and picom blurs only shaped surfaces."""
 import pathlib
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 dock = (ROOT / 'desktop/shell/meowos-dock').read_text(encoding='utf-8')
@@ -19,18 +20,29 @@ plain = picom.split("{ match = \"name = 'meowos-preview'", 1)[1].split('},', 1)[
 assert 'blur-background = false;' in plain
 print('PASS  frosted glass contract')
 
-# Glass for applications and focus blur: both shaders ship with every image.
-for name in ('glass.glsl', 'focus-glass.glsl'):
-    shader = ROOT / 'desktop/animations' / name
-    assert shader.is_file() and 'glass(' in shader.read_text(encoding='utf-8')
+# Glass modes: Standard draws window contents untouched; "All apps" and focus blur are opt-in blocks.
+for name in ('glass.glsl', 'sidebar.glsl', 'focus-blur.glsl', 'title.glsl'):
+    assert (ROOT / 'desktop/animations' / name).is_file(), name
     assert f'shader = "/etc/xdg/meowos/{name}"' in picom
     for script in ('build/common/desktop.sh', 'installer/configure-system.sh'):
         assert f'/etc/xdg/meowos/{name}' in (ROOT / script).read_text(encoding='utf-8'), script
-apps = picom.split('# Frosted glass for every application', 1)[1].split('},', 1)[0]
-for part in ("'normal'", "'dialog'", "'popup_menu'", 'opacity = 0.99;', 'blur-background = true;'):
-    assert part in apps, part
-assert 'elif sharp; then' in profile
+# picom's frame-opacity breaks window animations (unscaled frame left behind, title blanked).
+assert '\nframe-opacity' not in picom and '(frame-)?opacity' in profile
+assert picom.count('# >all-apps') == picom.count('# <all-apps') == 1
+assert "'/# >all-apps/,/# <all-apps/d'" in profile and "'/# >focus$/,/# <focus$/d'" in profile
+sys.path.insert(0, str(ROOT / 'desktop/lib'))
+import meowos_prefs  # noqa: E402
+assert meowos_prefs.DEFAULTS['glass'] == 'standard' and meowos_prefs.DEFAULTS['focus_blur'] is False
+assert meowos_prefs.clean({'glass': 'bogus'}) == {} and meowos_prefs.clean({'glass': 'off'}) == {'glass': 'off'}
 # GDK's shape call had no effect on composited windows, so the shell shapes through Xlib.
 assert 'gdk_win.shape_combine_region(' not in dock and 'class WindowShaper:' in (
     ROOT / 'desktop/lib/meowos_x11.py').read_text(encoding='utf-8')
 print('PASS  focus blur and window shaping contract')
+
+# Only a window's own kind of surface turns to glass (dark text on a light window stays solid),
+# browsers are never see-through, and software rendering draws no animation frames.
+for name in ('glass.glsl', 'sidebar.glsl'):
+    assert 'light_window()' in (ROOT / 'desktop/animations' / name).read_text(encoding='utf-8'), name
+assert "class_g *= 'hromium'" in picom.split('# >all-apps', 1)[1].split('# <all-apps', 1)[0]
+assert 'mark_render "$software"' in profile
+print('PASS  glass readability and software motion contract')

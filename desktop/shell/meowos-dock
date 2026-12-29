@@ -473,6 +473,17 @@ POPUP_OPEN_MS = 240
 POPUP_CLOSE_MS = 140
 
 
+def shell_motion():
+    """Animations are on and graphics hardware draws them (meowos-profile records which)."""
+    if not settings()['animations']:
+        return False
+    try:
+        with open(os.path.join(CONF, 'software-render'), encoding='utf-8') as f:
+            return f.read().strip() != '1'
+    except OSError:
+        return True
+
+
 def animate_window(window, duration_ms, frame, done=None):
     """Calls frame(0..1) once for every frame the screen draws, replacing any earlier motion."""
     if getattr(window, '_motion', 0):
@@ -513,7 +524,7 @@ def popup_motion(window, x, y, from_top=False):
     xfwm4 compositor of Power saver. The role tells picom to leave these windows alone.
     """
     window._rest = (x, y)
-    if not settings()['animations']:
+    if not shell_motion():
         window.move(x, y)
         return
     window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
@@ -560,7 +571,7 @@ def dismiss(window):
     """
     role = window.get_role() or ''
     gdk_window = window.get_window()
-    if not role.startswith('meowos-popup') or gdk_window is None or not settings()['animations']:
+    if not role.startswith('meowos-popup') or gdk_window is None or not shell_motion():
         window.destroy()
         return
     gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through at once
@@ -1124,6 +1135,7 @@ class Dock:
     def __init__(self, app):
         self.animations = settings()['animations']
         self.focus_blur = settings()['focus_blur']
+        self.glass = settings()['glass']
         self.app = app
         self.apps = all_apps()
         self.catalog_cache = None
@@ -1139,6 +1151,7 @@ class Dock:
         self.pins = self.load_pins()
         self.track_new()
         self.apply_settings()
+        GLib.timeout_add_seconds(3, self.publish_look)
         self.provider = Gtk.CssProvider()
         self.load_css()
         Gtk.StyleContext.add_provider_for_screen(
@@ -1220,6 +1233,11 @@ class Dock:
 
     def save_pins(self):
         write_json_atomic(PINS, self.pins)
+
+    def publish_look(self):
+        """Hands the wallpaper and accent to the lock screen, off the main loop."""
+        threading.Thread(target=session.publish_look, args=(CONF, GLib.get_user_name()), daemon=True).start()
+        return False
 
     def apply_settings(self):
         global ICON, BAR
@@ -1356,12 +1374,14 @@ class Dock:
             self.pins = self.load_pins()
             self.queue()
         if file.get_basename() == 'settings.json':
-            effects = settings()['animations'], settings()['focus_blur']
-            if effects != (self.animations, self.focus_blur):
-                self.animations, self.focus_blur = effects
+            effects = settings()['animations'], settings()['focus_blur'], settings()['glass']
+            if effects != (self.animations, self.focus_blur, self.glass):
+                self.animations, self.focus_blur, self.glass = effects
                 spawn(['meowos-profile', 'start'])
         if file.get_basename() == 'blur-active':
             blur_active(reread=True)
+        if file.get_basename() in ('applied', 'accent', 'wallpaper.json'):
+            GLib.timeout_add(800, self.publish_look)
         if file.get_basename() in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json',
                                    'blur-active'):
             self.apply_settings()
@@ -3146,11 +3166,11 @@ class Desktop:
 
     def refresh(self):
         path = self.path()
-        if path != self._wallpaper_path and settings()['animations']:
+        if path != self._wallpaper_path and shell_motion():
             self.previous = dict(self.caches)
             self.fade_started = GLib.get_monotonic_time()
             if not self.fade_timer:
-                self.fade_timer = GLib.timeout_add(30, self.fade_step)
+                self.fade_timer = GLib.timeout_add(16, self.fade_step)
         self._wallpaper_path = path
         self.caches.clear()
         for win in self.wins:
@@ -3183,7 +3203,7 @@ class App(Gtk.Application):
                 if not self.waiting:
                     self.waiting = 1
                     self.hold()
-                    GLib.timeout_add(100, self.wait_for_compositor)
+                    GLib.timeout_add(30, self.wait_for_compositor)
                 return 0
             self.build()
         for argument in command_line.get_arguments()[1:]:
@@ -3200,7 +3220,7 @@ class App(Gtk.Application):
         self.dock.queue()
         # Window visuals are fixed at creation, so a compositor switch needs a fresh process.
         Gdk.Screen.get_default().connect('composited-changed', self.restart_soon)
-        GLib.timeout_add(250, lambda: session.mark(session.SHELL))    # after the first frames
+        GLib.timeout_add(60, lambda: session.mark(session.SHELL))    # after the first frames
 
     def wait_for_compositor(self):
         """Builds the shell once, when the login has a compositor, or after ten seconds."""
@@ -3209,7 +3229,7 @@ class App(Gtk.Application):
         ready = session.is_marked(session.COMPOSITOR)
         # picom takes a moment to claim the screen after its launcher returns.
         self.settled = self.settled + 1 if ready else 0
-        if (ready and (screen.is_composited() or self.settled > 15)) or self.waiting > 100:
+        if (ready and (screen.is_composited() or self.settled > 50)) or self.waiting > 333:
             self.build()
             self.release()
             return False

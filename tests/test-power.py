@@ -28,11 +28,25 @@ with tempfile.TemporaryDirectory() as temporary:
         assert (Path(temporary) / 'log').read_text().split()[-1] == wanted, mode
         active = (Path(temporary) / 'meowos/profile-active').read_text().strip()
         assert active == mode, (mode, active)
-    # Without a GPU no mode may use GL: a dragged window would crawl.
+    # Without a GPU picom never starts: xfwm4's compositor is far cheaper on the processor.
+    assert not (Path(temporary) / 'picom').exists()
+    calls = (Path(temporary) / 'wm').read_text().splitlines()
+    assert sum('use_compositing' in c and c.endswith('-s true') for c in calls) == 3, calls
+    assert [c for c in calls if 'EnableAnimations' in c][-1].endswith('-s false'), calls
+    assert (Path(temporary) / 'meowos/software-render').read_text().strip() == '1'
+
+    # With one, picom runs on GL, retrying until xfwm4 has let go of the screen.
+    (tools / 'glxinfo').write_text('#!/bin/sh\necho "OpenGL renderer string: Mesa Intel(R) UHD"\n')
+    (tools / 'systemd-detect-virt').write_text('#!/bin/sh\nexit 1\n')
+    (tools / 'systemd-detect-virt').chmod(0o755)
+    (tools / 'compgen').write_text('')
+    script = (ROOT / 'desktop/animations/meowos-profile').read_text().replace(
+        "! compgen -G '/dev/dri/renderD*' >/dev/null ||", 'false ||')
+    (tools / 'profile').write_text(script)
+    subprocess.run(['bash', str(tools / 'profile'), 'smooth'], env=env, capture_output=True, timeout=30)
     calls = (Path(temporary) / 'picom').read_text().splitlines()
-    assert len(calls) == 4 and all('--backend xrender' in call for call in calls), calls
-    # The retries succeeded, so xfwm4's plain compositor was only ever switched on by Power saver.
-    assert (Path(temporary) / 'wm').read_text().count('-s true') == 1
+    assert len(calls) == 3 and all('--backend glx' in call for call in calls), calls
+    assert (Path(temporary) / 'meowos/software-render').read_text().strip() == '0'
     quick = (Path(temporary) / 'meowos/picom-smooth.conf').read_text()
     assert 'duration = 0.084' in quick and 'blur-background = true' not in quick
 print('power modes: PASS')

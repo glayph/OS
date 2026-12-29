@@ -54,9 +54,15 @@ still() {
     grep -qs '"animations": *false' "$conf/settings.json"
 }
 
-# Settings > Personalize > Focus blur.
-sharp() {
-    grep -qs '"focus_blur": *false' "$conf/settings.json"
+# Settings > Personalize > Glass effect (off, standard, full) and Focus blur.
+glass() {
+    local value
+    value=$(grep -os '"glass": *"[a-z]*"' "$conf/settings.json" | grep -o '[a-z]*"$')
+    value=${value%\"}
+    echo "${value:-standard}"
+}
+focus() {
+    grep -qs '"focus_blur": *true' "$conf/settings.json"
 }
 
 # Performance mode plays every window animation in 70% of the time.
@@ -115,12 +121,21 @@ blurring() {
         grep -Eqs '^blur-background[[:space:]]*=[[:space:]]*true' "$config"
 }
 
+# The shell keeps still while the processor is the one drawing: its popups then appear at once.
+mark_render() {
+    local motion=true
+    printf '%s\n' "$1" >"$conf/software-render"
+    # Every GTK app's page slides, fades and revealers, applied to running apps too.
+    { [[ $1 == 1 ]] || still; } && motion=false
+    xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s "$motion" >/dev/null 2>&1 || true
+}
+
 stop_picom
 case $choice in
-    eco) mark_blur 0; wm true ;;
+    eco) mark_blur 0; mark_render 1; wm true ;;
     balanced | smooth)
-        # Without a GPU every effect is drawn by the processor: through llvmpipe a dragged window
-        # manages about 15 frames a second, through XRender it keeps up. Performance mode too.
+        # Without a GPU every effect is drawn by the processor. xfwm4's own compositor then costs
+        # about a third of what picom costs for the same window drag. Performance mode too.
         software=0 virt=0
         systemd-detect-virt -q && virt=1
         renderer=$(gl_renderer)
@@ -128,15 +143,23 @@ case $choice in
             { [[ $choice == balanced ]] && ((virt)); }; then
             software=1
         fi
+        mark_render "$software"
+        if ((software)); then
+            mark_blur 0
+            wm true
+            exit 0
+        fi
         # Blur is the costliest effect: only Balanced has it, and only on real graphics hardware
         # with memory to spare. Performance never draws it.
         edits=()
-        if [[ $choice == smooth ]] || ((software)) || (($(ram_mb) < 3000)); then
+        if [[ $choice == smooth ]] || (($(ram_mb) < 3000)) || [[ $(glass) == off ]]; then
             edits+=(-e 's/^[[:space:]]*blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/')
+            edits+=(-e 's/^([[:space:]]*blur-background)[[:space:]]*=[[:space:]]*true; *\}/\1 = false; }/')
             edits+=(-e 's/^[[:space:]]*shader[[:space:]]*=.*\.glsl"; *\}/}/')
-        elif sharp; then
-            # The glass shader of the rule before stays; only the focus one goes.
-            edits+=(-e 's/^[[:space:]]*shader[[:space:]]*=.*focus-glass\.glsl"; *\}/}/')
+            edits+=(-e '/^[[:space:]]*(frame-)?opacity = 0\.[0-9]+;$/d')
+        else
+            [[ $(glass) == full ]] || edits+=(-e '/# >all-apps/,/# <all-apps/d')
+            focus || edits+=(-e '/# >focus$/,/# <focus$/d')
         fi
         still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
         base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}
@@ -154,11 +177,7 @@ case $choice in
             fi
         fi
         options=(--config "$config")
-        if ((software)); then
-            options+=(--backend xrender)
-        else
-            options+=(--backend glx)
-        fi
+        options+=(--backend glx)
         start_picom "${options[@]}"
         if blurring; then mark_blur 1; else mark_blur 0; fi ;;
 esac

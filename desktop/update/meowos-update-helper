@@ -151,6 +151,16 @@ def setup():
     change(['upgrade', '--with-new-pkgs'])
 
 
+def upgrade():
+    """Updates what is installed, then adds any driver this PC's hardware still lacks."""
+    change(['upgrade', '--with-new-pkgs'])
+    sys.path[:0] = ['/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__))]
+    import meowos_updates
+    missing = [package for package, _reason in meowos_updates.drivers() if package not in meowos_updates.BASICS]
+    if missing:
+        change(['install'] + missing)
+
+
 def shared():
     sys.path[:0] = ['/usr/local/lib/meowos', os.path.dirname(os.path.realpath(__file__)),
                     os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
@@ -221,7 +231,7 @@ def main(arguments):
     elif len(arguments) == 2 and arguments[0] == 'remove':
         remove(arguments[1])
     elif arguments == ['upgrade']:
-        change(['upgrade', '--with-new-pkgs'])
+        upgrade()
     elif len(arguments) > 1 and arguments[0] == 'install':
         pattern = r'[a-z0-9][a-z0-9+._-]+' if ARCH else r'[a-z0-9][a-z0-9+.-]+'
         # Exact names from the signed archive only: no options, files or "name-" removals.

@@ -8,8 +8,9 @@ if [[ -r /etc/profile.d/90-meowos-qt-theme.sh ]]; then
     source /etc/profile.d/90-meowos-qt-theme.sh
 fi
 meowos-displays --login
-meowos-theme apply
+meowos-theme apply &            # the two do not depend on each other
 meowos-profile start
+wait $!
 # The shell waits for this so that its first frame is already composited (no black boxes).
 run=${XDG_RUNTIME_DIR:-/tmp}/meowos-compositor-ready
 [[ -n ${XDG_RUNTIME_DIR:-} ]] || run=$run-$(id -u)

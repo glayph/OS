@@ -17,8 +17,17 @@ sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 
 import meowos_session as session  # noqa: E402
 
 LIMIT = 25.0      # seconds; never leave the user looking at a cover
-SETTLE = 0.7      # after the shell is ready, let the first frames draw
-FADE = 0.55
+SETTLE = 0.15     # after the shell is ready, let the first frames draw
+FADE = 0.18
+
+
+def fade_seconds():
+    """No fade where the processor would draw it (meowos-profile recorded that last session)."""
+    try:
+        with open(os.path.join(GLib.get_user_config_dir(), 'meowos', 'software-render'), encoding='utf-8') as f:
+            return 0.0 if f.read().strip() == '1' else FADE
+    except OSError:
+        return FADE
 
 
 def main():
@@ -30,6 +39,7 @@ def main():
     window.set_app_paintable(True)
     state = {'surface': None, 'ready': None, 'fade': None}
     began = GLib.get_monotonic_time()
+    fade = fade_seconds()
 
     def paint_size(*_):
         width, height = screen.get_width(), screen.get_height()
@@ -66,7 +76,7 @@ def main():
             if elapsed > LIMIT or (state['ready'] is not None and (now - state['ready']) / 1e6 > SETTLE):
                 state['fade'] = now
         else:
-            progress = min(1.0, (now - state['fade']) / 1e6 / FADE)
+            progress = min(1.0, (now - state['fade']) / 1e6 / fade) if fade else 1.0
             window.set_opacity(0.999 * (1 - progress * progress * (3 - 2 * progress)))
             if progress >= 1:
                 Gtk.main_quit()

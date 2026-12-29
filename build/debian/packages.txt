@@ -3,6 +3,8 @@ live-boot initramfs-tools
 firmware-linux-free firmware-misc-nonfree firmware-amd-graphics firmware-intel-graphics firmware-intel-misc
 firmware-intel-sound firmware-sof-signed firmware-iwlwifi firmware-realtek firmware-mediatek firmware-atheros
 firmware-brcm80211 firmware-libertas
+# Speakers and microphones (ALSA's per-device setup) and Bluetooth headphones.
+alsa-ucm-conf libspa-0.2-bluetooth
 systemd-sysv dbus-user-session sudo systemd-zram-generator
 power-profiles-daemon network-manager wpasupplicant wireless-regdb
 xserver-xorg xserver-xorg-input-libinput xserver-xorg-video-all xinit x11-xserver-utils
