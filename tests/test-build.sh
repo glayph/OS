@@ -45,6 +45,7 @@ check "greeter uses only GTK 3 accessibility calls" bash -c '! grep -q "\.set_ac
 check "hybrid material/theme and Qt contract" python3 tests/test-surface-styles.py
 check "WCAG contrast and shared theme tokens" python3 tests/test-meowos-colors.py
 check "Light/Dark material theme generation" python3 tests/test-theme-generation.py
+check "motion engine (timing, interruption, degradation, teardown)" python3 tests/test-motion-core.py
 check "window motion / Dock-target contract" python3 tests/test-window-motion.py
 check "Snap Assist edge geometry" python3 tests/test-snap-assist.py
 check "multi-monitor bars and struts" python3 tests/test-multi-monitor.py
