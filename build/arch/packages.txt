@@ -28,3 +28,5 @@ chromium
 fuse2 fakeroot
 # Light and dark for apps that do not use GTK themes
 xdg-desktop-portal xdg-desktop-portal-gtk dconf
+# Double-click installing: Flatpak files
+flatpak

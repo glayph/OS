@@ -170,8 +170,8 @@ def shared():
 
 def install_file(path):
     """A package the user downloaded. Its scripts run as root, so the policy always asks."""
-    suffix = next((s for s in ('.deb', '.pkg.tar.zst', '.pkg.tar.xz') if path.lower().endswith(s)), '')
-    if not suffix or ARCH == (suffix == '.deb') or not os.path.isabs(path):
+    suffix = next((s for s in ('.deb', '.pkg.tar.zst', '.pkg.tar.xz', '.snap') if path.lower().endswith(s)), '')
+    if not suffix or (ARCH != (suffix.startswith('.pkg')) ) or not os.path.isabs(path):
         fail(1, 'This is not a package for this system.')
     # Install a private copy: the original could be swapped after the password prompt.
     with tempfile.TemporaryDirectory(prefix='meowos-install-') as folder:
@@ -187,7 +187,12 @@ def install_file(path):
             fail(1, 'The file could not be read.')
         os.chmod(copy, 0o644)
         check_free_space(os.path.getsize(copy) * 4 + 300 * 10**6)
-        if ARCH:
+        if suffix == '.snap':
+            if not shutil.which('snap'):
+                change(['install', 'snapd'])
+            # A file has no store signature; its confinement still applies (no --classic).
+            code, output = stream(['snap', 'install', '--dangerous', copy])
+        elif ARCH:
             code, output = stream(['pacman', '-U', '--noconfirm', '--noprogressbar', copy])
         else:
             code, output = stream(APT + ['-y', 'install', copy])

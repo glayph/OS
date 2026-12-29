@@ -1627,7 +1627,7 @@ def personalize():
     return [preview, looks, main, desktop, backup]
 
 
-APP_FILTERS = (('all', 'All'), ('removable', 'Can uninstall'), ('system', 'System'), ('appimage', 'AppImage'))
+APP_FILTERS = (('all', 'All'), ('removable', 'Can uninstall'), ('system', 'System'), ('appimage', 'Portable'))
 app_filter = 'all'      # kept while the page is rebuilt after an install or removal
 
 

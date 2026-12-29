@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Double-click installer: .deb (Debian), .pkg.tar.zst (Arch) and AppImage files."""
+"""Double-click installer for Linux app files: packages, AppImage, archives, Flatpak, Snap, scripts, JAR."""
 import argparse
+import glob
 import os
+import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -44,7 +47,7 @@ class Installer(Gtk.Window):
             box.add(self.folder)
             self.shortcut = Gtk.CheckButton(label='Create a desktop shortcut', active=True)
             box.add(self.shortcut)
-        elif self.kind:
+        elif self.kind in ('deb', 'pacman', 'snap'):
             box.add(Gtk.Label(label='Install location: system folders (set by the package)', xalign=0))
         self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=46)
         box.add(self.status)
@@ -60,6 +63,15 @@ class Installer(Gtk.Window):
         self.open_button.get_style_context().add_class('suggested-action')
         self.open_button.connect('clicked', self.open_app)
         self.app = None
+        lower = path.lower()
+        other = ('Open archive' if re.search(apps.TARBALL, lower) and self.kind == 'portable' else
+                 'Open in editor' if lower.endswith('.sh') else '')
+        if other:
+            button = Gtk.Button(label=other)
+            button.connect('clicked', self.look_inside)
+            actions.add(button)
+        if self.kind == 'run':
+            self.install_button.set_label('Run')
         actions.add(self.close_button)
         actions.add(self.install_button)
         actions.add(self.open_button)
@@ -67,14 +79,30 @@ class Installer(Gtk.Window):
         self.busy = False
         self.connect('delete-event', lambda *_: self.busy)
         if not self.kind:
-            self.status.set_text('This file cannot be installed here. Meow OS installs '
-                                 + ('.pkg.tar.zst' if apps.ARCH else '.deb') + ' and AppImage files; '
-                                 'Windows programs (.exe, .msi) do not run.')
+            self.status.set_text('Snap files are not supported on this system.' if lower.endswith('.snap') else
+                                 'This file cannot be installed here. Windows programs (.exe, .msi) do not run.')
             self.install_button.set_sensitive(False)
         else:
             self.status.set_text('Install only software you trust.')
 
+    def look_inside(self, *_):
+        command = ['meowos-app', 'editor'] if self.path.lower().endswith('.sh') else ['xarchiver']
+        try:
+            subprocess.Popen([*command, self.path])
+        except OSError:
+            self.status.set_text('No program to open it with was found.')
+            return
+        self.destroy()
+
     def install(self, *_):
+        if self.kind == 'run':
+            try:
+                subprocess.Popen(apps.run_command(self.path))
+            except OSError as problem:
+                self.status.set_text(str(problem))
+                return
+            self.destroy()
+            return
         self.busy = True
         # Read widgets on the UI thread; work() runs on another one.
         self.options = ((self.folder.get_filename(), self.shortcut.get_active()) if self.folder else (None, False))
@@ -91,6 +119,8 @@ class Installer(Gtk.Window):
             if self.kind == 'appimage':
                 entries = [apps.install_appimage(self.path, *self.options)]
                 code = 0
+            elif self.kind in ('portable', 'jar', 'flatpak'):
+                code, entries = 0, install_user(self.kind, self.path)
             else:
                 command = updates.helper_command('install-file', os.path.abspath(self.path))
                 result = subprocess.run(command, capture_output=True, text=True, errors='replace')
@@ -99,7 +129,8 @@ class Installer(Gtk.Window):
                 if code in (126, 127):
                     error = 'Permission was not given, so nothing changed.'
                 elif code == 0:
-                    entries = apps.package_entries(apps.describe(self.path)[0])
+                    entries = (snap_entries(self.path) if self.kind == 'snap'
+                               else apps.package_entries(apps.describe(self.path)[0]))
         except OSError as problem:
             code, error = 1, str(problem)
         GLib.idle_add(self.finish, code, error, entries)
@@ -145,6 +176,32 @@ def first_app(entries):
     return None
 
 
+def need(command, *packages):
+    """Adds the system tool an app format needs, after the usual password prompt."""
+    if shutil.which(command):
+        return
+    if subprocess.run(updates.helper_command('install', *packages), capture_output=True).returncode \
+            or not shutil.which(command):
+        raise OSError(f'{packages[0]} could not be added. Check your connection and permission.')
+
+
+def install_user(kind, path):
+    """Formats that install into the home folder. Returns their menu entries."""
+    if kind == 'flatpak':
+        need('flatpak', 'flatpak')
+        return apps.install_flatpak(path)
+    if kind == 'jar':
+        need('java', 'jre-openjdk' if apps.ARCH else 'default-jre')
+        return [apps.install_jar(path)]
+    need('bsdtar', 'libarchive' if apps.ARCH else 'libarchive-tools')
+    return [apps.install_portable(path)]
+
+
+def snap_entries(path):
+    name = os.path.basename(path).split('_')[0]
+    return sorted(glob.glob(f'/var/lib/snapd/desktop/applications/{glob.escape(name)}_*.desktop'))
+
+
 def terminal_install(args):
     """meowos-installer --install FILE [--to FOLDER] [--desktop]"""
     parser = argparse.ArgumentParser(prog='meowos-installer')
@@ -158,6 +215,16 @@ def terminal_install(args):
     if kind == 'appimage':
         try:
             apps.install_appimage(options.install, options.to, options.desktop)
+        except OSError as problem:
+            sys.exit(str(problem))
+        print('Installed.')
+    elif kind == 'run':
+        sys.exit(subprocess.run(apps.run_command(options.install)).returncode)
+    elif kind in ('portable', 'jar', 'flatpak'):
+        if options.to or options.desktop:
+            sys.exit('--to and --desktop work only with AppImage files.')
+        try:
+            install_user(kind, options.install)
         except OSError as problem:
             sys.exit(str(problem))
         print('Installed.')

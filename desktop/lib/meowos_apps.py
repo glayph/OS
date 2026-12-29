@@ -3,11 +3,16 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 
 ARCH = shutil.which('pacman') is not None and shutil.which('apt-get') is None
 APPS_DIR = os.path.expanduser('~/Applications')
 DATA = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
 PREFIX = 'meowos-appimage-'
+# Everything unpacked by us lives here, one folder per app, without root.
+PORTABLE_PREFIX = 'meowos-portable-'
+PORTABLE_DIR = os.path.join(DATA, 'meowos-apps')
+TARBALL = r'\.(tar(\.(gz|xz|bz2|zst))?|tgz|txz|tbz2)$'
 
 # Removing any of these (or anything that drags one of them out) would break the desktop.
 PROTECTED = re.compile(
@@ -25,15 +30,37 @@ def run(*command):
 
 
 def classify(path):
-    """'deb', 'pacman', 'appimage', or None for a file this system cannot install."""
+    """How a downloaded file gets installed, or None if this system cannot.
+
+    'deb'/'pacman' go to the system's package manager. 'portable' is unpacked into the home folder:
+    archives, and packages made for another distribution.
+    """
     name = os.path.basename(path).lower()
     if name.endswith('.appimage'):
         return 'appimage'
-    if name.endswith('.deb') and not ARCH:
-        return 'deb'
-    if re.search(r'\.pkg\.tar\.(zst|xz)$', name) and ARCH:
-        return 'pacman'
+    if re.search(r'\.pkg\.tar\.(zst|xz)$', name):
+        return 'pacman' if ARCH else 'portable'
+    if name.endswith('.deb'):
+        return 'portable' if ARCH else 'deb'
+    if name.endswith('.rpm') or re.search(TARBALL, name):
+        return 'portable'
+    if name.endswith(('.flatpak', '.flatpakref')):
+        return 'flatpak'
+    if name.endswith('.snap'):
+        return None if ARCH else 'snap'       # snapd is not in Arch's repositories
+    if name.endswith(('.run', '.sh')):
+        return 'run'
+    if name.endswith('.jar'):
+        return 'jar'
     return None
+
+
+def stem(path):
+    """The app's name as its file name tells it: without version, architecture and extension."""
+    name = os.path.basename(path)
+    name = re.sub(r'(\.pkg)?(' + TARBALL[:-1] + r'|\.(deb|rpm|appimage|flatpakref|flatpak|snap|run|sh|jar))$', '',
+                  name, flags=re.I)
+    return re.split(r'[-_ ][vV]?\d+[.\d]|[-_](x86_64|amd64|linux|x64)\b', name)[0] or name
 
 
 def describe(path):
@@ -47,8 +74,16 @@ def describe(path):
         out = run('pacman', '-Qip', path).stdout
         fields = dict(re.findall(r'^(Name|Version|Description)\s*: (.*)$', out, re.M))
         return fields.get('Name', ''), fields.get('Version', ''), fields.get('Description', '')
-    stem = re.sub(r'\.appimage$', '', os.path.basename(path), flags=re.I)
-    return stem, '', 'Portable app: you choose where it goes'
+    if kind == 'appimage':
+        return (re.sub(r'\.appimage$', '', os.path.basename(path), flags=re.I), '',
+                'Portable app: you choose where it goes')
+    about = {'portable': 'Unpacked into your home folder. Its install scripts are not run and missing '
+                         'libraries are not added, so it may not start.',
+             'flatpak': 'Flatpak app, installed for your account. Downloads what it needs from Flathub.',
+             'snap': 'Snap file without a store signature. Snap support is added if it is missing.',
+             'run': 'This is a program that runs with full access to your files. Run it only if you trust it.',
+             'jar': 'Java app. Java is added if it is missing.'}
+    return stem(path), '', about.get(kind, '')
 
 
 def slug(name):
@@ -89,12 +124,12 @@ def install_appimage(path, folder=None, desktop=False):
 
 
 def appimage_of(desktop_file):
-    """The AppImage a menu entry made by install_appimage runs, or ''."""
-    if not os.path.basename(desktop_file or '').startswith(PREFIX):
+    """What a menu entry made by this installer runs from: an AppImage or an unpacked folder, or ''."""
+    if not os.path.basename(desktop_file or '').startswith((PREFIX, PORTABLE_PREFIX)):
         return ''
     try:
         with open(desktop_file) as handle:
-            found = re.search(r'^X-MeowOS-AppImage=(.*)$', handle.read(), re.M)
+            found = re.search(r'^X-MeowOS-(?:AppImage|Portable)=(.*)$', handle.read(), re.M)
     except OSError:
         return ''
     return found.group(1) if found else ''
@@ -102,12 +137,177 @@ def appimage_of(desktop_file):
 
 def remove_appimage(desktop_file):
     target = appimage_of(desktop_file)
-    # Only ever delete an AppImage, whatever else the entry says.
+    # Only ever delete an AppImage or a folder of ours, whatever else the entry says.
     if target.lower().endswith('.appimage') and os.path.isfile(target):
         os.remove(target)
+    elif target and os.path.dirname(os.path.realpath(target)) == os.path.realpath(PORTABLE_DIR):
+        shutil.rmtree(target, ignore_errors=True)
     if os.path.isfile(shortcut_path(desktop_file)):
         os.remove(shortcut_path(desktop_file))
     os.remove(desktop_file)
+
+
+def _inside(root, path):
+    """Follows links as if root were "/", so that nothing found can lie outside the unpacked app."""
+    for _ in range(20):
+        path = os.path.normpath(path)
+        if not path.startswith(root + os.sep):
+            return ''
+        if not os.path.islink(path):
+            return path if os.path.realpath(path).startswith(os.path.realpath(root) + os.sep) else ''
+        link = os.readlink(path)
+        path = os.path.join(root, link.lstrip('/')) if os.path.isabs(link) else os.path.join(os.path.dirname(path), link)
+    return ''
+
+
+def _is_program(path):
+    if not os.path.isfile(path) or not os.access(path, os.X_OK) or re.search(r'\.so(\.\d+)*$', path):
+        return False
+    with open(path, 'rb') as handle:
+        head = handle.read(4)
+    return head.startswith(b'#!') or head == b'\x7fELF'
+
+
+def _files(root):
+    for folder, _dirs, names in os.walk(root):
+        for name in sorted(names):
+            yield os.path.join(folder, name)
+
+
+def find_program(root, name):
+    """(program, menu name, icon file) inside an unpacked app; program is '' when unsure."""
+    files = sorted(_files(root), key=lambda f: (f.count(os.sep), f))
+    for entry in (f for f in files if f.endswith('.desktop') and _inside(root, f)):
+        with open(_inside(root, entry), errors='replace') as handle:
+            text = handle.read(100000)
+        fields = dict(reversed(re.findall(r'^(Name|Exec|Icon|NoDisplay|Type)=(.*)$', text.split('\n[Desktop Action')[0], re.M)))
+        if fields.get('NoDisplay') == 'true' or fields.get('Type', 'Application') != 'Application':
+            continue
+        words = fields.get('Exec', '').split()
+        command = words[0].strip('"') if words else ''
+        if not command:
+            continue
+        options = [os.path.join(root, command.lstrip('/'))] if os.path.isabs(command) else []
+        options += [f for f in files if os.path.basename(f) == os.path.basename(command)]
+        for option in options:
+            program = _inside(root, option)
+            if program and _is_program(program):
+                icon = fields.get('Icon', '')
+                pictures = [f for f in files if icon and os.path.splitext(os.path.basename(f))[0]
+                            == os.path.splitext(os.path.basename(icon))[0] and f.endswith(('.png', '.svg'))]
+                best = max(pictures, key=lambda f: os.path.getsize(f) if _inside(root, f) else 0, default='')
+                return program, fields.get('Name', name), _inside(root, best) if best else ''
+    helpers = re.compile(r'(sandbox|crashpad|updater|uninstall|install|\.sh$)', re.I)
+    programs = [f for f in files if not os.path.islink(f) and _is_program(f)]
+    key = slug(name).replace('-', '')
+    named = [f for f in programs if slug(os.path.basename(f)).replace('-', '') in (key, key + 'bin')]
+    apprun = [f for f in programs if os.path.basename(f) == 'AppRun']
+    others = [f for f in programs if not helpers.search(os.path.basename(f))]
+    chosen = (apprun or named or (others if len(others) == 1 else []))
+    return (chosen[0], name, '') if chosen else ('', name, '')
+
+
+def _quote(text):
+    for char in '\\"$`':
+        text = text.replace(char, '\\' + char)
+    return '"' + text.replace('%', '%%') + '"'
+
+
+def _write_entry(name, command, folder, icon=''):
+    entry = os.path.join(DATA, 'applications', f'{PORTABLE_PREFIX}{slug(name)}.desktop')
+    os.makedirs(os.path.dirname(entry), exist_ok=True)
+    label = ' '.join(name.split())
+    with open(entry, 'w') as handle:
+        handle.write(f'[Desktop Entry]\nType=Application\nName={label}\nExec={command}\n'
+                     f'Icon={icon or "application-x-executable"}\nX-MeowOS-Portable={folder}\n')
+    return entry
+
+
+def install_portable(path):
+    """Unpacks an archive or a foreign package into the home folder and adds it to the menu."""
+    name = stem(path)
+    os.makedirs(PORTABLE_DIR, exist_ok=True)
+    work = tempfile.mkdtemp(prefix='.unpack-', dir=PORTABLE_DIR)
+    try:
+        root = os.path.join(work, 'root')
+        os.mkdir(root)
+
+        def unpack(archive, into):
+            # bsdtar refuses "..", absolute paths and writing through links unless told otherwise.
+            done = subprocess.run(['bsdtar', '-xf', archive, '-C', into, '--no-same-owner'],
+                                  capture_output=True, text=True, errors='replace')
+            if done.returncode:
+                raise OSError('The file could not be unpacked. It may be damaged.')
+
+        if path.lower().endswith('.deb'):
+            outer = os.path.join(work, 'deb')
+            os.mkdir(outer)
+            unpack(os.path.abspath(path), outer)
+            data = [f for f in os.listdir(outer) if f.startswith('data.tar')]
+            if not data:
+                raise OSError('This is not a Debian package.')
+            unpack(os.path.join(outer, data[0]), root)
+        else:
+            unpack(os.path.abspath(path), root)
+        program, label, icon = find_program(root, name)
+        if not program:
+            raise OSError('No program to start was found in this file. It may be source code or a library; '
+                          'use "Open archive" to look inside.')
+        target = os.path.join(PORTABLE_DIR, slug(name))
+        shutil.rmtree(target, ignore_errors=True)
+        os.rename(root, target)
+        moved = lambda f: os.path.join(target, os.path.relpath(f, root)) if f else ''
+        libraries = [os.path.join(target, d) for d in ('usr/lib', 'usr/lib64', 'usr/lib/x86_64-linux-gnu', 'lib')
+                     if os.path.isdir(os.path.join(target, d))]
+        command = _quote(moved(program))
+        if libraries:
+            command = f'env {_quote("LD_LIBRARY_PATH=" + ":".join(libraries))} {command}'
+        return _write_entry(label, command, target, moved(icon))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def install_jar(path):
+    name = stem(path)
+    folder = os.path.join(PORTABLE_DIR, slug(name))
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, os.path.basename(path))
+    shutil.copyfile(path, target)
+    return _write_entry(name, f'java -jar {_quote(target)}', folder)
+
+
+FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
+FLATPAK_ENTRIES = os.path.join(DATA, 'flatpak/exports/share/applications')
+
+
+def flatpak_commands(path):
+    source = '--from' if path.lower().endswith('.flatpakref') else '--bundle'
+    return [['flatpak', 'remote-add', '--user', '--if-not-exists', 'flathub', FLATHUB],
+            ['flatpak', 'install', '--user', '--noninteractive', '-y', source, os.path.abspath(path)]]
+
+
+def install_flatpak(path):
+    """Menu entries the install added."""
+    listing = lambda: {os.path.join(FLATPAK_ENTRIES, f) for f in os.listdir(FLATPAK_ENTRIES)} \
+        if os.path.isdir(FLATPAK_ENTRIES) else set()
+    before = listing()
+    for command in flatpak_commands(path):
+        done = subprocess.run(command, capture_output=True, text=True, errors='replace')
+        if done.returncode:
+            lines = (done.stderr or done.stdout).strip().splitlines()
+            raise OSError(lines[-1] if lines else 'Flatpak could not install this file.')
+    return sorted(listing() - before)
+
+
+def run_command(path):
+    """A terminal that runs an installer script as the user and stays open to show the result."""
+    path = os.path.abspath(path)
+    if path.lower().endswith('.sh'):
+        program = ['bash', path]
+    else:
+        os.chmod(path, os.stat(path).st_mode | 0o100)
+        program = [path]
+    return ['xfce4-terminal', '--disable-server', '--hold', '--working-directory=' + os.path.dirname(path), '-x', *program]
 
 
 def owners(files):

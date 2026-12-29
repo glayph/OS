@@ -5,4 +5,32 @@
     <glob pattern="*.pkg.tar.zst" weight="60"/>
     <glob pattern="*.pkg.tar.xz" weight="60"/>
   </mime-type>
+  <mime-type type="application/vnd.appimage">
+    <comment>AppImage app</comment>
+    <glob pattern="*.AppImage" weight="60"/>
+  </mime-type>
+  <mime-type type="application/x-rpm">
+    <comment>RPM package</comment>
+    <glob pattern="*.rpm" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.flatpak">
+    <comment>Flatpak bundle</comment>
+    <glob pattern="*.flatpak" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.flatpak.ref">
+    <comment>Flatpak reference</comment>
+    <glob pattern="*.flatpakref" weight="60"/>
+  </mime-type>
+  <mime-type type="application/vnd.snap">
+    <comment>Snap package</comment>
+    <glob pattern="*.snap" weight="60"/>
+  </mime-type>
+  <mime-type type="application/x-meowos-run">
+    <comment>Installer program</comment>
+    <glob pattern="*.run" weight="60"/>
+  </mime-type>
+  <mime-type type="application/java-archive">
+    <comment>Java app</comment>
+    <glob pattern="*.jar" weight="60"/>
+  </mime-type>
 </mime-info>

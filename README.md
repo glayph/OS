@@ -39,7 +39,7 @@ Terminal equivalents: `meowos-theme light|dark|auto|toggle`, `meowos-theme accen
 
 ## Installing apps
 
-Double-click a `.deb` (Debian), `.pkg.tar.zst` (Arch) or AppImage file. AppImages let you pick the folder and a
+Double-click an app file to install it: `.deb`, `.rpm`, `.pkg.tar.zst`, AppImage, tar archives, Flatpak, Snap (Debian only), `.run` or `.jar`. Packages made for another distribution are unpacked into the home folder and may not start. AppImages let you pick the folder and a
 desktop shortcut; packages go to system folders. From a terminal:
 `meowos-installer --install FILE [--to FOLDER] [--desktop]`. Remove apps in Settings > Apps.
 

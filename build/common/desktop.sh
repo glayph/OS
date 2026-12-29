@@ -171,8 +171,13 @@ for type in text/html application/xhtml+xml x-scheme-handler/http x-scheme-handl
 done | sed '1i [Default Applications]' >"$R/etc/xdg/mimeapps.list"
 echo "inode/directory=rustyfiles.desktop" >>"$R/etc/xdg/mimeapps.list"
 install -Dm644 "$D/apps/meowos-packages.xml" "$R/usr/share/mime/packages/meowos-packages.xml"
+# Shell scripts keep opening in the editor; the installer is offered under "Open with".
 for type in application/vnd.debian.binary-package application/x-alpm-package application/vnd.appimage \
-    application/x-iso9660-appimage; do
+    application/x-iso9660-appimage application/x-rpm application/vnd.flatpak \
+    application/vnd.flatpak.ref application/vnd.snap application/x-meowos-run \
+    application/java-archive application/x-java-archive application/x-compressed-tar \
+    application/x-xz-compressed-tar application/x-bzip-compressed-tar application/x-bzip2-compressed-tar \
+    application/x-zstd-compressed-tar application/x-tar; do
     echo "$type=meowos-installer.desktop"
 done >>"$R/etc/xdg/mimeapps.list"
 in_root update-mime-database /usr/share/mime

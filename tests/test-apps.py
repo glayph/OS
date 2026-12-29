@@ -15,7 +15,11 @@ import meowos_apps as apps  # noqa: E402
 apps.ARCH = False
 assert apps.classify('/x/Game.AppImage') == 'appimage'
 assert apps.classify('/x/a_1.0_amd64.deb') == 'deb'
-assert apps.classify('/x/setup.exe') is None and apps.classify('/x/a.pkg.tar.zst') is None
+assert apps.classify('/x/setup.exe') is None and apps.classify('/x/a.pkg.tar.zst') == 'portable'
+for name, kind in (('a.rpm', 'portable'), ('a.tar.gz', 'portable'), ('a.tgz', 'portable'), ('a.flatpakref', 'flatpak'),
+                   ('a.flatpak', 'flatpak'), ('a.snap', 'snap'), ('a.run', 'run'), ('a.sh', 'run'), ('a.jar', 'jar'), ('a.zip', None)):
+    assert apps.classify('/x/' + name) == kind, name
+assert apps.stem('/x/cool-tool-2.1.0-x86_64.tar.gz') == 'cool-tool' and apps.stem('/x/app_1.0_amd64.deb') == 'app'
 for name in ('xfwm4', 'lightdm', 'sudo', 'python3', 'linux-image-amd64', 'meowos-thing', ''):
     assert not apps.removable(name), name
 for name in ('mpv', 'chromium', 'gimp', 'python3-numpy'):
@@ -67,4 +71,38 @@ fake({'purge --auto-remove game': ['game', 'sudo'], 'autoremove': [], 'purge gam
 assert apps.remove_command('game')[1] == ['game']
 fake({'purge game': ['game', 'xfwm4']})
 assert apps.remove_command('game')[2] == 'Meow OS needs xfwm4.'
+# Unpacked apps: real archives, installed and removed.
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+if shutil.which('bsdtar'):
+    tree = Path(temporary) / 'tree'
+    (tree / 'opt/Cool').mkdir(parents=True)
+    (tree / 'usr/bin').mkdir(parents=True)
+    (tree / 'usr/share/applications').mkdir(parents=True)
+    program = tree / 'opt/Cool/cool'
+    program.write_text('#!/bin/sh\necho hi\n')
+    program.chmod(0o755)
+    (tree / 'usr/bin/cool').symlink_to('/opt/Cool/cool')       # absolute, as packages ship them
+    (tree / 'usr/share/applications/cool.desktop').write_text('[Desktop Entry]\nName=Cool App\nExec=cool %U\n')
+    archive = Path(temporary) / 'cool-1.2.tar.gz'
+    subprocess.run(['bsdtar', '-czf', str(archive), '-C', str(tree), '.'], check=True)
+    entry = apps.install_portable(str(archive))
+    folder = Path(apps.appimage_of(entry))
+    text = Path(entry).read_text()
+    assert 'Name=Cool App' in text and f'"{folder}/opt/Cool/cool"' in text, text
+    apps.remove_appimage(entry)
+    assert not folder.exists() and not Path(entry).exists() and archive.exists()
+    # A link that leads out of the app is never chosen, and source code is refused.
+    empty = Path(temporary) / 'src'
+    empty.mkdir()
+    (empty / 'main.c').write_text('int main;')
+    (empty / 'src').symlink_to('/bin/sh')
+    bad = Path(temporary) / 'src.tar.gz'
+    subprocess.run(['bsdtar', '-czf', str(bad), '-C', str(empty), '.'], check=True)
+    try:
+        apps.install_portable(str(bad))
+        raise AssertionError('installed something with no program')
+    except OSError:
+        pass
+    assert not list(Path(apps.PORTABLE_DIR).iterdir())
 print('app manager: PASS')

@@ -34,3 +34,5 @@ chromium chromium-sandbox
 libfuse2t64
 # Light and dark for apps that do not use GTK themes
 xdg-desktop-portal xdg-desktop-portal-gtk dconf-gsettings-backend
+# Double-click installing: Flatpak files, and unpacking other formats
+flatpak libarchive-tools
