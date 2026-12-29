@@ -714,7 +714,10 @@ def power_mode_row():
 
 
 def power():
-    return [group(power_mode_row()), group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'),
+    report = read('power-report')
+    applied = [group(expander('What this mode changed on this computer',
+                              *[row(line, icon=False) for line in report.splitlines()]))] if report else []
+    return [group(power_mode_row()), *applied, group(row('Power and battery', button('Open', 'xfce4-power-manager-settings'), 'Sleep and lid behaviour'),
                   row('Up time', value(uptime_text())))]
 
 

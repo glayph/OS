@@ -132,6 +132,8 @@ install -Dm755 "$D/update/meowos-update-helper" "$R/usr/local/libexec/meowos-upd
 install -Dm755 "$D/update/meowos-update-notify" "$R/usr/local/bin/meowos-update-notify"
 install -Dm644 "$D/update/meowos_updates.py" "$R/usr/local/lib/meowos/meowos_updates.py"
 install -Dm644 "$D/update/org.meowos.update.policy" "$R/usr/share/polkit-1/actions/org.meowos.update.policy"
+install -Dm755 "$D/animations/meowos-power-helper" "$R/usr/local/libexec/meowos-power-helper"
+install -Dm644 "$D/animations/org.meowos.power.policy" "$R/usr/share/polkit-1/actions/org.meowos.power.policy"
 install -Dm755 "$D/greeter/meowos-greeter" "$R/usr/local/bin/meowos-greeter"
 install -Dm644 "$D/greeter/meowos-greeter.desktop" "$R/usr/share/xgreeters/meowos-greeter.desktop"
 printf '[Seat:*]\nuser-session=xfce\ngreeter-session=meowos-greeter\n' >"$R/etc/lightdm/lightdm.conf"

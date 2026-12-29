@@ -29,6 +29,8 @@ install_files() {
     run install -Dm755 "$d/themes/meowos-theme" "$t/usr/local/bin/meowos-theme"
     run install -Dm644 "$d/themes/xfce-portals.conf" "$t/etc/xdg/xdg-desktop-portal/xfce-portals.conf"
     run install -Dm755 "$d/animations/meowos-profile" "$t/usr/local/bin/meowos-profile"
+    run install -Dm755 "$d/animations/meowos-power-helper" "$t/usr/local/libexec/meowos-power-helper"
+    run install -Dm644 "$d/animations/org.meowos.power.policy" "$t/usr/share/polkit-1/actions/org.meowos.power.policy"
     run install -Dm755 "$d/xfce-session/meowos-session" "$t/usr/local/bin/meowos-session"
     run install -Dm644 "$d/animations/picom.conf" "$t/etc/xdg/meowos/picom.conf"
     run install -Dm644 "$d/animations/glass.glsl" "$t/etc/xdg/meowos/glass.glsl"

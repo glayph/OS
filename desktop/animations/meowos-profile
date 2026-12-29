@@ -51,6 +51,32 @@ esac
 [[ $choice == auto ]] && choice=$(detect)
 echo "$choice" >"$conf/profile-active"      # for the parts of the shell that follow the mode
 
+# Kernel and device tunables need root; the report says what this computer let us change.
+helper=${MEOWOS_POWER_HELPER:-/usr/local/libexec/meowos-power-helper}
+if [[ -x $helper ]]; then
+    as_root=(pkexec --disable-internal-agent)
+    [[ -n ${MEOWOS_POWER_HELPER:-} ]] && as_root=()
+    timeout 10s "${as_root[@]}" "$helper" "$choice" 9>&- 2>/dev/null | sort -u >"$conf/power-report"
+fi
+
+# Background work: our own update check and anything else in background.slice.
+background() {
+    command -v systemctl >/dev/null 2>&1 || return 0
+    local weight=50
+    [[ $choice == smooth ]] && weight=100
+    [[ $choice == eco ]] && weight=10
+    systemctl --user set-property --runtime background.slice CPUWeight=$weight IOWeight=$weight >/dev/null 2>&1
+    if [[ $choice == eco ]]; then
+        systemctl --user stop meowos-updates.timer >/dev/null 2>&1
+    elif command -v meowos-update-notify >/dev/null 2>&1 &&
+        ! systemctl --user is-active -q meowos-updates.timer; then
+        systemd-run --user -q --unit=meowos-updates --slice=background.slice --on-active=90 \
+            --on-unit-active=6h "$(command -v meowos-update-notify)" 9>&- >/dev/null 2>&1
+    fi
+    return 0
+}
+background
+
 # Settings > Taskbar > Animations off: keep the compositor, but make window motion instant.
 still() {
     grep -qs '"animations": *false' "$conf/settings.json"

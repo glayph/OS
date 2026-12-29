@@ -46,8 +46,11 @@ systemctl --user import-environment DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS 
 systemctl --user is-active -q meowos-auto.timer ||
     systemd-run --user -q --unit=meowos-auto --on-calendar='*-*-* 07,19:00:00' /usr/local/bin/meowos-theme apply
 # Offer updates and drivers shortly after login, then every few hours.
-command -v meowos-update-notify >/dev/null && ! systemctl --user is-active -q meowos-updates.timer &&
-    systemd-run --user -q --unit=meowos-updates --on-active=90 --on-unit-active=6h /usr/local/bin/meowos-update-notify
+# Battery Saver skips the periodic check; meowos-profile starts it again when the mode changes.
+command -v meowos-update-notify >/dev/null && ! grep -qsx eco "$conf/profile-active" &&
+    ! systemctl --user is-active -q meowos-updates.timer &&
+    systemd-run --user -q --unit=meowos-updates --slice=background.slice --on-active=90 --on-unit-active=6h \
+        /usr/local/bin/meowos-update-notify
 
 # Opening the browser is mostly reading it from disk: do that quietly after login. It only fills the
 # file cache, which the system takes back whenever something else needs the memory.
