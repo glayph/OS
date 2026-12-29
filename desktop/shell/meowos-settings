@@ -646,7 +646,8 @@ def accounts():
                            row('Display name', rename),
                            row('Photo', photo),
                            row('Password', button('Change…', 'xfce4-terminal', '--title=Change password',
-                                                  '-e', 'passwd')), opened=True))]
+                                                  '-x', 'sh', '-c',
+                                                  'passwd; printf "\\nPress Enter to close. "; read _')), opened=True))]
 
 
 def system_name():
@@ -1048,8 +1049,8 @@ def home():
 def display():
     return [group(row('Night light', setting_switch('night'),
                       'Warmer colours in the evening'),
-                  row('Interface scale', dropdown([('auto', 'Automatic'), ('100', '100%'), ('125', '125%'),
-                                                   ('150', '150%'), ('200', '200%')], read('scale', 'auto'),
+                  row('Interface scale', dropdown([('auto', 'Automatic'), ('100', '100%'), ('110', '110%'), ('125', '125%'),
+                                                   ('150', '150%'), ('175', '175%'), ('200', '200%')], read('scale', 'auto'),
                                                   lambda v: retheme('tune', 'scale', v))),
                   row('Resolution and monitors', button('Open', 'xfce4-display-settings')))]
 
@@ -1547,16 +1548,29 @@ def personalize():
         row('Window buttons', dropdown([('left', 'Left'), ('right', 'Right')], read('window-buttons', 'left'),
                                        lambda v: retheme('tune', 'window-buttons', v))))
 
+    # Without 3D graphics these have no visible effect: show that instead of a live-looking switch.
+    if read('software-render') == '1':
+        def grey_out(widget):
+            if getattr(widget, 'title', None) in ('Animations', 'Glass coverage', 'Focus blur'):
+                widget.set_sensitive(False)
+                widget.set_tooltip_text('Needs 3D graphics, which this computer does not have')
+            elif isinstance(widget, Gtk.Container):
+                widget.forall(lambda child, *_: grey_out(child), None)
+        grey_out(dock)
+        grey_out(look)
+
     preview = styled(Gtk.Box(), 'card', 'feature')
     preview.set_center_widget(desktop_preview(384, 224))
     frosted_note = ('This computer has no 3D graphics, so the blur cannot be drawn'
                     if read('software-render') == '1' else 'Blur behind title bars, menus and the desktop bars')
-    looks = group(theme_cards(), row('Frosted glass', setting_switch('frosted'), frosted_note),
+    frosted = setting_switch('frosted')
+    frosted.set_sensitive(read('software-render') != '1')
+    looks = group(theme_cards(), row('Frosted glass', frosted, frosted_note),
                   row('Accent colour', swatches), wallpaper_cards())
     main = group(
                  power_mode_row())
     desktop = group(look, windows, top_bar, dock,
-                    row('Control center tiles', button('Edit…', 'meowos-dock', '--customize')),
+                    row('Control center tiles', button('Edit…', 'meowos-dock', '--tiles')),
                     heading='Desktop')
     backup = group(expander('Backup and reset', *backup_rows()))
     return [preview, looks, main, desktop, backup]

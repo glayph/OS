@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 
-ACTIONS = ('menu', 'control', 'customize', 'desktop-menu', 'screenshot',
+ACTIONS = ('menu', 'control', 'tiles', 'customize', 'desktop-menu', 'screenshot',
            'snap-left', 'snap-right', 'snap-up', 'snap-down')
 
 
@@ -1332,6 +1332,12 @@ class Dock:
         # The click that took its focus away has just closed it: leave it closed.
         elif GLib.get_monotonic_time() - self.control_closed > 350000:
             self.control = ControlCenter(self)
+
+    def edit_tiles(self):
+        """Opens the control center with its tile editor showing."""
+        if not self.control:
+            self.control = ControlCenter(self)
+        self.control.edit_button.set_active(True)
 
     def load_css(self):
         style = css(mode())
@@ -3228,6 +3234,8 @@ class App(Gtk.Application):
             self.dock.snap_assist.key_snap(self.dock.screen.get_active_window(), name[5:])
         elif name == 'control':
             self.dock.toggle_control()
+        elif name == 'tiles':
+            self.dock.edit_tiles()
         elif name == 'customize':
             self.dock.customize()
         else:
