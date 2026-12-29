@@ -419,6 +419,39 @@ def switch(active, action):
     return widget
 
 
+def follow_setting(widget, signal, key, show):
+    """Keep a control in step with a setting changed on another page, in the dock or by an import."""
+    handler = widget.connect(signal, lambda w, *_: save(key, show(w, None)))
+
+    def follow(*_):
+        widget.handler_block(handler)
+        show(widget, saved()[key])
+        widget.handler_unblock(handler)
+    path = os.path.join(CONF, 'settings.json')
+    widget.setting_watch = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+    widget.setting_watch.connect('changed', follow)
+    widget.connect('destroy', lambda *_: widget.setting_watch.cancel())
+    widget.connect('map', follow)
+    return widget
+
+
+def setting_switch(key):
+    def show(widget, new):
+        if new is not None:
+            widget.set_active(new)
+        return widget.get_active()
+    return follow_setting(Gtk.Switch(active=saved()[key]), 'notify::active', key, show)
+
+
+def setting_dropdown(key, choices):
+    def show(widget, new):
+        if new is not None:
+            widget.set_active_id(new)
+        return widget.get_active_id()
+    widget = dropdown(choices, saved()[key], lambda _v: None)
+    return follow_setting(widget, 'changed', key, show)
+
+
 def segments(choices, active, action):
     box = styled(Gtk.Box(), 'segments')
     first = None
@@ -971,14 +1004,14 @@ def home():
              tile_button('Apps', 'Open or uninstall', 'apps'),
              tile_button('Update', 'Keep this PC current', 'update')]
     usage = Grid([gauge('Storage', *storage_use(), 'about'), gauge('Memory', *memory_use(), 'about')], 2)
-    quick = group(row('Night light', switch(saved().get('night', False), lambda v: save('night', v)),
+    quick = group(row('Night light', setting_switch('night'),
                       'Warmer colours in the evening'))
     return [hero_card, section('Settings', Grid(tiles), *tiles), section('Theme', group(theme_cards())), quick,
             section('This PC', usage)]
 
 
 def display():
-    return [group(row('Night light', switch(saved().get('night', False), lambda v: save('night', v)),
+    return [group(row('Night light', setting_switch('night'),
                       'Warmer colours in the evening'),
                   row('Interface scale', dropdown([('auto', 'Automatic'), ('100', '100%'), ('125', '125%'),
                                                    ('150', '150%'), ('200', '200%')], read('scale', 'auto'),
@@ -1442,13 +1475,7 @@ def personalize():
         dots.append(dot)
         swatches.add(dot)
 
-    data = saved()
-
-    def choice(key, choices):
-        return dropdown(choices, data[key], lambda v: save(key, v))
-
-    def toggle(key):
-        return switch(data[key], lambda v: save(key, v))
+    choice, toggle = setting_dropdown, setting_switch
 
     top_bar = expander(
         'Top bar and clock',
