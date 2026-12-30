@@ -1,20 +1,32 @@
-<p align="center"><img src="desktop/icons/meowos-logo-animated.svg" alt="Meow OS logo" width="160"/></p>
+<p align="center"><img src="docs/assets/hero.svg" alt="Meow OS" width="100%"/></p>
+<p align="center"><img src="desktop/icons/meowos-logo-animated.svg" alt="Meow OS logo" width="130"/></p>
 
-# Meow OS
+<p align="center"><a href="ARCHITECTURE.md"><b>🏗️ Architecture</b></a> · <a href="BUILD.md"><b>🔨 Build</b></a> · <a href="INSTALL.md"><b>💿 Install</b></a> · <a href="HARDWARE-COMPATIBILITY.md"><b>🖥️ Hardware</b></a> · <a href="PERFORMANCE.md"><b>⚡ Performance</b></a> · <a href="SIZE-BUDGET.md"><b>📦 Size</b></a> · <a href="TROUBLESHOOTING.md"><b>🩺 Troubleshooting</b></a></p>
 
 A light XFCE-based Linux desktop with its own shell: top bar, dock, Start menu, Settings and apps.
 The desktop is built into two live images with an installer: Debian 13 and Arch. Chromium ships in it.
 
-**Status:** not tested on real hardware. Treat every image as experimental.
+> [!WARNING]
+> **Status:** not tested on real hardware. Treat every image as experimental.
+
+<p align="center"><img src="docs/assets/tour.gif" alt="Desktop tour: desktop, Settings, control centre, task view, Alt+Tab, window preview" width="800"/></p>
+
+<details>
+<summary><b>📸 All screenshots</b></summary>
+<br/>
 
 | | |
 |---|---|
-| ![Settings](docs/screenshots/settings-home.png) Settings | ![Date flyout](docs/screenshots/date-flyout.png) Date flyout |
+| ![Settings](docs/screenshots/settings-home.png) Settings |  |
 | ![Desktop](docs/screenshots/desktop.png) Desktop | ![Alt+Tab](docs/screenshots/alt-tab.png) Alt+Tab |
 | ![Control centre](docs/screenshots/control-center.png) Control centre | ![Dock preview](docs/screenshots/dock-preview.png) Window preview |
 | | ![Task view](docs/screenshots/task-view.png) Task view |
 
-## Features
+</details>
+
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## ✨ Features
 
 - Floating dock that becomes a full bar when a window is maximised; compact Start menu with search and pinning.
 - Top bar with quick settings and a Windows-style date flyout.
@@ -22,7 +34,9 @@ The desktop is built into two live images with an installer: Debian 13 and Arch.
 - Window previews, Alt+Tab, Super+Tab task view, edge Snap Assist, Task Manager, Disk Manager.
 - Profiles: `meowos-profile eco|balanced|smooth|auto`.
 
-## Customisation
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 🎨 Customisation
 
 | Area | Options |
 |---|---|
@@ -37,7 +51,9 @@ Settings live in `~/.config/meowos` and are validated by `desktop/lib/meowos_pre
 Terminal equivalents: `meowos-theme light|dark|auto|toggle`, `meowos-theme accent '#e0567a'`,
 `meowos-theme style glass|neu`, `meowos-theme tune scale 100|110|125`.
 
-## Installing apps
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 📥 Installing apps
 
 Double-click an app file to install it: `.deb`, `.rpm`, `.pkg.tar.zst`, AppImage, tar archives, Flatpak, Snap (Debian only), `.run` or `.jar`. Packages made for another distribution are unpacked into the home folder and may not start. AppImages let you pick the folder and a
 desktop shortcut; packages go to system folders. From a terminal:
@@ -46,7 +62,11 @@ desktop shortcut; packages go to system folders. From a terminal:
 Not done yet: desktop icons, sound themes, per-monitor wallpaper, shortcut editor. The login screen does not
 show the account photo or display name.
 
-## Build
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 🔨 Build
+
+<img src="docs/assets/flow-build.svg" alt="Build pipeline" width="100%"/>
 
 Every push to `main` runs `.github/workflows/build.yml`. It publishes only ISO images whose matching QEMU boot job passes, after verifying each `.sha256` checksum. QEMU smoke tests do not guarantee real-hardware compatibility.
 
@@ -68,10 +88,14 @@ Arch image, on Arch or in a privileged `archlinux` container with about 10 GB fr
 
 Checks without building: `bash tests/test-build.sh`.
 
-## Install
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 💿 Install
+
+<img src="docs/assets/flow-install.svg" alt="Install steps" width="100%"/>
 
 1. Verify: `sha256sum -c meowos-*.iso.sha256`
-2. Write to USB (**erases the stick**): `sudo dd if=meowos.iso of=/dev/sdX bs=4M status=progress oflag=sync`
+2. ⚠️ Write to USB (**erases the stick**): `sudo dd if=meowos.iso of=/dev/sdX bs=4M status=progress oflag=sync`
 3. Boot with Secure Boot disabled. BIOS and UEFI are configured.
 4. Release image: use the **Install** shortcut.
 5. Image from `build/build.sh`: connect with `nmtui`, preview with `meowos-install --dry-run`, then run `meowos-install`.
@@ -79,7 +103,9 @@ Checks without building: `bash tests/test-build.sh`.
 
 The Arch installer needs internet and at least 3 GiB of disk (8 GiB recommended; below 16 GiB it uses btrfs).
 
-## Architecture
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 🏗️ Architecture
 
 | Part | Location |
 |---|---|
@@ -96,7 +122,9 @@ The Arch installer needs internet and at least 3 GiB of disk (8 GiB recommended;
 The release image uses `build/common/desktop.sh`, LightDM and Calamares; the text installer
 uses a tty login and `startx`, GPT, systemd-boot on UEFI and GRUB on BIOS.
 
-## Design and performance
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## ⚡ Design and performance
 
 - Inter font, 4 px spacing scale, shared light/dark palette with WCAG contrast tests.
 - Motion: 120 ms open, 100 ms close, 220 ms minimise toward the dock icon; no compositor animation while dragging. See [docs/ANIMATION-SYSTEM.md](docs/ANIMATION-SYSTEM.md).
@@ -107,7 +135,9 @@ uses a tty login and `startx`, GPT, systemd-boot on UEFI and GRUB on BIOS.
 Targets of an ISO under 500 MB and use on 512 MB of RAM are not verified, and the Arch installed size is
 likely above 1 GB.
 
-## Hardware and troubleshooting
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 🩺 Hardware and troubleshooting
 
 x86_64 only. Firmware is picked for Intel, AMD, NVIDIA (open driver), Realtek, Atheros, MediaTek and Broadcom.
 Not handled: Secure Boot, dual boot (Arch installer), 32-bit UEFI, fingerprint readers.
