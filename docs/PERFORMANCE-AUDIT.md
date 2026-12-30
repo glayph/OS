@@ -1,10 +1,18 @@
-# Meow OS: Performance ও Layout Audit
+<a id="top"></a>
+
+<p align="center"><img src="assets/perfaudit.svg" alt="Meow OS: Performance ও Layout Audit" width="100%"/></p>
+
+<p align="center"><a href="../README.md"><b>🏠 Home</b></a> · <a href="ANIMATION-SYSTEM.md"><b>🎞️ Animation</b></a> · <a href="ANIMATION-SNAP-ASSIST.md"><b>🪟 Snap Assist</b></a> · <a href="UI-DESIGN-SYSTEM.md"><b>🎨 UI System</b></a> · <a href="THEME-AUDIT-FIXES.md"><b>🌗 Theme Audit</b></a> · <a href="PERFORMANCE-AUDIT.md"><b>📈 Perf Audit</b></a> · <a href="FIX-PLAN.md"><b>🛠️ Fix Plan</b></a> · <a href="redesign/create-big-plan.md"><b>✨ Redesign</b></a></p>
+
+# 📈 Meow OS: Performance ও Layout Audit
 
 **Scope:** Desktop shell, Dock, window previews/Task View, Task Manager, Settings, theme CSS, compositor profile, installer dependencies এবং regression tests।
 
 **Source baseline:** `main` commit `3848b8a435d87a8124cd4b9e115518da2b38383c`।
 
 **Evidence labels:** `Source-confirmed` মানে কোডে hot path বা unbounded/duplicated কাজ সরাসরি পাওয়া গেছে। `Measured` মানে এই container-এ নির্দিষ্ট workload চালিয়ে মাপা হয়েছে। `Runtime-unverified` মানে বাস্তব GTK session/GPU/ব্যবহারকারীর hardware-এ এখনো পরীক্ষা করা হয়নি।
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## 1. পাওয়া সমস্যা, কখন ঘটত এবং কী পরিবর্তন করা হয়েছে
 
@@ -30,6 +38,8 @@
 | Compositor auto profile | `/dev/dri/renderD*` থাকলেই smooth profile অনুমোদিত ছিল | llvmpipe/softpipe software GL renderer-এ CPU overload হতে পারত | `glxinfo -B` দিয়ে renderer পরীক্ষা; software/unknown renderer হলে balanced profile; virtual/missing GPU-তে XRender |
 | Responsive layout | Settings/Task Manager-এ fixed side width ও dense header controls | 640px বা ছোট window-এ overflow/clipping | Shared 620px compact breakpoint, icon-only navigation rail, bounded sidebar width, responsive graph grid ও compact spacing |
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## 2. Layout verification contract
 
 `desktop/lib/meowos_layout.py`-এ shared compact rules আছে। যাচাই করা boundary:
@@ -42,6 +52,8 @@
 - 320×240 workarea: 288×200-এ clamp।
 
 Settings ও Task Manager-এ `size-allocate` থেকে layout reevaluate হয়। Task Manager compact অবস্থায় graph এক কলামে যায় এবং sidebar label লুকিয়ে icon rail দেখায়। Settings compact অবস্থায় sidebar label/profile search লুকিয়ে থাকে, page padding কমে এবং content horizontal scroll করতে পারে।
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## 3. পরিমাপ
 
@@ -69,6 +81,8 @@ Xvfb-তে 64টি X11 window তৈরি করে `_MEOWOS_DOCK_TARGET` pro
 
 32 × 220 × 138 × 4 bytes = **3,886,080 bytes (প্রায় 3.71 MiB)** pixel payload। এটি শুধু cached thumbnail-এর theoretical maximum; Cairo/GDK object overhead ও capture চলাকালীন temporary source buffer এতে অন্তর্ভুক্ত নয়।
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## 4. Reproducible verification
 
 ```bash
@@ -88,6 +102,8 @@ MEOWOS_CPU_SAMPLES=10 sudo bash tests/test-memory.sh
 
 `test-memory.sh` top CPU/RSS process, `/proc/*/smaps_rollup` PSS, zram এবং CPU sample দেখায়। এটি diagnostic script, benchmark threshold নয়।
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## 5. সীমাবদ্ধতা ও বাস্তব যাচাইয়ের checklist
 
 - এই container-এ GTK 3/PyGObject desktop runtime পাওয়া যায়নি; তাই actual GTK widget screenshots, interaction latency, compositor frame pacing এবং user-facing visual layout সরাসরি render করে যাচাই করা যায়নি। বিদ্যমান desktop/preview screenshot-এ overall shell composition পর্যালোচনা করা হয়েছে; নতুন UI-এর screenshot evidence নয়।
@@ -96,3 +112,7 @@ MEOWOS_CPU_SAMPLES=10 sudo bash tests/test-memory.sh
 - Installed desktop-এ 10-minute idle, 50–100 window open/close cycle, 100 Alt+Tab operations, repeated Control Center open/close, Task Manager tab switching, Settings rapid control changes এবং 30-minute memory plateau নিয়ে `test-memory.sh` output সংগ্রহ করতে হবে।
 
 **সিদ্ধান্ত:** source-level repeated full-window capture, UI-thread process scan, per-window process spawning, repeated Dock widget rebuild, hidden graph polling ও software-GL profile selection-এর ঝুঁকি সংশোধন করা হয়েছে। Microbenchmarks নির্দিষ্ট Xvfb/container workload-এ pass; বাস্তব desktop performance এখনো hardware/runtime verification-এর জন্য pending।
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>

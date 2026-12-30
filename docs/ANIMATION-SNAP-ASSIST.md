@@ -1,4 +1,12 @@
-# Window Motion and Snap Assist Repair
+<a id="top"></a>
+
+<p align="center"><img src="assets/snap.svg" alt="Window Motion and Snap Assist Repair" width="100%"/></p>
+
+<p align="center"><a href="../README.md"><b>🏠 Home</b></a> · <a href="ANIMATION-SYSTEM.md"><b>🎞️ Animation</b></a> · <a href="ANIMATION-SNAP-ASSIST.md"><b>🪟 Snap Assist</b></a> · <a href="UI-DESIGN-SYSTEM.md"><b>🎨 UI System</b></a> · <a href="THEME-AUDIT-FIXES.md"><b>🌗 Theme Audit</b></a> · <a href="PERFORMANCE-AUDIT.md"><b>📈 Perf Audit</b></a> · <a href="FIX-PLAN.md"><b>🛠️ Fix Plan</b></a> · <a href="redesign/create-big-plan.md"><b>✨ Redesign</b></a></p>
+
+# 🪟 Window Motion and Snap Assist Repair
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Findings
 
@@ -7,6 +15,8 @@
 3. The compositor's experimental `geometry` trigger was active during window moves and resizes. Picom documents that it can trigger on manual move/resize, so it could compete with the window manager while dragging.
 4. XFWM had `tile_on_move=true`. That immediately tiles on edge contact instead of showing a Windows-style choice overlay.
 5. The OS had no pointer-tracked Snap Assist overlay or release-to-apply zone handler.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Repair design
 
@@ -28,6 +38,8 @@ The Dock publishes a two-cardinal `_MEOWOS_DOCK_TARGET` property on each running
 - The overlay uses the monitor work area, so existing top-bar and dock struts remain reserved.
 - A new helper contains pure zone/geometry logic and is covered by deterministic odd-size and negative-origin tests.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Performance safeguards
 
 - No compositor geometry script runs during manual drag/resize.
@@ -36,11 +48,15 @@ The Dock publishes a two-cardinal `_MEOWOS_DOCK_TARGET` property on each running
 - Dock target properties are written only when an application's icon coordinate changes.
 - `wmctrl` commands are run off the UI thread, with a two-second timeout and bounded command count.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Current limits
 
 - This is an X11/XFWM4 implementation. Wayland compositors use different protocol APIs and need a separate native implementation.
 - Picom v12.5 script animations provide smooth scale, translation, shadow and opacity. They do not deform the window into a curved mesh, so the minimize effect is a Dock-targeted zoom, not a pixel-identical macOS Genie warp.
 - Live visual smoothness, high-DPI multi-monitor pointer coordinates, and GPU/CPU frame pacing still require an actual X11 session and hardware measurements. Static/unit tests do not prove those runtime results.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Validation
 
@@ -50,3 +66,7 @@ Run `bash tests/test-build.sh` on Linux. Relevant checks include:
 - shell syntax, XML/SVG parsing, installer dry-run and other existing test contracts.
 
 A full ISO build, real login session, close/minimize/restore interaction and multi-monitor edge-drag are release acceptance tests.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>

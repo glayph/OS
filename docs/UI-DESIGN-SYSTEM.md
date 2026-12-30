@@ -1,4 +1,12 @@
-# Meow OS Compact Hybrid UI System
+<a id="top"></a>
+
+<p align="center"><img src="assets/ui.svg" alt="Meow OS Compact Hybrid UI System" width="100%"/></p>
+
+<p align="center"><a href="../README.md"><b>🏠 Home</b></a> · <a href="ANIMATION-SYSTEM.md"><b>🎞️ Animation</b></a> · <a href="ANIMATION-SNAP-ASSIST.md"><b>🪟 Snap Assist</b></a> · <a href="UI-DESIGN-SYSTEM.md"><b>🎨 UI System</b></a> · <a href="THEME-AUDIT-FIXES.md"><b>🌗 Theme Audit</b></a> · <a href="PERFORMANCE-AUDIT.md"><b>📈 Perf Audit</b></a> · <a href="FIX-PLAN.md"><b>🛠️ Fix Plan</b></a> · <a href="redesign/create-big-plan.md"><b>✨ Redesign</b></a></p>
+
+# 🎨 Meow OS Compact Hybrid UI System
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Design direction
 
@@ -8,6 +16,8 @@
 
 This is a hybrid design language, not a pixel-for-pixel clone of either operating system.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Hybrid material variants
 
 Both selectable variants deliberately mix glassmorphism and neumorphism.
@@ -16,6 +26,8 @@ Both selectable variants deliberately mix glassmorphism and neumorphism.
 - **Neumorphic Hybrid:** approximately 32% glass language and 68% tactile depth. Controls use paired light/shadow edges and pressed/inset states; cards and floating panels retain translucent highlights and a glass rim. It does not require background blur.
 
 Colour mode (Light/Dark/Auto) and surface material are independent. Change the material in Settings → Personalize → Surface style, or run `meowos-theme style glass` / `meowos-theme style neu`. The generated GTK theme name includes colour mode, surface material and a cache schema suffix. Increment that suffix when the CSS generator changes so existing installations regenerate their theme after an upgrade.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Shared tokens
 
@@ -38,6 +50,8 @@ The source of truth is `desktop/themes/design-system.json`. The shell, Settings,
 | Start Menu target | 380 × 400px, clamped to work area |
 | Motion | tokens in `desktop/lib/meowos_tokens.py`, see [ANIMATION-SYSTEM.md](ANIMATION-SYSTEM.md) |
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Layout ownership
 
 | Surface | Owner | Contract |
@@ -50,6 +64,8 @@ The source of truth is `desktop/themes/design-system.json`. The shell, Settings,
 | Login/lock screen | `desktop/greeter/meowos-greeter` | Centered card, live Light/Dark style and accessible bottom-right power actions |
 | Window motion | `desktop/animations/picom.conf`, `meowos-profile` | Bounded open/close/geometry motion and selectable Eco/Balanced/Smooth profiles |
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Motion and performance rules
 
 - Dock hover magnification is small and bounded. Timers are cancelled when widgets are destroyed.
@@ -57,6 +73,8 @@ The source of truth is `desktop/themes/design-system.json`. The shell, Settings,
 - Thumbnail cache is bounded; theme and CSS files are written only when contents change.
 - Eco removes the external compositor; Balanced suppresses background blur; Smooth enables the optional blur/animation profile.
 - With Reduce motion, menus and windows only fade briefly; nothing travels or scales.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Toolkit and new-app compatibility
 
@@ -66,6 +84,12 @@ Client-side custom titlebars, Electron/Chromium web content with custom chrome, 
 
 Glass blur is an optional compositor enhancement, not a correctness dependency. Glass Hybrid remains readable without blur; Neumorphic Hybrid uses CSS depth and remains usable in Eco mode.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Verification boundary
 
 Source-level token and owner contracts are covered by regression tests. A real X11/GTK/Qt session is still required for screenshots, visual equivalence, interaction checks and CPU/RAM measurements before release.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>

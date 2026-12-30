@@ -1,10 +1,18 @@
-# Animation system
+<a id="top"></a>
+
+<p align="center"><img src="assets/animation.svg" alt="Animation system" width="100%"/></p>
+
+<p align="center"><a href="../README.md"><b>🏠 Home</b></a> · <a href="ANIMATION-SYSTEM.md"><b>🎞️ Animation</b></a> · <a href="ANIMATION-SNAP-ASSIST.md"><b>🪟 Snap Assist</b></a> · <a href="UI-DESIGN-SYSTEM.md"><b>🎨 UI System</b></a> · <a href="THEME-AUDIT-FIXES.md"><b>🌗 Theme Audit</b></a> · <a href="PERFORMANCE-AUDIT.md"><b>📈 Perf Audit</b></a> · <a href="FIX-PLAN.md"><b>🛠️ Fix Plan</b></a> · <a href="redesign/create-big-plan.md"><b>✨ Redesign</b></a></p>
+
+# 🎞️ Animation system
 
 Stack: X11, XFCE (xfwm4), picom 12.5 with Meow OS patches, and a Python / GTK 3 shell.
 Two renderers, one source of values:
 
 - **picom** draws application windows, menus and notifications.
 - **the shell** draws its own surfaces through `meowos_motion`.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Layout
 
@@ -18,6 +26,8 @@ desktop/animations/meowos-profile     picom variants: animations off, reduce mot
 tests/test-motion-core.py             engine tests (no display)
 tests/test-motion-gtk.py              driver tests (Xvfb)
 ```
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Data flow
 
@@ -37,6 +47,8 @@ tests/test-motion-gtk.py              driver tests (Xvfb)
          notifications)                16 ms timer if nothing is drawing; none when idle
 ```
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Interfaces
 
 ```python
@@ -55,6 +67,8 @@ motion.animate(...), motion.fade(window, target, role)    # GTK; widgets are tor
 
 `opacity`, `x`, `y` and `scale` need no flag. Anything else must say `layout=True`, `shader=True`
 or `paint=True`, so its cost is visible at the call site.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Tokens
 
@@ -93,6 +107,8 @@ and update `design-system.json`; `test-window-motion.py` fails otherwise.
 
 No curve or spring overshoots. A launching dock icon bounces until its window appears, as in macOS. Icons play a short one-shot animation on hover, check and arrival (CSS keyframes, GTK3 only); nothing animates while idle.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Behaviour
 
 - **Delta time:** `dt` is clamped to 33 ms, so a hitch never skips motion past its path.
@@ -103,11 +119,15 @@ No curve or spring overshoots. A launching dock icon bounces until its window ap
   motion jumps and chrome runs twice as fast. 60 good frames restore one level.
 - **Settings:** Animations off or software rendering: no motion. Reduce motion: short fades only.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Debugging
 
 Start a shell process with `MEOWOS_MOTION_DEBUG=1`, then `kill -USR2 <pid>` to print active
 animations by role and lane, frames, dropped, deferred, errors and spring settle times. With it on,
 `motion.driver().scheduler.inspector.at(t)` returns the recorded values at time `t`.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Removal of the old system
 
@@ -128,6 +148,8 @@ Rollback: the work is in the commits titled `Motion ...`; `git revert` them newe
 Before release: build both ISOs, then on real hardware check open, close, minimise, Alt+Tab,
 popups, login, Reduce motion and Animations off, at 60 Hz and a higher refresh rate.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Tests
 
 | Case | Where |
@@ -138,6 +160,8 @@ popups, login, Reduce motion and Animations off, at 60 Hz and a higher refresh r
 | 2 s hitch, sustained low fps, 30 Hz and 144 Hz screens | core |
 | Destroy mid-animation: no callbacks, sources or references | core, gtk |
 | Reduce motion, off, software rendering | core, gtk, test-power |
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Limits
 
@@ -152,16 +176,26 @@ popups, login, Reduce motion and Animations off, at 60 Hz and a higher refresh r
 - The inspector has no on-screen view.
 - Not measured on real hardware.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Window zoom (maximise, restore down, snap)
 
 Uses picom's `geometry` trigger. `build/common/picom-zoom-jump.patch` fires it only when width or height jumps by 96px or more, so dragging and interactive resizing are never animated. Minimise narrows ahead of its height for a genie-like shape.
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Frame cost while animating
 
 `build/common/picom-motion-blur.patch` turns background blur off under a normal or dialog window while it is animating; it returns when the window settles. A translucent window would otherwise have its whole area blurred again on every frame. Measured on a software GL renderer (2 cores, 1920x1080): with "All apps" glass, maximise/restore went from 56-61 to 79-80 frames in the same run; with the default glass coverage the difference was within noise. Not yet measured on a real GPU.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Measuring on a real machine (`meowos-perf`)
 
 Run `meowos-perf` in the desktop and leave the mouse alone for about three minutes. It drags, maximises and minimises its own window under the settings in use and under trial settings (frame pacing, vsync, egl, xrender, no blur), then writes `~/meowos-perf-report.txt` and puts the compositor back. `--quick` measures only the settings in use. Frame times come from `build/common/picom-framelog.patch`, which writes nothing unless `MEOWOS_FRAMELOG` is set; on an image built before that patch the report says "no frame data".
 
 Performance work is decided from these reports: a change stays only if it improves them on real hardware by more than the difference between the two "settings in use" runs.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>

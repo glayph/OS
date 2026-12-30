@@ -1,8 +1,16 @@
-# Meow OS Theme Audit and Fixes
+<a id="top"></a>
+
+<p align="center"><img src="assets/theme.svg" alt="Meow OS Theme Audit and Fixes" width="100%"/></p>
+
+<p align="center"><a href="../README.md"><b>🏠 Home</b></a> · <a href="ANIMATION-SYSTEM.md"><b>🎞️ Animation</b></a> · <a href="ANIMATION-SNAP-ASSIST.md"><b>🪟 Snap Assist</b></a> · <a href="UI-DESIGN-SYSTEM.md"><b>🎨 UI System</b></a> · <a href="THEME-AUDIT-FIXES.md"><b>🌗 Theme Audit</b></a> · <a href="PERFORMANCE-AUDIT.md"><b>📈 Perf Audit</b></a> · <a href="FIX-PLAN.md"><b>🛠️ Fix Plan</b></a> · <a href="redesign/create-big-plan.md"><b>✨ Redesign</b></a></p>
+
+# 🌗 Meow OS Theme Audit and Fixes
 
 **Scope:** shared Light/Dark palette, Glass Hybrid and Neumorphic Hybrid materials, generated GTK 3/GTK 4 styles, Dock, Settings, login greeter, Qt integration, and XFWM window decorations.
 
 **Baseline:** `main` at `3848b8a435d87a8124cd4b9e115518da2b38383c`.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Findings and repairs
 
@@ -17,6 +25,8 @@
 | P2 | XFWM titlebar layout was inconsistent (`CHM|` versus documented `CHM|O`). | Windows using the runtime XFWM settings could lose the right-side menu button even though generated themes and design tokens declared it. | Runtime settings now use the same `CHM|O` layout as the design tokens and both Light/Dark XFWM themes. |
 | P1 | Login greeter pinned the GTK theme to Dark. | Users selecting Light mode could still see a dark greeter before login, unlike the desktop theme. | Greeter now uses the neutral GTK theme and applies the matching GTK dark preference and shared palette at runtime. |
 
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
 ## Verification
 
 The following repository checks pass in the available Linux test environment:
@@ -29,3 +39,7 @@ The following repository checks pass in the available Linux test environment:
 The generation integration test exercises Light/Dark × Glass/Neumorphic (four combinations), checks GTK 3 and GTK 4 output, verifies v1-to-v2 cache regeneration, and checks a saturated green accent's foreground.
 
 The build test runner reports `shellcheck` skipped because it is not installed, and package-name validation skipped because `pacman` is not available on the host. A real GTK/Qt display session, actual screenshot comparison, and physical multi-monitor validation were not available; generated CSS and source-level integration are tested, but those runtime visuals remain unverified.
+
+<p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>

@@ -1,6 +1,14 @@
-# Meow OS "Aurora Glass" Redesign: A to Z প্ল্যান
+<a id="top"></a>
+
+<p align="center"><img src="../assets/redesign.svg" alt="Meow OS Aurora Glass Redesign: A to Z প্ল্যান" width="100%"/></p>
+
+<p align="center"><a href="../../README.md"><b>🏠 Home</b></a> · <a href="../ANIMATION-SYSTEM.md"><b>🎞️ Animation</b></a> · <a href="../ANIMATION-SNAP-ASSIST.md"><b>🪟 Snap Assist</b></a> · <a href="../UI-DESIGN-SYSTEM.md"><b>🎨 UI System</b></a> · <a href="../THEME-AUDIT-FIXES.md"><b>🌗 Theme Audit</b></a> · <a href="../PERFORMANCE-AUDIT.md"><b>📈 Perf Audit</b></a> · <a href="../FIX-PLAN.md"><b>🛠️ Fix Plan</b></a> · <a href="create-big-plan.md"><b>✨ Redesign</b></a></p>
+
+# ✨ Meow OS "Aurora Glass" Redesign: A to Z প্ল্যান
 
 Repo: `glayph/OS`, branch `main`
+
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
 
 ## ০. বর্তমান অবস্থা
 
@@ -13,6 +21,8 @@ Repo: `glayph/OS`, branch `main`
 | বর্তমান ডিজাইন | monochrome, "Meow OS 3.0" design system |
 | Size target | `SIZE-BUDGET.md`-এ ৫০০ MB-এর নিচে, Ubuntu ISO তা ছাড়িয়ে গেছে |
 
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
+
 ## ১. লক্ষ্য ও নিয়ম
 
 - **লুক:** frosted glass, হালকা gloss, গভীরতা, মসৃণ motion।
@@ -21,6 +31,8 @@ Repo: `glayph/OS`, branch `main`
 - **পড়তে পারা আগে:** লেখার contrast অন্তত 4.5:1।
 - **দুর্বল হার্ডওয়্যার:** blur ও animation বন্ধ করা যাবে।
 - **ভাষা:** ইংরেজি ও বাংলা দুই লেখাই ঠিকমতো দেখাবে।
+
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
 
 ## ২. Design system
 
@@ -75,6 +87,8 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 | Maximize, tile | 220 ms | geometry |
 | Notification | 260 ms | পাশ থেকে slide |
 | Lock screen প্রবেশ | 450 ms | fade + ওপরে ওঠা |
+
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
 
 ## ৩. ধাপে ধাপে কাজ
 
@@ -248,6 +262,8 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 - তিন profile-এ RAM, idle CPU ও ISO size মাপা।
 - `README.md`, `PERFORMANCE.md`, `SIZE-BUDGET.md` হালনাগাদ।
 
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
+
 ## ৪. কাজের ক্রম ও নির্ভরতা
 
 ```
@@ -260,6 +276,8 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 
 প্রতিটি ধাপ আলাদা commit হবে। Push করা হবে শুধু আপনি বললে। `main`-এ push করলে GitHub Actions ISO বিল্ড করে release প্রকাশ করে।
 
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
+
 ## ৫. ঝুঁকি
 
 | ঝুঁকি | সমাধান |
@@ -271,6 +289,8 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 | কন্টেইনারে GPU নেই | মসৃণতা আসল হার্ডওয়্যারে আপনাকে যাচাই করতে হবে |
 | অস্থায়ী কন্টেইনার | কাজ হারানো এড়াতে patch ফাইল দেওয়া বা branch push |
 
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
+
 ## ৬. আপনার সিদ্ধান্ত দরকার
 
 1. Accent: violet-cyan, নাকি অন্য রং?
@@ -279,3 +299,7 @@ Gloss থাকবে শুধু panel, menu, card ও button-এ। লেখ
 4. "Glossix" বলতে যা বোঝাচ্ছেন তার reference ছবি আছে?
 
 উত্তর না দিলে ধরে নেব violet-cyan, dark, আগে Ubuntu।
+
+<p align="center"><img src="../assets/divider.svg" alt="" width="100%"/></p>
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>
