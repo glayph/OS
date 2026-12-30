@@ -290,4 +290,6 @@ if __name__ == '__main__':
     window = Installer(sys.argv[1])
     window.connect('destroy', Gtk.main_quit)
     window.show_all()
+    # Otherwise the selectable status text takes first focus and shows a text cursor.
+    window.close_button.grab_focus()
     Gtk.main()
