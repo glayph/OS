@@ -237,6 +237,9 @@ def css(dark):
     .cs .side list row:selected {{ background: {selected}; border: none; box-shadow: inset 3px 0 0 {accent}; }}
     .cs .side list row:selected label {{ font-weight: 600; }}
     .cs .side list row:focus {{ background: alpha({fg}, 0.09); }}
+    .cs .side.short list row {{ padding: 3px 12px; margin: 1px 10px; }}
+    .cs .side.short button.profile {{ padding: 4px 10px; margin: 4px 8px 2px; }}
+    .cs .side.short .side-search {{ margin: 2px 12px 6px; }}
     .cs .side.mini list row {{ padding: 5px 2px; margin: 1px 6px; }}
     .cs .side.mini list row:selected {{ box-shadow: inset 2px 0 0 {accent}; }}
     .cs .card.flash {{ box-shadow: 0 0 0 2px {accent}; }}
@@ -2606,7 +2609,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title='Settings')
         self._destroyed = False
         self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
-        width, height = fit_window_size(Gdk.Screen.get_default(), 1080, 720)
+        width, height = fit_window_size(Gdk.Screen.get_default(), 1080, 720, vertical_padding=80)
         self.set_default_size(width, height)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.compact = None
@@ -2789,6 +2792,10 @@ class Window(Gtk.ApplicationWindow):
         self.show_page(current)
 
     def _on_size_allocate(self, _widget, allocation):
+        short = allocation.height < 520
+        if short != getattr(self, '_short', False):
+            self._short = short
+            GLib.idle_add(lambda: not self._destroyed and self.show_sidebar() and False)
         self._apply_layout(allocation.width)
 
     def _apply_layout(self, width):
@@ -2820,6 +2827,8 @@ class Window(Gtk.ApplicationWindow):
         self.sidebar.set_size_request(MINI_SIDEBAR if small else max(208, min(224, sidebar_width(width))), -1)
         context = self.sidebar.get_style_context()
         context.add_class('mini') if small else context.remove_class('mini')
+        # A short screen keeps every page name visible instead of scrolling the last one away.
+        context.add_class('short') if getattr(self, '_short', False) else context.remove_class('short')
         self.search.set_visible(not small)
         self.toggle.set_visible(not self.compact)     # a narrow window has no room to expand
         self.toggle.set_halign(Gtk.Align.CENTER if small else Gtk.Align.START)

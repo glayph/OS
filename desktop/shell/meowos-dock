@@ -3436,7 +3436,7 @@ class Desktop:
         quick = Gtk.Box(spacing=4)
         box.add(quick)
         for icon, tip, action in (('folder-new-symbolic', 'New folder', self.new_folder),
-                                  ('utilities-terminal-symbolic', 'Terminal', start('xfce4-terminal', '--working-directory', home)),
+                                  ('utilities-terminal-symbolic', 'Terminal', start('meowos-app', 'terminal', home)),
                                   ('system-file-manager-symbolic', 'Files', start('rustyfiles', home)),
                                   ('view-refresh-symbolic', 'Refresh', self.refresh)):
             button(icon, '', action, quick).set_tooltip_text(tip)
@@ -3458,7 +3458,7 @@ class Desktop:
             GLib.idle_add(fit)
             arrow.set_from_icon_name('pan-down-symbolic' if open_ else 'pan-end-symbolic', Gtk.IconSize.MENU)
 
-        button('utilities-terminal-symbolic', 'Open terminal here', start('xfce4-terminal', '--working-directory', home))
+        button('utilities-terminal-symbolic', 'Open terminal here', start('meowos-app', 'terminal', home))
         button('dialog-password-symbolic', 'Root terminal', start('xfce4-terminal', '--title=Root', '-x', 'sudo', '-i'))
         button('utilities-system-monitor-symbolic', 'Running processes', start('xfce4-terminal', '-x', 'top'))
         box.add(Gtk.Separator())

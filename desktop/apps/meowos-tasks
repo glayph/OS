@@ -18,6 +18,7 @@ CSS = b"""
 .side { padding: 10px 8px; background: alpha(@theme_fg_color, 0.04); }
 .side row { border-radius: 8px; padding: 10px 14px; margin: 2px 0; }
 .side row:selected { background: alpha(@theme_selected_bg_color, 0.16); box-shadow: inset 3px 0 0 @theme_selected_bg_color; }
+.side row:selected label, .side row:selected image { color: @theme_fg_color; }
 .side row:selected label { font-weight: 600; }
 .side list { background: transparent; }
 .main { padding: 16px 18px; }
@@ -418,7 +419,7 @@ class Performance(Gtk.Box):
 class TaskManager(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title='Task Manager')
-        initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 820, 540)
+        initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 820, 540, vertical_padding=80)
         self.set_default_size(initial_width, initial_height)
         self.compact = None
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -434,7 +435,7 @@ class TaskManager(Gtk.ApplicationWindow):
         side = Gtk.ListBox()
         self.navigation = []
         for name, label, icon, page in (('processes', 'Processes', 'view-list-symbolic', self.processes),
-                                        ('performance', 'Performance', 'utilities-system-monitor-symbolic', self.performance)):
+                                        ('performance', 'Performance', 'power-profile-performance-symbolic', self.performance)):
             page.get_style_context().add_class('main')
             self.stack.add_named(page, name)
             row = Gtk.ListBoxRow()
