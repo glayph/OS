@@ -25,6 +25,10 @@ assert 'triggers = [ "geometry" ]' in picom and "ANIMATION_TRIGGER_GEOMETRY" in 
 assert "width - win_ctx.width_before) < 96" in zoom_patch
 assert "picom-zoom-jump.patch" in (ROOT / "build/common/desktop.sh").read_text(encoding="utf-8")
 assert "meowos-snap-assist" in picom and "animations = ();" in picom
+# No blur under an app window while it animates (it would be redrawn over the whole window each frame).
+blur_patch = (ROOT / "build/common/picom-motion-blur.patch").read_text(encoding="utf-8")
+assert "running_animation_instance != NULL" in blur_patch and "blur_opacity = 0" in blur_patch
+assert "picom-motion-blur.patch" in (ROOT / "build/common/desktop.sh").read_text(encoding="utf-8")
 
 assert "_MEOWOS_DOCK_TARGET" in patch
 assert "window-dock-target-x" in patch and "window-dock-target-y" in patch

@@ -155,3 +155,7 @@ popups, login, Reduce motion and Animations off, at 60 Hz and a higher refresh r
 ## Window zoom (maximise, restore down, snap)
 
 Uses picom's `geometry` trigger. `build/common/picom-zoom-jump.patch` fires it only when width or height jumps by 96px or more, so dragging and interactive resizing are never animated. Minimise narrows ahead of its height for a genie-like shape.
+
+## Frame cost while animating
+
+`build/common/picom-motion-blur.patch` turns background blur off under a normal or dialog window while it is animating; it returns when the window settles. A translucent window would otherwise have its whole area blurred again on every frame. Measured on a software GL renderer (2 cores, 1920x1080): with "All apps" glass, maximise/restore went from 56-61 to 79-80 frames in the same run; with the default glass coverage the difference was within noise. Not yet measured on a real GPU.

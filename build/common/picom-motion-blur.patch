@@ -1,0 +1,15 @@
+--- a/src/renderer/layout.c	2026-12-30 14:07:11.238864933 +0600
++++ b/src/renderer/layout.c	2026-12-30 14:07:11.240001664 +0600
+@@ -95,6 +95,12 @@
+ 
+ 	out_layer->opacity = (float)win_animatable_get(w, WIN_SCRIPT_OPACITY);
+ 	out_layer->blur_opacity = (float)win_animatable_get(w, WIN_SCRIPT_BLUR_OPACITY);
++	// A fading window is translucent, so its whole area would be blurred again on every
++	// frame of the animation. That costs more than everything else in the frame.
++	if (w->running_animation_instance != NULL &&
++	    (w->window_types & ((1 << WINTYPE_NORMAL) | (1 << WINTYPE_DIALOG))) != 0) {
++		out_layer->blur_opacity = 0;
++	}
+ 	out_layer->shadow_opacity = (float)(win_animatable_get(w, WIN_SCRIPT_SHADOW_OPACITY) *
+ 	                                    w->shadow_opacity * w->frame_opacity);
+ 	double strength = win_options(w).shadow_strength;
