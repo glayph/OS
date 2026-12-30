@@ -47,14 +47,17 @@ def to_dock(trigger, role, start, end, opacity):
 
 
 def windows():
+    # picom hands a variable over by name when one animation interrupts another. Open and close
+    # both use var-shrink (how much smaller than full size), so a window closed while opening
+    # carries on from the size it has. Hide and show share var-p (0 window, 1 Dock) the same way.
     opening = f'''      {{ triggers = [ "open" ];
-        var-p = {{ curve = "{c('window.open')}"; duration = {s('window.open')}; start = 0; end = 1; }};
-{centre('0.97 + 0.03 * var-p')}
+        var-shrink = {{ curve = "{c('window.open')}"; duration = {s('window.open')}; start = 0.03; end = 0; }};
+{centre('1 - var-shrink')}
         opacity = {{ duration = {s('window.open', 0.75)}; start = 0; end = "window-raw-opacity"; }};
         shadow-opacity = "opacity"; }}'''
     closing = f'''      {{ triggers = [ "close" ];
-        var-p = {{ curve = "{bezier_css(IN)}"; duration = {s('window.close')}; start = 0; end = 1; }};
-{centre('1 - 0.06 * var-p')}
+        var-shrink = {{ curve = "{bezier_css(IN)}"; duration = {s('window.close')}; start = 0; end = 0.06; }};
+{centre('1 - var-shrink')}
         opacity = {{ duration = {s('window.close')}; start = "window-raw-opacity-before"; end = 0; }};
         shadow-opacity = "opacity"; }}'''
     hide = to_dock('hide', 'window.minimize', 0, 1,

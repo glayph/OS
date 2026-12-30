@@ -140,11 +140,13 @@ popups, login, Reduce motion and Animations off, at 60 Hz and a higher refresh r
 
 ## Limits
 
-- Window animations belong to picom: no springs or velocity handoff there.
-- `workspace.switch` is defined but unused: xfwm4 has no workspace slide.
+- Window animations belong to picom: an interrupted one keeps its position (shared variables), but
+  not its speed, and picom has curves only, no springs.
+- `workspace.switch` slides a picture of the old desktop (Ctrl+Super+Left/Right). Desktop changes made
+  any other way are instant.
 - No shell gesture uses `gesture.settle` yet; the velocity handoff is tested only in the engine.
-- The governor does not lower blur or shadows. That would mean restarting picom, and the project
-  rule is that load and power modes never change what is drawn.
+- At governor level 2 the Dock flags windows `_MEOWOS_LOWFX`: picom drops their blur and shadow until
+  frames recover or 30 s pass. It only measures while the shell animates.
 - `low_power` exists in the scheduler but Battery Saver does not set it, for the same reason.
 - The inspector has no on-screen view.
 - Not measured on real hardware.

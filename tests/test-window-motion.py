@@ -58,6 +58,9 @@ assert windows.count("seat.grab(win.get_window()") == 1 and windows.count("grab_
 import subprocess
 import sys
 subprocess.run([sys.executable, str(ROOT / "desktop/animations/generate_motion.py"), "--check"], check=True)
+# Interrupting keeps the window where it is: each pair hands over one variable with one meaning.
+picom_conf = (ROOT / "desktop/animations/picom.conf").read_text(encoding="utf-8")
+assert picom_conf.count("var-shrink = {") == 2 and picom_conf.count("var-p = {") == 2
 sys.path.insert(0, str(ROOT / "desktop/lib"))
 from meowos_tokens import TOKENS, seconds
 motion = design["motion"]
