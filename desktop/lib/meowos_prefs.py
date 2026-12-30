@@ -39,7 +39,7 @@ CORNER_SCALE = {'round': 1.0, 'soft': 0.5, 'square': 0.0}
 THEME_FILES = {
     'mode': r'light|dark|auto',
     'accent': r'#[0-9a-fA-F]{6}',
-    'surface-style': r'glass-hybrid|neu-hybrid',
+    'surface-style': r'glass-hybrid|neu-hybrid|retro',
     'scale': r'auto|100|110|125|150|175|200',
     'cursor-size': r'24|32|48',
     'window-buttons': r'left|right',

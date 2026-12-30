@@ -2042,7 +2042,8 @@ def personalize():
         row('Reduce motion', toggle('reduced_motion')))
     look = expander(
         'Style',
-        row('Surface style', dropdown([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid')],
+        row('Surface style', dropdown([('glass-hybrid', 'Glass Hybrid'), ('neu-hybrid', 'Neumorphic Hybrid'),
+                                       ('retro', 'Retro')],
                                       read('surface-style', 'glass-hybrid'),
                                       lambda v: debounced_spawn('theme-style', ('meowos-theme', 'style',
                                                                 'glass' if v == 'glass-hybrid' else 'neu')))),

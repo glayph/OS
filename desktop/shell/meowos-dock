@@ -196,13 +196,13 @@ def mode(reread=False):
     return _MODE_CACHE
 
 
-def surface_style():
+def surface_style(reread=False):
     global _SURFACE_STYLE_CACHE
-    if _SURFACE_STYLE_CACHE is None:
+    if reread or _SURFACE_STYLE_CACHE is None:
         try:
             with open(os.path.join(CONF, 'surface-style'), encoding='utf-8') as f:
                 value = f.read().strip()
-            _SURFACE_STYLE_CACHE = 'neu-hybrid' if value == 'neu-hybrid' else 'glass-hybrid'
+            _SURFACE_STYLE_CACHE = value if value in ('neu-hybrid', 'retro') else 'glass-hybrid'
         except OSError:
             _SURFACE_STYLE_CACHE = 'glass-hybrid'
     return _SURFACE_STYLE_CACHE
@@ -430,6 +430,16 @@ def css(current):
     scale = prefs.CORNER_SCALE[chosen['corners']]
     if scale != 1:
         css_text = re.sub(r'border-radius: (\d+)px', lambda m: f'border-radius: {round(int(m[1]) * scale)}px', css_text)
+    if surface == 'retro':
+        css_text = re.sub(r'border-radius: (\d+)px', lambda m: f'border-radius: {min(int(m[1]), 6)}px', css_text)
+        css_text += f"""
+    .retro .cos-dock, .retro .cos-start, .retro .cos-panel, .retro .cos-menu, .retro .cos-context,
+    .retro .cos-card {{ border-radius: 6px; border: 1px solid rgba(0,0,0,0.55);
+        background-image: linear-gradient(to bottom, rgb({top}), rgb({base}));
+        box-shadow: inset 0 1px rgba(255,255,255,0.10); }}
+    .retro button {{ border-radius: 4px; }}
+    .retro button:active, .retro button:checked {{ box-shadow: inset 0 2px 3px rgba(0,0,0,0.35); }}
+    """
     return css_text.encode()
 
 
@@ -473,6 +483,8 @@ def clip_to_glass(window, *_):
         style = widget.get_style_context()
         for name, radius in GLASS.items():
             if style.has_class(name):
+                if surface_style() == 'retro':
+                    radius = min(radius, 6)       # match the tight corners drawn by css()
                 radius = round(radius * scale)
                 a = widget.get_allocation()
                 if a.width <= 0 or a.height <= 0:
@@ -609,7 +621,7 @@ def transparent(window):
     if visual and screen.is_composited():
         window.set_visual(visual)
     window.get_style_context().add_class('cos')
-    window.get_style_context().add_class('neu-hybrid' if surface_style() == 'neu-hybrid' else 'glass-hybrid')
+    window.get_style_context().add_class(surface_style())
     window.connect('size-allocate', clip_to_glass)
     window.connect('style-updated', clip_to_glass)
 
@@ -1613,7 +1625,7 @@ class Dock:
         if name == 'applied':
             mode(reread=True)
         if name == 'surface-style':
-            surface_style()
+            surface_style(reread=True)
         if name == 'accent':
             accent(mode(), reread=True)
         if name == 'software-render':

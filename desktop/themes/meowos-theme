@@ -27,7 +27,7 @@ mode=light
 [[ -r $conf/mode ]] && IFS= read -r mode <"$conf/mode"
 surface_style=glass-hybrid
 [[ -r $conf/surface-style ]] && IFS= read -r surface_style <"$conf/surface-style"
-case $surface_style in glass-hybrid|neu-hybrid) ;; *) surface_style=glass-hybrid ;; esac
+case $surface_style in glass-hybrid|neu-hybrid|retro) ;; *) surface_style=glass-hybrid ;; esac
 walls=${MEOWOS_WALLPAPERS:-/usr/share/backgrounds/meowos}
 no_restart=0
 
@@ -78,7 +78,8 @@ case ${1:-apply} in
         case ${2:-} in
             glass|glass-hybrid) surface_style=glass-hybrid ;;
             neu|neu-hybrid) surface_style=neu-hybrid ;;
-            *) echo "usage: meowos-theme style glass|neu" >&2; exit 2 ;;
+            retro) surface_style=retro ;;
+            *) echo "usage: meowos-theme style glass|neu|retro" >&2; exit 2 ;;
         esac
         printf '%s\n' "$surface_style" >"$conf/surface-style"
         rm -f "$conf/applied"
@@ -245,6 +246,26 @@ button:hover, .button:hover { background-color: $bg_active; }
 button:active, button:checked, .button:active, .tile:checked { background-color: $bg_active; box-shadow: none; }
 textview, treeview.view, list, .view { background-color: $bg_surface; border: none; box-shadow: none; }
 entry { background-color: $bg_surface; border: 1px solid $border_subtle; box-shadow: none; }
+EOT
+)
+    elif [[ $surface_style == retro ]]; then
+        surface_style_css=$(cat <<EOT
+/* Retro: opaque 2010-era panels with a lit top edge, tight corners and buttons that press in. */
+headerbar, .titlebar, .cos-surface {
+  background-image: linear-gradient(to bottom, $bg_elevated, $bg_surface);
+  border: none; box-shadow: inset 0 1px alpha(white, 0.08), inset 0 -1px alpha(black, 0.45);
+}
+.page, .sidebar, .side, frame > border { box-shadow: none; }
+.card, .group, .module { border: 1px solid $border; border-radius: 4px; box-shadow: inset 0 1px alpha(white, 0.06); }
+button, .button { background-image: none;
+  background-color: $bg_hover; border: 1px solid alpha(black, 0.40); border-radius: 4px;
+  box-shadow: inset 0 1px alpha(white, 0.14), inset 0 -2px alpha(black, 0.18); }
+button:hover, .button:hover { background-color: $bg_active; }
+button:active, button:checked, .button:active, .tile:checked { background-image: none; background-color: $bg_active;
+  box-shadow: inset 0 2px 3px alpha(black, 0.35); }
+textview, treeview.view, list, .view { background-color: $bg_surface; border: none; box-shadow: none; }
+entry { background-color: $bg_surface; border: 1px solid alpha(black, 0.40); border-radius: 3px;
+  box-shadow: inset 0 1px 3px alpha(black, 0.30); }
 EOT
 )
     else

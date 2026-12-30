@@ -32,8 +32,8 @@ assert 'alpha(white, 0.32)' not in theme and 'alpha(white, 0.52)' not in theme
 assert 'python3 "$colors_helper" palette "$now"' in theme
 
 dock = (ROOT / 'desktop/shell/meowos-dock').read_text(encoding='utf-8')
-assert "def surface_style():" in dock
-assert "'neu-hybrid' if surface_style() == 'neu-hybrid' else 'glass-hybrid'" in dock
+assert "def surface_style(reread=False):" in dock and "surface_style(reread=True)" in dock
+assert "add_class(surface_style())" in dock and "value if value in ('neu-hybrid', 'retro') else 'glass-hybrid'" in dock
 assert "'surface-style'" in dock
 
 settings = (ROOT / 'desktop/shell/meowos-settings').read_text(encoding='utf-8')
