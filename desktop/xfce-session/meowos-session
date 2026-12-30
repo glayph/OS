@@ -50,8 +50,11 @@ done
 xset s off s noblank -dpms
 # Windows-style desktop keys. Set at login so that every install method has them.
 key() { set_shortcut "/xfwm4/custom/$1" "$2"; }
-key '<Primary><Super>Left' left_workspace_key
-key '<Primary><Super>Right' right_workspace_key
+# Switching goes through the shell, which slides between desktops.
+for side in Left Right; do
+    xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/<Primary><Super>$side" -r 2>/dev/null
+    set_shortcut "/commands/custom/<Primary><Super>$side" "meowos-dock --desktop-${side,,}"
+done
 key '<Primary><Shift><Super>Left' move_window_left_workspace_key
 key '<Primary><Shift><Super>Right' move_window_right_workspace_key
 

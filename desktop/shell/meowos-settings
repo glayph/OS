@@ -25,6 +25,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 import meowos_network as netctl  # noqa: E402
+import meowos_motion_gtk as motion  # noqa: E402
 from meowos_tokens import TOKENS  # noqa: E402
 from meowos_network import check_connectivity  # noqa: E402
 from meowos_colors import best_foreground, palette_for  # noqa: E402
@@ -1106,17 +1107,13 @@ def play_icon(image, name, size=26):
     def animate(frames):
         if not frames or image._run != run_id:
             return
-        pending = iter(frames)
 
-        def step():
-            frame = next(pending, None)
-            if frame is None or image._run != run_id:
-                return False
-            image.set_from_pixbuf(frame)
-            return True
+        def show(position):
+            if image._run == run_id:
+                image.set_from_pixbuf(frames[min(len(frames) - 1, int(position))])
 
-        step()
-        GLib.timeout_add(16, step)
+        motion.driver().cancel(image, 'frame')
+        motion.animate(image, 'frame', len(frames) - 1, 'icon.play', show, start=0, paint=True)
 
     if key in ICON_FRAME_CACHE:
         animate(ICON_FRAME_CACHE[key])

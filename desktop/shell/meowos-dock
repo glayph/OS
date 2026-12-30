@@ -16,7 +16,7 @@ import threading
 import time
 
 ACTIONS = ('menu', 'control', 'tiles', 'customize', 'desktop-menu', 'screenshot',
-           'snap-left', 'snap-right', 'snap-up', 'snap-down')
+           'snap-left', 'snap-right', 'snap-up', 'snap-down', 'desktop-left', 'desktop-right')
 
 
 def forward(arguments):
@@ -945,6 +945,99 @@ def all_apps():
     return found
 
 
+class WorkspaceSlide:
+    """Desktop switching with motion: a picture of the old desktop slides off the new one.
+
+    xfwm4 switches at once and has no animation, so the shell takes the picture first, covers the
+    work area with it, switches underneath and moves only that picture. Bars stay where they are.
+    """
+
+    def __init__(self, screen, work_area):
+        self.screen = screen
+        self.work_area = work_area
+        self.covers = []               # (window, server-side picture, width)
+        self.offset = 0.0
+        self.pending = 0
+
+    def go(self, step):
+        current = self.screen.get_active_workspace()
+        if current is None:
+            return
+        target = self.screen.get_workspace(current.get_number() + step) if current.get_number() + step >= 0 else None
+        if target is None:
+            return
+        stamp = Gtk.get_current_event_time()     # 0 (CurrentTime) from a keyboard shortcut
+        running = bool(self.covers)
+        self.finish()
+        composited = Gdk.Screen.get_default().is_composited()
+        if running or not composited or not shell_motion() or settings()['reduced_motion']:
+            target.activate(stamp)             # a second press means: hurry
+            return
+        display = Gdk.Display.get_default()
+        root = Gdk.get_default_root_window()
+        for index in range(display.get_n_monitors()):
+            area = self.work_area(display.get_monitor(index).get_geometry())
+            picture = Gdk.pixbuf_get_from_window(root, area.x, area.y, area.width, area.height)
+            if picture is not None:
+                self.covers.append(self.cover(area, picture))
+        if not self.covers:
+            target.activate(stamp)
+            return
+
+        def switch():
+            self.pending = 0
+            target.activate(stamp)
+            widest = max(width for _win, _picture, width in self.covers)
+            motion.animate(self.covers[0][0], 'x', -step * widest, 'workspace.switch', self.move,
+                           start=0, done=self.finish)
+            return False
+
+        self.pending = GLib.timeout_add(32, switch)     # after the cover is on screen
+
+    def cover(self, area, picture):
+        window = Gtk.Window(type=Gtk.WindowType.POPUP)
+        window.set_title('meowos-workspace')
+        window.set_app_paintable(True)
+        visual = window.get_screen().get_rgba_visual()
+        if visual:
+            window.set_visual(visual)
+        window.realize()
+        surface = Gdk.cairo_surface_create_from_pixbuf(picture, 1, window.get_window())
+        window.get_window().input_shape_combine_region(cairo.Region(), 0, 0)
+
+        def draw(_widget, cr):
+            cr.set_operator(cairo.OPERATOR_SOURCE)
+            cr.set_source_rgba(0, 0, 0, 0)
+            cr.paint()
+            cr.set_source_surface(surface, round(self.offset), 0)
+            cr.rectangle(round(self.offset), 0, area.width, area.height)
+            cr.fill()
+            return True
+
+        window.connect('draw', draw)
+        window.move(area.x, area.y)
+        window.resize(area.width, area.height)
+        window.show_all()
+        return window, surface, area.width
+
+    def move(self, offset):
+        self.offset = offset
+        for window, _surface, _width in self.covers:
+            if window.get_window() is not None:
+                window.get_window().raise_()     # xfwm4 restacks its windows while switching
+            window.queue_draw()
+
+    def finish(self):
+        if self.pending:
+            GLib.source_remove(self.pending)
+            self.pending = 0
+        covers, self.covers = self.covers, []
+        for window, _surface, _width in covers:
+            motion.driver().cancel(window)
+            window.destroy()
+        self.offset = 0.0
+
+
 class DockBar:
     """The dock and top bar of one monitor; apps, pins and previews are shared through Dock."""
 
@@ -1270,6 +1363,8 @@ class Dock:
         self.screen = Wnck.Screen.get_default()
         self.snap_assist = SnapAssist(self.work_area, self.offer_partner,
                                       lambda xid, on: self.target_publisher.flag(xid, '_MEOWOS_MOVING', on))
+        self.workspace_slide = WorkspaceSlide(self.screen, self.work_area)
+        motion.driver().on_low_effects = self.low_effects
         self.screen.force_update()
         self.screen.connect('window-opened', self.on_window_opened)
         self.screen.connect('window-closed', self.on_window_closed)
@@ -1611,6 +1706,11 @@ class Dock:
             window.connect('workspace-changed', lambda *_: self.queue()),
             window.connect('geometry-changed', self.on_window_geometry),
         )
+
+    def low_effects(self, on):
+        """While frames stay late, picom skips blur and shadow for application windows."""
+        for window in self.screen.get_windows():
+            self.target_publisher.flag(window.get_xid(), '_MEOWOS_LOWFX', on)
 
     def work_area(self, full):
         """The space between the top bar and the dock of the monitor with geometry `full`."""
@@ -3533,6 +3633,8 @@ class App(Gtk.Application):
             self.dock.toggle_menu()
         elif name == 'screenshot':
             take_screenshot()
+        elif name.startswith('desktop-') and name != 'desktop-menu':
+            self.dock.workspace_slide.go(-1 if name == 'desktop-left' else 1)
         elif name.startswith('snap-'):
             self.dock.snap_assist.key_snap(self.dock.screen.get_active_window(), name[5:])
         elif name == 'control':

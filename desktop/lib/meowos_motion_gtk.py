@@ -16,6 +16,7 @@ from meowos_motion import FULL, OFF, REDUCED, Scheduler  # noqa: E402
 
 FRAME_MS = 16
 WATCHDOG_MS = 70          # one-shot watchdog while a frame clock leads
+LOW_EFFECTS_S = 30       # try full effects again after this long
 STALL_US = 50000          # no frame for this long: the watchdog steps instead
 
 
@@ -71,6 +72,9 @@ class Driver:
         self._leader = None
         self._tick = self._timer = self._timer_ms = 0
         self._last = 0
+        self.on_low_effects = None        # called with True/False when frames stay late / recover
+        self._low = False
+        self._low_timer = 0
 
     # -- public ------------------------------------------------------------------------------
     def animate(self, owner, prop, target, role, update, **options):
@@ -99,6 +103,8 @@ class Driver:
 
     def shutdown(self):
         """Removes every source and handler."""
+        if self._low:
+            self._set_low(False)
         for animation_owner in self.scheduler.owners():
             self.scheduler.cancel_owner(animation_owner)
         self._stop()
@@ -170,7 +176,27 @@ class Driver:
         self._last = GLib.get_monotonic_time()
         more = self.scheduler.tick(stamp_us / 1e6, cadence)
         self._release_idle()
+        if self.scheduler.governor.level >= 2 and not self._low:
+            self._set_low(True)
+        elif self.scheduler.governor.level == 0 and self._low:
+            self._set_low(False)
         return more
+
+    def _set_low(self, low):
+        self._low = low
+        if self._low_timer:
+            GLib.source_remove(self._low_timer)
+            self._low_timer = 0
+        if low:                           # frames are only measured while something moves
+            self._low_timer = GLib.timeout_add_seconds(LOW_EFFECTS_S, self._restore_effects)
+        if self.on_low_effects:
+            self.on_low_effects(low)
+
+    def _restore_effects(self):
+        self._low_timer = 0
+        self.scheduler.governor.level = 0
+        self._set_low(False)
+        return False
 
     def _on_frame(self, widget, clock):
         if widget is not self._leader:

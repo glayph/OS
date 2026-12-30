@@ -63,6 +63,7 @@ TOKENS = _tokens(
     Token('greeter.error', 300, linear),
     Token('page.switch', 160, OUT, reduced='fade', lane=SURFACE),
     Token('reveal', 140, OUT, lane=SURFACE),
+    Token('icon.play', 300, linear, decorative=True),
     Token('control.press', 60, OUT),
     Token('control.release', 180, OUT),
 )

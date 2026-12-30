@@ -33,7 +33,7 @@ def blend(fg_hex, bg_hex, alpha):
 def check_timeout_16_budget():
     allowed_shell = {
         'meowos-dock': 1,       # SnapAssist.tick drag loop
-        'meowos-settings': 1,   # SVG icon frame animation
+        'meowos-settings': 0,
         'meowos_windows.py': 2, # grab retry + Switcher frame
     }
     shell_dir = ROOT / 'desktop/shell'
