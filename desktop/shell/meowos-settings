@@ -1325,8 +1325,22 @@ def theme_cards():
     return searchable(box, 'Theme', 'light dark automatic mode')
 
 
+def paint_in_use(cr, x, y):
+    """The tick on the wallpaper in use, the same as in the Wallpapers window."""
+    cr.new_path()
+    cr.arc(x, y, 9, 0, 6.2832)
+    cr.set_source_rgba(0, 0, 0, 0.65)
+    cr.fill()
+    cr.set_source_rgb(1, 1, 1)
+    cr.set_line_width(2)
+    cr.move_to(x - 4, y)
+    cr.line_to(x - 1, y + 3)
+    cr.line_to(x + 4.5, y - 3.5)
+    cr.stroke()
+
+
 def wallpaper_cards():
-    """The shipped wallpapers as thumbnails; the full picker stays one click away."""
+    """The shipped and added pictures as thumbnails; the full picker stays one click away."""
     outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
     styled(outer, 'item')
     head = Gtk.Box()
@@ -1336,28 +1350,42 @@ def wallpaper_cards():
     flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=8, row_spacing=8,
                        min_children_per_line=2, max_children_per_line=5, homogeneous=True)
     exts = ('.svg', '.png', '.jpg', '.jpeg', '.webp')
-    names = sorted(n for n in os.listdir(WALL_DIR)
-                   if n.lower().endswith(exts) and n != 'greeter.jpg') if os.path.isdir(WALL_DIR) else []
-    for name in names:
-        path = os.path.abspath(os.path.join(WALL_DIR, name))
+    library = os.path.join(GLib.get_user_data_dir(), 'meowos', 'wallpapers')
 
-        def draw(cr, w, h, path=path):
-            pixbuf = picture(path, w, h)
-            rounded(cr, 1.5, 1.5, w - 3, h - 3, 7)
-            if pixbuf:
-                Gdk.cairo_set_source_pixbuf(cr, pixbuf, -(pixbuf.get_width() - w) / 2,
-                                            -(pixbuf.get_height() - h) / 2)
-            cr.fill_preserve()
-            if current_wallpaper() == path:
-                paint_colour(cr, accent_colour())
-                cr.set_line_width(3)
-                cr.stroke()
-            cr.new_path()
-        label_name = os.path.splitext(name)[0].replace('-', ' ').title()
-        item = styled(Gtk.Button(tooltip_text=label_name), 'choice')
-        item.add(canvas(100, 62, draw))
-        item.connect('clicked', lambda _w, p=path: debounced_spawn('wallpaper', ('meowos-wallpaper', 'set', p)))
-        flow.add(item)
+    def pictures_in(folder):
+        if not os.path.isdir(folder):
+            return []
+        return [os.path.abspath(os.path.join(folder, n)) for n in sorted(os.listdir(folder))
+                if n.lower().endswith(exts) and n != 'greeter.jpg']
+
+    def fill(*_):
+        for child in flow.get_children():
+            child.destroy()
+        for key in [k for k in _pictures if k[0].startswith(library + os.sep)]:
+            del _pictures[key]              # a file may have been replaced under the same name
+        for path in pictures_in(WALL_DIR) + pictures_in(library):
+
+            def draw(cr, w, h, path=path):
+                pixbuf = picture(path, w, h)
+                rounded(cr, 1.5, 1.5, w - 3, h - 3, 7)
+                if pixbuf:
+                    Gdk.cairo_set_source_pixbuf(cr, pixbuf, -(pixbuf.get_width() - w) / 2,
+                                                -(pixbuf.get_height() - h) / 2)
+                cr.fill()
+                if current_wallpaper() == path and not os.path.exists(os.path.join(CONF, 'wallpaper-live')):
+                    paint_in_use(cr, 14, 14)
+            label_name = os.path.splitext(os.path.basename(path))[0].replace('-', ' ').title()
+            item = styled(Gtk.Button(tooltip_text=label_name), 'choice')
+            item.add(canvas(100, 62, draw))
+            item.connect('clicked', lambda _w, p=path: debounced_spawn('wallpaper', ('meowos-wallpaper', 'set', p)))
+            flow.add(item)
+        flow.show_all()
+
+    fill()
+    os.makedirs(library, exist_ok=True)
+    outer.library_watch = Gio.File.new_for_path(library).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+    outer.library_watch.connect('changed', fill)
+    outer.connect('destroy', lambda *_: outer.library_watch.cancel())
     outer.add(flow)
     return searchable(outer, 'Wallpaper', 'background picture')
 

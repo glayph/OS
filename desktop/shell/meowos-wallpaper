@@ -13,6 +13,7 @@ import filecmp
 import glob
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -97,7 +98,7 @@ def stop(forget=True):
                         pass
     except (OSError, ValueError):
         pass
-    for path in (PIDFILE, IPC_SOCKET):
+    for path in (PIDFILE, *glob.glob(IPC_SOCKET + '*')):
         try:
             os.unlink(path)
         except OSError:
@@ -211,6 +212,20 @@ def delete_wallpaper(path):
     return True
 
 
+def current_choice():
+    """(path, live) of the wallpaper that is in use, for the mark in the picker."""
+    live = _read_setting('wallpaper-live')
+    if live and os.path.isfile(live):
+        return live, True
+    mode = 'light' if _read_setting('applied') == 'light' else 'dark'
+    chosen = _read_setting('wallpaper.json')
+    if not (isinstance(chosen, str) and os.path.isfile(chosen)):
+        return os.path.join(WALLS, f'{mode}.svg'), False
+    # The Dock shows the variant of a light/dark pair that matches the theme.
+    paired = re.sub(r'-(light|dark)(\.\w+)$', lambda m: f'-{mode}{m[2]}', chosen)
+    return (paired if os.path.isfile(paired) else chosen), False
+
+
 def set_still(path):
     if not usable(os.path.abspath(path), False):
         notify(f'{os.path.basename(path)} is not a picture that can be shown')
@@ -249,12 +264,12 @@ def start_live(path):
     return True
 
 
-def _set_mpv_pause(player, paused, used_sigstop):
+def _set_mpv_pause(player, paused, used_sigstop, ipc):
     payload = (json.dumps({'command': ['set_property', 'pause', bool(paused)]}) + '\n').encode('utf-8')
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             sock.settimeout(0.25)
-            sock.connect(IPC_SOCKET)
+            sock.connect(ipc)
             sock.sendall(payload)
         used_sigstop[0] = False
         return True
@@ -268,15 +283,129 @@ def _set_mpv_pause(player, paused, used_sigstop):
         return False
 
 
-def _primary_monitor_geometry(display):
-    monitor = display.get_primary_monitor()
-    if monitor is None and display.get_n_monitors() > 0:
-        monitor = display.get_monitor(0)
-    return monitor.get_geometry() if monitor is not None else None
+def _monitor_geometries(display):
+    """One rectangle per distinct monitor; mirrored outputs share one."""
+    found = []
+    for number in range(display.get_n_monitors()):
+        geom = display.get_monitor(number).get_geometry()
+        rect = (geom.x, geom.y, geom.width, geom.height)
+        if rect not in found:
+            found.append(rect)
+    return found
+
+
+class LiveScreen:
+    """The video on one monitor: a desktop-level window with its own mpv inside."""
+
+    def __init__(self, path, rect, number):
+        self.ipc = f'{IPC_SOCKET}.{number}'
+        self.paused = False
+        self.used_sigstop = [False]
+        self.closed = False
+        self.player = None
+        self.rect = rect
+        self.window = Gtk.Window(title='meowos-live', decorated=False)
+        self.window.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
+        self.window.set_skip_taskbar_hint(True)
+        self.window.stick()
+        self.window.set_default_size(rect[2], rect[3])
+        area = Gtk.DrawingArea()
+        self.window.add(area)
+        self.window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.window.connect('button-press-event', self._click)
+        self.window.show_all()
+        self.place(rect)
+        gdk_window = area.get_window()
+        if not isinstance(gdk_window, GdkX11.X11Window):
+            self.window.destroy()
+            raise RuntimeError('X11 window required for live wallpaper embedding')
+        try:
+            os.unlink(self.ipc)
+        except OSError:
+            pass
+        self.player = subprocess.Popen(
+            [
+                'mpv',
+                f'--wid={gdk_window.get_xid()}',
+                f'--input-ipc-server={self.ipc}',
+                '--no-terminal',
+                '--loop-file=inf',
+                '--no-audio',
+                '--no-osc',
+                '--no-osd-bar',
+                '--no-input-default-bindings',
+                '--input-cursor=no',
+                '--panscan=1.0',
+                '--hwdec=auto-safe',
+                '--vo=gpu,xv,x11',          # the later ones serve machines without working OpenGL
+                '--scale=bilinear',
+                '--cscale=bilinear',
+                '--dscale=bilinear',
+                '--demuxer-max-bytes=16M',
+                '--demuxer-max-back-bytes=8M',
+                '--cache=no',
+                '--interpolation=no',
+                '--no-config',
+                '--really-quiet',
+                '--stop-screensaver=no',
+                '--',
+                path,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+    @staticmethod
+    def _click(_window, event):
+        if event.button == 3:
+            subprocess.Popen(
+                ['meowos-dock', '--desktop-menu'],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        return True
+
+    def place(self, rect):
+        self.rect = rect
+        self.window.resize(rect[2], rect[3])
+        self.window.move(rect[0], rect[1])
+
+    def xid(self):
+        return self.window.get_window().get_xid()
+
+    def remap(self):
+        self.window.hide()
+        self.window.show()
+        self.place(self.rect)
+
+    def covered_by(self, w):
+        x, y, width, height = self.rect
+        wx, wy, ww, wh = w.get_geometry()
+        return x <= wx + ww / 2 < x + width and y <= wy + wh / 2 < y + height
+
+    def set_paused(self, paused):
+        if paused != self.paused:
+            _set_mpv_pause(self.player, paused, self.used_sigstop, self.ipc)
+            self.paused = paused
+
+    def end(self):
+        """Ask the player to leave; the caller collects it."""
+        self.closed = True
+        if self.player.poll() is None:
+            if self.used_sigstop[0]:
+                try:
+                    self.player.send_signal(signal.SIGCONT)
+                except ProcessLookupError:
+                    pass
+            self.player.terminate()
+        self.window.destroy()
 
 
 def engine(path):
-    """Desktop-level window with mpv inside. Pauses while a window is maximized or fullscreen."""
+    """A live wallpaper on every monitor. Each one pauses while a window on its monitor is
+    maximized or fullscreen."""
     if not shutil.which('mpv'):
         print('meowos-wallpaper: mpv not found in PATH', file=sys.stderr)
         return
@@ -288,95 +417,12 @@ def engine(path):
         lock_fd.close()
         return
 
-    player = None
-    exited = [False]
-    used_sigstop = [False]
-    window = Gtk.Window(title='meowos-live', decorated=False)
-    window.set_type_hint(Gdk.WindowTypeHint.DESKTOP)
-    window.set_skip_taskbar_hint(True)
-    window.stick()
     display = Gdk.Display.get_default()
-
-    def apply_geometry(*_args):
-        geom = _primary_monitor_geometry(display)
-        if geom is not None:
-            window.resize(geom.width, geom.height)
-            window.move(geom.x, geom.y)
-
-    geom = _primary_monitor_geometry(display)
-    if geom is not None:
-        window.set_default_size(geom.width, geom.height)
-    area = Gtk.DrawingArea()
-    window.add(area)
-    window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
-
-    def click(_w, event):
-        if event.button == 3:
-            subprocess.Popen(
-                ['meowos-dock', '--desktop-menu'],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        return True
-
-    window.connect('button-press-event', click)
-    window.show_all()
-    apply_geometry()
-
-    gdk_window = area.get_window()
-    if not isinstance(gdk_window, GdkX11.X11Window):
-        print('meowos-wallpaper: X11 window required for live wallpaper embedding', file=sys.stderr)
-        lock_fd.close()
-        return
-    xid = gdk_window.get_xid()
-
-    screen = Gdk.Screen.get_default()
-    monitors_hid = screen.connect('monitors-changed', apply_geometry)
-    try:
-        if os.path.exists(IPC_SOCKET):
-            os.unlink(IPC_SOCKET)
-    except OSError:
-        pass
-
-    _write_pid_atomic(os.getpid())
-    player = subprocess.Popen(
-        [
-            'mpv',
-            f'--wid={xid}',
-            f'--input-ipc-server={IPC_SOCKET}',
-            '--no-terminal',
-            '--loop-file=inf',
-            '--no-audio',
-            '--no-osc',
-            '--no-osd-bar',
-            '--no-input-default-bindings',
-            '--input-cursor=no',
-            '--panscan=1.0',
-            '--hwdec=auto-safe',
-            '--vo=gpu,xv,x11',          # the later ones serve machines without working OpenGL
-            '--scale=bilinear',
-            '--cscale=bilinear',
-            '--dscale=bilinear',
-            '--demuxer-max-bytes=16M',
-            '--demuxer-max-back-bytes=8M',
-            '--cache=no',
-            '--interpolation=no',
-            '--no-config',
-            '--really-quiet',
-            '--stop-screensaver=no',
-            '--',
-            path,
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-
-    started = time.monotonic()
+    screens = []
+    started = [time.monotonic()]
     wnck = Wnck.Screen.get_default()
-    paused = [False]
     win_handlers = {}
+    _write_pid_atomic(os.getpid())
 
     def _is_eco_profile():
         try:
@@ -385,35 +431,40 @@ def engine(path):
         except OSError:
             return False
 
-    def _on_primary_monitor(w, primary_geom):
-        if primary_geom is None:
-            return True
-        wx, wy, ww, wh = w.get_geometry()
-        return (
-            wx < primary_geom.x + primary_geom.width
-            and wx + ww > primary_geom.x
-            and wy < primary_geom.y + primary_geom.height
-            and wy + wh > primary_geom.y
-        )
-
     def update_pause(*_args):
-        if exited[0]:
+        eco = _is_eco_profile()
+        space = wnck.get_active_workspace()
+        covering = [w for w in wnck.get_windows()
+                    if (w.is_maximized() or w.is_fullscreen())
+                    and not w.is_minimized()
+                    and (space is None or w.is_on_workspace(space))]
+        for screen in screens:
+            screen.set_paused(eco or any(screen.covered_by(w) for w in covering))
+
+    def on_player_exit(_pid, status, screen):
+        if screen.closed:
             return
-        if _is_eco_profile():
-            hidden = True
-        else:
-            space = wnck.get_active_workspace()
-            primary_geom = _primary_monitor_geometry(display)
-            hidden = any(
-                (w.is_maximized() or w.is_fullscreen())
-                and not w.is_minimized()
-                and (space is None or w.is_on_workspace(space))
-                and _on_primary_monitor(w, primary_geom)
-                for w in wnck.get_windows()
-            )
-        if hidden != paused[0]:
-            _set_mpv_pause(player, hidden, used_sigstop)
-            paused[0] = hidden
+        if status != 0 and time.monotonic() - started[0] < 10:
+            notify(f'{os.path.basename(path)} could not be played')
+            if _read_setting('wallpaper-live') == path:
+                os.remove(SAVED)
+        Gtk.main_quit()
+
+    def arrange(*_args):
+        rects = _monitor_geometries(display)
+        if len(rects) == len(screens):
+            for screen, rect in zip(screens, rects):
+                screen.place(rect)
+        else:                                       # a monitor came or went
+            for screen in screens:
+                screen.end()
+            screens.clear()
+            started[0] = time.monotonic()
+            for number, rect in enumerate(rects):
+                screen = LiveScreen(path, rect, number)
+                GLib.child_watch_add(GLib.PRIORITY_DEFAULT, screen.player.pid, on_player_exit, screen)
+                screens.append(screen)
+        update_pause()
 
     def on_window_opened(_screen, w):
         if w not in win_handlers:
@@ -431,20 +482,25 @@ def engine(path):
     remapped = [0.0]
 
     def stay_on_top(*_args):
-        # The Dock draws the still picture in a desktop window of its own; when it (re)starts, that
-        # window lands above this one and hides the video. xfwm4 ignores a raise within the desktop
-        # layer, but a window that is mapped again goes on top. mpv keeps drawing into the same XID.
-        desktops = [w.get_xid() for w in wnck.get_windows_stacked()
-                    if w.get_window_type() == Wnck.WindowType.DESKTOP]
-        if not desktops or desktops[-1] == window.get_window().get_xid():
-            return
-        if time.monotonic() - remapped[0] < 2:      # never fight another desktop window in a loop
+        # The Dock draws the still picture in desktop windows of its own; when it (re)starts, they
+        # land above these and hide the video. xfwm4 ignores a raise within the desktop layer, but a
+        # window that is mapped again goes on top. mpv keeps drawing into the same XID.
+        ours = {screen.xid() for screen in screens}
+        seen_ours = covered = False
+        for w in wnck.get_windows_stacked():
+            if w.get_window_type() != Wnck.WindowType.DESKTOP:
+                continue
+            if w.get_xid() in ours:
+                seen_ours = True
+            elif seen_ours:
+                covered = True
+        if not covered or time.monotonic() - remapped[0] < 2:    # never fight in a loop
             return
         remapped[0] = time.monotonic()
-        window.hide()
-        window.show()
-        apply_geometry()
+        for screen in screens:
+            screen.remap()
 
+    monitor_screen = Gdk.Screen.get_default()
     screen_hids = [
         wnck.connect('window-stacking-changed', stay_on_top),
         wnck.connect('window-opened', on_window_opened),
@@ -452,25 +508,21 @@ def engine(path):
         wnck.connect('active-workspace-changed', update_pause),
     ]
 
-    def on_player_exit(_pid, status):
-        exited[0] = True
-        if status != 0 and time.monotonic() - started < 10:
-            notify(f'{os.path.basename(path)} could not be played')
-            if _read_setting('wallpaper-live') == path:
-                os.remove(SAVED)
-        Gtk.main_quit()
-
     def quit_engine():
         Gtk.main_quit()
         return False
 
-    GLib.child_watch_add(GLib.PRIORITY_DEFAULT, player.pid, on_player_exit)
     GLib.unix_signal_add(GLib.PRIORITY_HIGH, signal.SIGTERM, quit_engine)
-    GLib.idle_add(update_pause)
+    monitors_hid = monitor_screen.connect('monitors-changed', arrange)
     try:
-        Gtk.main()
+        arrange()
+        GLib.idle_add(update_pause)
+        if screens:
+            Gtk.main()
+    except RuntimeError as problem:
+        print(f'meowos-wallpaper: {problem}', file=sys.stderr)
     finally:
-        screen.disconnect(monitors_hid)
+        monitor_screen.disconnect(monitors_hid)
         for hid in screen_hids:
             wnck.disconnect(hid)
         for w, hid in list(win_handlers.items()):
@@ -479,22 +531,18 @@ def engine(path):
             except TypeError:
                 pass
         win_handlers.clear()
-        if player is not None and not exited[0] and player.poll() is None:
-            if used_sigstop[0]:
-                try:
-                    player.send_signal(signal.SIGCONT)
-                except ProcessLookupError:
-                    pass
-            player.terminate()
+        for screen in screens:
+            screen.end()
+        for screen in screens:
             try:
-                player.wait(timeout=2)
+                screen.player.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                player.kill()
+                screen.player.kill()
                 try:
-                    player.wait(timeout=1)
+                    screen.player.wait(timeout=1)
                 except subprocess.TimeoutExpired:
                     pass
-        for fpath in (PIDFILE, IPC_SOCKET):
+        for fpath in (PIDFILE, *glob.glob(IPC_SOCKET + '*')):
             try:
                 os.unlink(fpath)
             except OSError:
@@ -517,6 +565,12 @@ def picker():
     notebook = Gtk.Notebook()
     thumb_jobs = []
     galleries = []
+    marks = []
+    style = Gtk.CssProvider()
+    style.load_from_data(b'.in-use { background: alpha(black, 0.65); color: white;'
+                         b' border-radius: 99px; padding: 4px; margin: 4px; }')
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style,
+                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     def fill(flow, patterns, is_live):
         for child in flow.get_children():
@@ -541,6 +595,14 @@ def picker():
                 remove.set_valign(Gtk.Align.START)
                 remove.connect('clicked', lambda _b, p=path: confirm_delete(p))
                 picture.add_overlay(remove)
+            mark = Gtk.Image.new_from_icon_name('object-select-symbolic', Gtk.IconSize.MENU)
+            mark.get_style_context().add_class('in-use')
+            mark.set_tooltip_text('In use')
+            mark.set_halign(Gtk.Align.START)
+            mark.set_valign(Gtk.Align.START)
+            mark.set_no_show_all(True)
+            picture.add_overlay(mark)
+            marks.append((path, is_live, mark))
             box.add(picture)
             thumb_jobs.append((thumbnail_path(path) if is_live else path, image))
             box.add(Gtk.Label(label=name.replace('-', ' ').title(), ellipsize=Pango.EllipsizeMode.END,
@@ -551,10 +613,17 @@ def picker():
             flow.add(child)
         flow.show_all()
 
+    def update_marks(*_args):
+        chosen = current_choice()
+        for path, is_live, mark in marks:
+            mark.set_visible((path, is_live) == chosen)
+
     def refresh():
         thumb_jobs.clear()
+        marks.clear()
         for flow, patterns, is_live in galleries:
             fill(flow, patterns, is_live)
+        update_marks()
         submit_thumbs()
 
     def confirm_delete(path):
@@ -583,7 +652,12 @@ def picker():
         bar = Gtk.Box(spacing=8, margin=8, halign=Gtk.Align.END)
 
         def choose(_b, a=action, live=is_live):
-            dialog = Gtk.FileChooserNative.new('Add a wallpaper', window, Gtk.FileChooserAction.OPEN, None, None)
+            dialog = Gtk.FileChooserDialog(title='Add a wallpaper', transient_for=window, modal=True,
+                                           action=Gtk.FileChooserAction.OPEN)
+            dialog.add_buttons('Cancel', Gtk.ResponseType.CANCEL, 'Add', Gtk.ResponseType.ACCEPT)
+            dialog.set_default_response(Gtk.ResponseType.ACCEPT)
+            # GTK restores a remembered size that can be taller than a 720p screen, buttons and all.
+            dialog.connect('map', lambda d: d.resize(680, 440))
             flt = Gtk.FileFilter()
             flt.set_name('Video and GIF files' if live else 'Image files')
             for suffix in (LIVE_TYPES if live else STILL_TYPES):
@@ -610,6 +684,10 @@ def picker():
         notebook.append_page(page, Gtk.Label(label=title))
     window.add(notebook)
     window.show_all()
+    os.makedirs(CONF, exist_ok=True)
+    # The choice can also change in Settings, a file manager or a terminal.
+    watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+    watch.connect('changed', update_marks)
 
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
     closed = [False]
