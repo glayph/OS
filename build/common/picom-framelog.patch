@@ -1,0 +1,21 @@
+--- a/src/picom.c	2026-12-30 14:40:11.064808423 +0600
++++ b/src/picom.c	2026-12-30 14:40:11.100035570 +0600
+@@ -1875,6 +1875,18 @@
+ 			    ps->o.inactive_dim_fixed, ps->o.max_brightness,
+ 			    ps->o.crop_shadow_to_monitor ? &ps->monitors : NULL,
+ 			    ps->shaders, &after_damage_us);
++			// meowos-perf: one timestamp per drawn frame, only when asked for.
++			const char *frame_log = getenv("MEOWOS_FRAMELOG");
++			if (frame_log != NULL) {
++				FILE *file = fopen(frame_log, "a");
++				if (file != NULL) {
++					struct timespec now;
++					clock_gettime(CLOCK_MONOTONIC, &now);
++					fprintf(file, "%lld\n",
++					        (long long)now.tv_sec * 1000000 + now.tv_nsec / 1000);
++					fclose(file);
++				}
++			}
+ 			if (!succeeded) {
+ 				log_fatal("Render failure");
+ 				abort();

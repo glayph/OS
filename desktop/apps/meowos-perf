@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Measures how smoothly this machine draws Meow OS, and which compositor setting suits it best.
+
+    meowos-perf            run every test (about 3 minutes; do not touch the mouse)
+    meowos-perf --quick    only the settings in use now (under 1 minute)
+
+It opens its own test window, drags, maximises and minimises it, and writes
+~/meowos-perf-report.txt. The compositor is restarted with trial settings while it runs and
+is put back afterwards. No settings file is changed.
+"""
+import argparse
+import math
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+TITLE = 'meowos-perf-window'
+IDLE_GAP_MS = 200          # a longer pause is the pause between two actions, not a slow frame
+REPORT = Path.home() / 'meowos-perf-report.txt'
+
+
+# --- numbers (no display needed: tests import these) ----------------------------------------
+def frame_stats(stamps_us):
+    """Frame rate and slow-frame figures from the compositor's frame timestamps."""
+    gaps = sorted((b - a) / 1000 for a, b in zip(stamps_us, stamps_us[1:]))
+    busy = [g for g in gaps if g <= IDLE_GAP_MS]
+    if len(busy) < 5:
+        return None
+
+    def at(share):
+        return busy[int(share * (len(busy) - 1))]
+    return {'frames': len(stamps_us), 'fps': 1000 * len(busy) / sum(busy), 'p50': at(0.5),
+            'p95': at(0.95), 'max': busy[-1]}
+
+
+def variant_config(text, vsync=None, pacing=None, blur=None):
+    """A trial copy of picom.conf with one thing changed."""
+    def setting(body, key, value):
+        line = f'{key} = {"true" if value else "false"};'
+        body, found = re.subn(rf'(?m)^{key}[ \t]*=[ \t]*(?:true|false)[ \t]*;', line, body)
+        return body if found else f'{line}\n{body}'
+    if vsync is not None:
+        text = setting(text, 'vsync', vsync)
+    if pacing is not None:
+        text = setting(text, 'no-frame-pacing', not pacing)
+    if blur is False:
+        text = re.sub(r'(blur-background[ \t]*=[ \t]*)true', r'\1false', text)
+    return text
+
+
+def with_options(argv, config=None, backend=None):
+    """The running compositor's command line, without --daemon, with config or backend swapped."""
+    out, skip = [], False
+    for arg in argv:
+        if skip:
+            skip = False
+        elif arg in ('--daemon', '-b'):
+            continue
+        elif config and arg == '--config':
+            skip = True
+        elif backend and arg == '--backend':
+            skip = True
+        elif not ((config and arg.startswith('--config=')) or (backend and arg.startswith('--backend='))):
+            out.append(arg)
+    if config:
+        out += ['--config', config]
+    if backend:
+        out += ['--backend', backend]
+    return out
+
+
+# --- the machine ----------------------------------------------------------------------------
+def output(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def first(pattern, text, default='unknown'):
+    found = re.search(pattern, text, re.M)
+    return found[1].strip() if found else default
+
+
+def read(path):
+    try:
+        return Path(path).read_text(errors='replace')
+    except OSError:
+        return ''
+
+
+def machine():
+    gl = output('glxinfo', '-B')
+    screen = output('xrandr', '--current')
+    return [
+        f'CPU: {first(r"^model name\s*:\s*(.*)$", read("/proc/cpuinfo"))} x{os.cpu_count()}',
+        f'RAM: {int(first(r"^MemTotal:\s*(\d+)", read("/proc/meminfo"), "0")) // 1024} MB',
+        f'GPU: {first(r"^OpenGL renderer string:\s*(.*)$", gl)}',
+        f'Driver: {first(r"^OpenGL (?:core profile )?version string:\s*(.*)$", gl)}',
+        f'Screen: {first(r"current (\d+ x \d+)", screen)}, refresh {first(r"(\d+\.\d+)\*", screen)} Hz',
+        f'Virtual machine: {output("systemd-detect-virt").strip() or "unknown"}',
+    ]
+
+
+def processes(names):
+    """{name: [pid, ...]} for our own processes, matched on the program name."""
+    found = {}
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit():
+            continue
+        parts = read(entry / 'cmdline').split('\0')
+        for part in parts[:2]:
+            name = os.path.basename(part)
+            if name in names:
+                found.setdefault(name, []).append(int(entry.name))
+                break
+    return found
+
+
+def cpu_ms(pids):
+    total = 0
+    for pid in pids:
+        fields = read(f'/proc/{pid}/stat').rpartition(')')[2].split()
+        if len(fields) > 12:
+            total += int(fields[11]) + int(fields[12])
+    return total * 1000 // os.sysconf('SC_CLK_TCK')
+
+
+# --- the test window and the actions --------------------------------------------------------
+def test_window():
+    import gi
+    gi.require_version('Gtk', '3.0')
+    from gi.repository import GLib, Gtk
+    window = Gtk.Window(title=TITLE)
+    window.set_default_size(720, 460)
+    rows = Gtk.ListBox()
+    for number in range(30):
+        rows.add(Gtk.Label(label=f'Meow OS test row {number + 1}', xalign=0, margin=8))
+    scroll = Gtk.ScrolledWindow()
+    scroll.add(rows)
+    window.add(scroll)
+    window.connect('destroy', Gtk.main_quit)
+    window.show_all()
+    GLib.timeout_add_seconds(600, Gtk.main_quit)        # never outlives a killed test run
+    Gtk.main()
+
+
+class Desktop:
+    def __init__(self):
+        from Xlib import X, Xatom, display, protocol
+        from Xlib.ext import xtest
+        self.X, self.Xatom, self.protocol, self.xtest = X, Xatom, protocol, xtest
+        self.display = display.Display()
+        self.root = self.display.screen().root
+
+    def find(self):
+        clients = self.root.get_full_property(self.display.intern_atom('_NET_CLIENT_LIST'), self.X.AnyPropertyType)
+        name = self.display.intern_atom('_NET_WM_NAME')
+        for xid in (clients.value if clients else []):
+            window = self.display.create_resource_object('window', xid)
+            title = window.get_full_property(name, self.X.AnyPropertyType)
+            if title and title.value in (TITLE, TITLE.encode()):
+                return window
+        return None
+
+    def origin(self, window):
+        point = self.root.translate_coords(window, 0, 0)
+        return point.x, point.y, window.get_geometry().width
+
+    def move(self, x, y):
+        self.xtest.fake_input(self.display, self.X.MotionNotify, x=int(x), y=int(y))
+        self.display.sync()
+
+    def button(self, down):
+        self.xtest.fake_input(self.display, self.X.ButtonPress if down else self.X.ButtonRelease, 1)
+        self.display.sync()
+
+    def drag(self, window, seconds=4.0):
+        x, y, width = self.origin(window)
+        x, y = x + width // 2, y - 14               # the title bar xfwm4 draws above the window
+        self.move(x, y)
+        self.button(True)
+        try:
+            start = time.monotonic()
+            while (t := time.monotonic() - start) < seconds:
+                self.move(x + 240 * math.sin(3 * t), y + 90 * (1 - math.cos(3 * t)))
+                time.sleep(0.008)                    # a 125 Hz mouse
+            self.move(x, y)
+        finally:
+            self.button(False)
+
+    def maximize(self, window):
+        for change in ('add', 'remove') * 4:
+            subprocess.run(['wmctrl', '-i', '-r', hex(window.id), '-b', f'{change},maximized_vert,maximized_horz'])
+            time.sleep(0.6)
+
+    def minimize(self, window):
+        for _ in range(4):
+            event = self.protocol.event.ClientMessage(
+                window=window, client_type=self.display.intern_atom('WM_CHANGE_STATE'), data=(32, [3, 0, 0, 0, 0]))
+            self.root.send_event(event, event_mask=self.X.SubstructureRedirectMask | self.X.SubstructureNotifyMask)
+            self.display.sync()
+            time.sleep(0.6)
+            subprocess.run(['wmctrl', '-i', '-a', hex(window.id)])
+            time.sleep(0.6)
+
+
+# --- running ---------------------------------------------------------------------------------
+def measure(desktop, window, log):
+    lines = []
+    for name, action in (('drag', desktop.drag), ('maximize', desktop.maximize), ('minimize', desktop.minimize)):
+        subprocess.run(['wmctrl', '-i', '-a', hex(window.id)])
+        time.sleep(0.8)
+        if log:
+            log.write_text('')
+        watched = processes({'picom', 'xfwm4', 'Xorg', 'meowos-dock', 'meowos-perf'})
+        watched.pop('meowos-perf', None)
+        before = {k: cpu_ms(v) for k, v in watched.items()}
+        start = time.monotonic()
+        action(window)
+        wall = time.monotonic() - start
+        used = ' '.join(f'{k} {100 * (cpu_ms(v) - before[k]) / (wall * 1000):.0f}%' for k, v in watched.items())
+        stats = frame_stats([int(s) for s in read(log).split()]) if log else None
+        frames = (f'{stats["fps"]:3.0f} fps, half under {stats["p50"]:.0f} ms, 95% under {stats["p95"]:.0f} ms, '
+                  f'worst {stats["max"]:.0f} ms') if stats else 'no frame data'
+        lines.append(f'  {name:9} {frames} | CPU {used}')
+        print(lines[-1], flush=True)
+    return lines
+
+
+def stop_compositor():
+    for _ in range(30):
+        pids = processes({'picom'}).get('picom', [])
+        if not pids:
+            return
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.1)
+
+
+def start_compositor(argv, log):
+    process = subprocess.Popen(argv, env={**os.environ, 'MEOWOS_FRAMELOG': str(log)},
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1.5)
+    return process if process.poll() is None else None
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Measure how smoothly this machine draws Meow OS.')
+    parser.add_argument('--quick', action='store_true', help='only the settings in use now')
+    parser.add_argument('--window', action='store_true', help=argparse.SUPPRESS)
+    options = parser.parse_args()
+    if options.window:
+        return test_window()
+    if not os.environ.get('DISPLAY'):
+        sys.exit('meowos-perf: run it inside the desktop')
+    if not shutil.which('wmctrl'):
+        sys.exit('meowos-perf: wmctrl is missing')
+
+    running = processes({'picom'}).get('picom', [])
+    original = [a for a in read(f'/proc/{running[0]}/cmdline').split('\0') if a] if running else []
+    config = next((original[i + 1] for i, a in enumerate(original[:-1]) if a == '--config'),
+                  '/etc/xdg/meowos/picom.conf')
+    text = read(config)
+
+    report = ['Meow OS performance report', *machine(),
+              f'Compositor: {"picom, config " + os.path.basename(config) if running else "xfwm4 (picom is off)"}']
+    print('\n'.join(report))
+    print('\nTesting. Do not touch the mouse or keyboard.')
+
+    stopping = lambda *_: sys.exit(130)
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, stopping)
+    window_process = subprocess.Popen([sys.executable, os.path.abspath(__file__), '--window'],
+                                      stderr=subprocess.DEVNULL)
+    changed = False
+    trial = None
+    try:
+        desktop = Desktop()
+        window = None
+        for _ in range(100):
+            window = desktop.find()
+            if window:
+                break
+            time.sleep(0.1)
+        if window is None:
+            sys.exit('meowos-perf: the test window did not open')
+
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'frames'
+            variants = [('settings in use', {}, None)]
+            if not options.quick:
+                pacing_off = re.search(r'(?m)^no-frame-pacing\s*=\s*true', text) is not None
+                vsync_on = re.search(r'(?m)^vsync\s*=\s*false', text) is None
+                variants += [(f'frame pacing {"on" if pacing_off else "off"}', {'pacing': pacing_off}, None),
+                             (f'vsync {"off" if vsync_on else "on"}', {'vsync': not vsync_on}, None),
+                             ('egl backend', {}, 'egl'), ('xrender backend (no blur)', {}, 'xrender'),
+                             ('blur off (comparison only)', {'blur': False}, None),
+                             ('settings in use, again', {}, None)]
+            if not running:
+                report += ['', 'xfwm4 compositor:', *measure(desktop, window, None)]
+            for number, (name, edits, backend) in enumerate(variants if running else []):
+                path = Path(folder) / f'picom-{number}.conf'
+                path.write_text(variant_config(text, **edits))
+                changed = True
+                stop_compositor()
+                trial = start_compositor(with_options(original, str(path), backend), log)
+                print(f'\n{name}:', flush=True)
+                report += ['', f'{name}:']
+                if trial is None:
+                    report.append('  the compositor could not start with this')
+                    print(report[-1])
+                    continue
+                report += measure(desktop, window, log)
+    finally:
+        if changed:
+            stop_compositor()
+            if trial is not None:
+                trial.wait(timeout=5)
+            # As it was started before; --daemon again so that it survives this program.
+            restore = original if {'--daemon', '-b'} & set(original) else [*original, '--daemon']
+            subprocess.run(restore, stderr=subprocess.DEVNULL, check=False)
+        window_process.terminate()
+
+    if not options.quick and running:
+        report += ['', 'Reading this: "settings in use" was measured twice; a difference no bigger than the one',
+                   'between those two is noise. xrender draws elsewhere, so compare its CPU use, not its frames.']
+        print('\n'.join(report[-3:]))
+    REPORT.write_text('\n'.join(report) + '\n')
+    print(f'\nReport written to {REPORT}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

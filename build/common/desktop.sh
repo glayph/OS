@@ -112,7 +112,7 @@ install -Dm644 "$D/lib/meowos_prefs.py" "$R/usr/local/lib/meowos/meowos_prefs.py
 install -Dm644 "$D/lib/meowos_flyout.py" "$R/usr/local/lib/meowos/meowos_flyout.py"
 install -Dm644 "$D/lib/meowos_apps.py" "$R/usr/local/lib/meowos/meowos_apps.py"
 install -Dm644 "$D/apps/meowos-installer.desktop" "$R/usr/share/applications/meowos-installer.desktop"
-for f in meowos-tasks meowos-disks meowos-installer; do
+for f in meowos-tasks meowos-disks meowos-installer meowos-perf; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
 for f in meowos-dock meowos-shell-run meowos-wallpaper meowos-displays meowos-power; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done
@@ -194,6 +194,7 @@ patch -d "$WORK/picom" -p1 <"$SHARED/picom-minimize-only.patch"
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-glass-vibrancy.patch"
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-zoom-jump.patch"
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-motion-blur.patch"
+patch -d "$WORK/picom" -p1 <"$SHARED/picom-framelog.patch"
 meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"
