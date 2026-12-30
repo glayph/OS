@@ -1,10 +1,22 @@
-# Performance
+<a id="top"></a>
+
+<p align="center"><img src="docs/assets/performance.svg" alt="Performance" width="100%"/></p>
+
+<p align="center"><a href="README.md"><b>🏠 Home</b></a> · <a href="ARCHITECTURE.md"><b>🏗️ Architecture</b></a> · <a href="BUILD.md"><b>🔨 Build</b></a> · <a href="INSTALL.md"><b>💿 Install</b></a> · <a href="HARDWARE-COMPATIBILITY.md"><b>🖥️ Hardware</b></a> · <a href="PERFORMANCE.md"><b>⚡ Performance</b></a> · <a href="SIZE-BUDGET.md"><b>📦 Size</b></a> · <a href="TROUBLESHOOTING.md"><b>🩺 Troubleshooting</b></a></p>
+
+# ⚡ Performance
+
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 🧠 Memory and profiles
 
 - zram: zstd, size = min(RAM, 4 GB), swappiness 180, page-cluster 0. No disk swap.
 - Enabled by the installer: NetworkManager (network), systemd-timesyncd (clock), fstrim.timer (SSD upkeep). Nothing shipped by Arch is disabled.
 - Profiles: **eco** no compositor (auto below 900 MB); **balanced** reduced effects/blur (auto below 3 GB, in VMs, without a GPU render node, or with a software/unknown GL renderer); **smooth** picom with open/close animations and blur when a hardware renderer is available.
 
-## Shell performance safeguards
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 🛡️ Shell performance safeguards
 
 - Window thumbnails are cached at 220×138 and bounded to 32 entries; snapshots are debounced after focus changes rather than captured continuously.
 - Dock preview and Task View draw from cached window/workspace state. A hover or pointer redraw does not trigger full-window X11 capture.
@@ -15,6 +27,12 @@
 
 See [docs/PERFORMANCE-AUDIT.md](docs/PERFORMANCE-AUDIT.md) for the trigger-by-trigger findings, fixes, workload measurements, layout breakpoints, tests and runtime limitations.
 
-## Preview measurement (not a benchmark of this OS)
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+## 📏 Preview measurement (not a benchmark of this OS)
 
 Ubuntu 24.04, XFCE 4.18, Xvfb, software rendering, Thunar open: the XFCE processes summed to roughly 165 MB PSS (xfwm4 60, session 30, desktop 17, panel and plugins about 46). This excludes the X server, kernel, system services, nm-applet and PipeWire, so real Arch idle usage will be higher. Boot time, idle CPU and service counts are unmeasured.
+
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
+<p align="center"><a href="#top">⬆ Back to top</a></p>
