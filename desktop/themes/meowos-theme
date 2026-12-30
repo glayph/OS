@@ -587,6 +587,32 @@ button:active, button:active image {
 button:active image { -gtk-icon-transform: scale(0.88); }
 button:disabled image { -gtk-icon-transform: none; }
 
+/* gtk3-motion */
+/* Animated icons and option clicks: each plays once, nothing runs while idle. GTK turns these off
+ * together with animations. */
+@keyframes meowos_wiggle {
+  0% { -gtk-icon-transform: scale(1); }
+  30% { -gtk-icon-transform: scale(1.18) rotate(-12deg); }
+  60% { -gtk-icon-transform: scale(1.12) rotate(9deg); }
+  100% { -gtk-icon-transform: scale(1.08) rotate(0deg); }
+}
+@keyframes meowos_pop {
+  0% { -gtk-icon-transform: scale(0.6); }
+  65% { -gtk-icon-transform: scale(1.22); }
+  100% { -gtk-icon-transform: scale(1); }
+}
+button:hover image { animation: meowos_wiggle 380ms ease-out; }
+button:active image { animation: none; }
+row:hover image, menuitem:hover image { animation: meowos_wiggle 380ms ease-out; }
+row:selected image, button:checked image { animation: meowos_pop 280ms ease-out; }
+check:checked, radio:checked { animation: meowos_pop 240ms ease-out; }
+row, menuitem, check, radio, modelbutton {
+  transition: background-color 160ms ease, -gtk-icon-transform 120ms ease-out;
+}
+check:active, radio:active { -gtk-icon-transform: scale(0.8); }
+row:active image, menuitem:active image { animation: none; -gtk-icon-transform: scale(0.86); }
+/* end gtk3-motion */
+
 /* Polish: flat controls with a hairline edge, no side bars. */
 button:not(.flat):not(.titlebutton):not(.suggested-action) { border-color: alpha($fg, 0.10); }
 headerbar button, toolbar button, .linked > button { box-shadow: none; }
@@ -597,6 +623,7 @@ EOT
 strip_gtk3_for_gtk4() {
     local src=$1 dst=$2
     sed -E \
+        -e '/\/\* gtk3-motion \*\//,/\/\* end gtk3-motion \*\//d' \
         -e 's/-gtk-icon-shadow:[^;]*;//g' \
         -e 's/-gtk-icon-transform:[^;]*;//g' \
         -e 's/-gtk-icon-transform[[:space:]]+[^,;()]*(\([^)]*\)[^,;()]*)*,[[:space:]]*//g' \

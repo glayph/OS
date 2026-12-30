@@ -91,7 +91,7 @@ or `paint=True`, so its cost is visible at the call site.
 After changing window, menu or toast tokens run `python3 desktop/animations/generate_motion.py`
 and update `design-system.json`; `test-window-motion.py` fails otherwise.
 
-No curve or spring overshoots. A launching dock icon blinks in steps.
+No curve or spring overshoots. A launching dock icon bounces until its window appears, as in macOS. Icons play a short one-shot animation on hover, check and arrival (CSS keyframes, GTK3 only); nothing animates while idle.
 
 ## Behaviour
 
