@@ -19,7 +19,11 @@ for trigger in ("open", "close", "hide", "show"):
     assert f'triggers = [ "{trigger}" ]' in picom
 assert "window-dock-target-valid" in picom
 assert "window-dock-target-x" in picom and "window-dock-target-y" in picom
-assert 'triggers = [ "geometry" ]' not in picom, "manual drag/resize must not be animated by Picom"
+# Maximise/snap animate only with the patch that keeps moves and interactive resizing direct.
+zoom_patch = (ROOT / "build/common/picom-zoom-jump.patch").read_text(encoding="utf-8")
+assert 'triggers = [ "geometry" ]' in picom and "ANIMATION_TRIGGER_GEOMETRY" in zoom_patch
+assert "width - win_ctx.width_before) < 96" in zoom_patch
+assert "picom-zoom-jump.patch" in (ROOT / "build/common/desktop.sh").read_text(encoding="utf-8")
 assert "meowos-snap-assist" in picom and "animations = ();" in picom
 
 assert "_MEOWOS_DOCK_TARGET" in patch
@@ -67,7 +71,7 @@ motion = design["motion"]
 for key, role in (("open", "window.open"), ("close", "window.close"), ("minimize", "window.minimize"),
                   ("restore", "window.restore"), ("menu", "menu.open")):
     assert motion[f"{key}_duration_s"] == seconds(role), key
-assert motion["geometry_duration_s"] == 0.0
+assert motion["geometry_duration_s"] == seconds("window.zoom")
 assert max(token.duration_ms for token in TOKENS.values()) <= 400, "keep it snappy"
 
 # The GTK theme's CSS fades use the same durations.

@@ -14,6 +14,9 @@ OUT = CubicBezier(0.18, 0.72, 0.24, 1.0)      # arrive: quick start, soft landin
 IN = CubicBezier(0.4, 0.0, 1.0, 1.0)         # leave: accelerate away
 TRAVEL = CubicBezier(0.28, 0.0, 0.22, 1.0)   # minimise / restore across the screen
 SMOOTH = CubicBezier(0.4, 0.0, 0.6, 1.0)     # cross-fades
+ZOOM = CubicBezier(0.16, 1.0, 0.3, 1.0)      # macOS-like window zoom: fast start, long soft settle
+DROP = CubicBezier(0.55, 0.0, 0.3, 1.0)      # minimise: the window hangs a moment, then drops to the Dock
+PINCH = CubicBezier(0.2, 0.7, 0.35, 1.0)     # minimise: width narrows ahead of height
 BLINK = Steps(3)                             # crisp stepped state changes
 
 SPRINGS = {
@@ -38,10 +41,11 @@ def _tokens(*items):
 
 TOKENS = _tokens(
     # Windows: drawn by picom (generate_motion.py).
-    Token('window.open', 120, OUT, reduced='fade', lane=SURFACE),
-    Token('window.close', 100, IN, reduced='fade', lane=SURFACE),
-    Token('window.minimize', 220, TRAVEL, lane=SURFACE),
-    Token('window.restore', 200, OUT, lane=SURFACE),
+    Token('window.open', 240, ZOOM, reduced='fade', lane=SURFACE),
+    Token('window.close', 180, IN, reduced='fade', lane=SURFACE),
+    Token('window.minimize', 360, DROP, lane=SURFACE),
+    Token('window.restore', 320, ZOOM, lane=SURFACE),
+    Token('window.zoom', 260, ZOOM, lane=SURFACE),       # maximise, restore down, snap
     Token('menu.open', 100, OUT, reduced='fade'),
     Token('menu.close', 80, IN, reduced='fade'),
     Token('toast.enter', 160, OUT, reduced='fade'),

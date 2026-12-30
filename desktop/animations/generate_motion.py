@@ -11,7 +11,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'lib'))
 from meowos_curves import CubicBezier, bezier_css      # noqa: E402
-from meowos_tokens import IN, TOKENS                   # noqa: E402
+from meowos_tokens import IN, PINCH, TOKENS            # noqa: E402
 
 CONF = HERE / 'picom.conf'
 FADE_IN_EARLY = CubicBezier(0.6, 0.0, 1.0, 1.0)
@@ -38,8 +38,9 @@ def to_dock(trigger, role, start, end, opacity):
         # Picom expressions have no comparisons or "?:"; valid is 0 or 1, so blend the two targets.
         var-target-x = "window-dock-target-valid * window-dock-target-x + (1 - window-dock-target-valid) * (window-monitor-x + window-monitor-width / 2)";
         var-target-y = "window-dock-target-valid * window-dock-target-y + (1 - window-dock-target-valid) * (window-monitor-y + window-monitor-height - 28)";
-        scale-x = "1 - 0.93 * var-p";
-        scale-y = "scale-x";
+        var-q = {{ curve = "{bezier_css(PINCH)}"; duration = {s(role)}; start = {start}; end = {end}; }};
+        scale-x = "1 - 0.95 * var-q";
+        scale-y = "1 - 0.93 * var-p";
         offset-x = "(1 - scale-x) / 2 * window-width + var-p * (var-target-x - window-x - window-width / 2)";
         offset-y = "(1 - scale-y) / 2 * window-height + var-p * (var-target-y - window-y - window-height / 2)";
         opacity = {{ {opacity} }};
@@ -51,12 +52,12 @@ def windows():
     # both use var-shrink (how much smaller than full size), so a window closed while opening
     # carries on from the size it has. Hide and show share var-p (0 window, 1 Dock) the same way.
     opening = f'''      {{ triggers = [ "open" ];
-        var-shrink = {{ curve = "{c('window.open')}"; duration = {s('window.open')}; start = 0.03; end = 0; }};
+        var-shrink = {{ curve = "{c('window.open')}"; duration = {s('window.open')}; start = 0.15; end = 0; }};
 {centre('1 - var-shrink')}
-        opacity = {{ duration = {s('window.open', 0.75)}; start = 0; end = "window-raw-opacity"; }};
+        opacity = {{ duration = {s('window.open', 0.6)}; start = 0; end = "window-raw-opacity"; }};
         shadow-opacity = "opacity"; }}'''
     closing = f'''      {{ triggers = [ "close" ];
-        var-shrink = {{ curve = "{bezier_css(IN)}"; duration = {s('window.close')}; start = 0; end = 0.06; }};
+        var-shrink = {{ curve = "{bezier_css(IN)}"; duration = {s('window.close')}; start = 0; end = 0.12; }};
 {centre('1 - var-shrink')}
         opacity = {{ duration = {s('window.close')}; start = "window-raw-opacity-before"; end = 0; }};
         shadow-opacity = "opacity"; }}'''
@@ -65,7 +66,20 @@ def windows():
                    'start = "window-raw-opacity-before"; end = 0;')
     show = to_dock('show', 'window.restore', 1, 0,
                    f'duration = {s("window.restore", 0.8)}; start = 0; end = "window-raw-opacity";')
-    return ',\n\n'.join((opening, closing, hide, show))
+    # Maximise, restore down and snapping. The patched picom only reports size jumps, so dragging
+    # and interactive resizing stay glued to the pointer.
+    # No saved-image-blend: cross-fading the old picture doubled the title bar mid-way.
+    grow = f'curve = "{c('window.zoom')}"; duration = {s('window.zoom')};'
+    zoom = f'''      {{ triggers = [ "geometry" ];
+        scale-x = {{ {grow} start = "window-width-before / window-width"; end = 1; }};
+        scale-y = {{ {grow} start = "window-height-before / window-height"; end = 1; }};
+        offset-x = {{ {grow} start = "window-x-before - window-x"; end = 0; }};
+        offset-y = {{ {grow} start = "window-y-before - window-y"; end = 0; }};
+        shadow-scale-x = "scale-x";
+        shadow-scale-y = "scale-y";
+        shadow-offset-x = "offset-x";
+        shadow-offset-y = "offset-y"; }}'''
+    return ',\n\n'.join((opening, closing, hide, show, zoom))
 
 
 def presets(role_in, in_args, role_out, out_args):

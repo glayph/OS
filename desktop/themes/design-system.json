@@ -54,12 +54,12 @@
     "slow_ms": 240,
     "easing": "cubic-bezier(0.22, 1.0, 0.36, 1.0)",
     "fade_delta_ms": 4,
-    "open_duration_s": 0.12,
-    "close_duration_s": 0.1,
-    "geometry_duration_s": 0,
+    "open_duration_s": 0.24,
+    "close_duration_s": 0.18,
+    "geometry_duration_s": 0.26,
     "menu_duration_s": 0.1,
-    "minimize_duration_s": 0.22,
-    "restore_duration_s": 0.2,
+    "minimize_duration_s": 0.36,
+    "restore_duration_s": 0.32,
     "snap_preview_duration_s": 0.12
   },
   "accent": {

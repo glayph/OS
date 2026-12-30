@@ -192,6 +192,7 @@ mkdir -p "$WORK/picom" && tar -xf "$WORK/dl/picom.tar.gz" -C "$WORK/picom" --str
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-shadow-strength.patch"
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-minimize-only.patch"
 patch -d "$WORK/picom" -p1 <"$SHARED/picom-glass-vibrancy.patch"
+patch -d "$WORK/picom" -p1 <"$SHARED/picom-zoom-jump.patch"
 meson setup --buildtype=release "$WORK/picom/build" "$WORK/picom"
 ninja -C "$WORK/picom/build"
 install -Dm755 "$WORK/picom/build/src/picom" "$R/usr/local/bin/picom"

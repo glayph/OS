@@ -250,6 +250,7 @@ still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
 if reduced; then
     edits+=(-e 's/(^|[ \t{])(scale-x|scale-y) = "[^"]*"/\1\2 = "1"/' -e 's/(offset-x|offset-y) = "[^"]*"/\1 = "0"/')
     edits+=(-e '/preset = /s/duration = [0-9.]+/duration = 0.001/')
+    edits+=(-e '/triggers = \[ "geometry" \]/,/shadow-offset-y/s/duration = [0-9.]+/duration = 0.001/g')
     edits+=(-e '/triggers = \[ "(hide|show)" \]/,/shadow-opacity/s/duration = [0-9.]+/duration = 0.001/')
 fi
 base=${MEOWOS_PICOM_CONF:-/etc/xdg/meowos/picom.conf}

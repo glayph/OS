@@ -60,10 +60,11 @@ or `paint=True`, so its cost is visible at the call site.
 
 | Role | ms | Curve or spring | Reduced motion |
 |---|---|---|---|
-| `window.open` | 120 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
-| `window.close` | 100 | cubic-bezier(0.4, 0, 1, 1) | fade |
-| `window.minimize` | 220 | cubic-bezier(0.28, 0, 0.22, 1) | none |
-| `window.restore` | 200 | cubic-bezier(0.18, 0.72, 0.24, 1) | none |
+| `window.open` | 240 | cubic-bezier(0.16, 1, 0.3, 1) | fade |
+| `window.close` | 180 | cubic-bezier(0.4, 0, 1, 1) | fade |
+| `window.minimize` | 360 | cubic-bezier(0.55, 0, 0.3, 1) | none |
+| `window.restore` | 320 | cubic-bezier(0.16, 1, 0.3, 1) | none |
+| `window.zoom` | 260 | cubic-bezier(0.16, 1, 0.3, 1) | none |
 | `menu.open` | 100 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
 | `menu.close` | 80 | cubic-bezier(0.4, 0, 1, 1) | fade |
 | `toast.enter` | 160 | cubic-bezier(0.18, 0.72, 0.24, 1) | fade |
@@ -150,3 +151,7 @@ popups, login, Reduce motion and Animations off, at 60 Hz and a higher refresh r
 - `low_power` exists in the scheduler but Battery Saver does not set it, for the same reason.
 - The inspector has no on-screen view.
 - Not measured on real hardware.
+
+## Window zoom (maximise, restore down, snap)
+
+Uses picom's `geometry` trigger. `build/common/picom-zoom-jump.patch` fires it only when width or height jumps by 96px or more, so dragging and interactive resizing are never animated. Minimise narrows ahead of its height for a genie-like shape.

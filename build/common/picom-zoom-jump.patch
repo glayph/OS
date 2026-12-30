@@ -1,0 +1,17 @@
+--- a/src/wm/win.c	2026-12-30 13:53:24.801935408 +0600
++++ b/src/wm/win.c	2026-12-30 13:53:24.803036769 +0600
+@@ -1951,6 +1951,14 @@
+ 		return true;
+ 	}
+ 
++	// Only size jumps (maximize, restore, snap) animate. Moves and the small steps of an
++	// interactive resize must follow the pointer directly.
++	if (trigger == ANIMATION_TRIGGER_GEOMETRY &&
++	    fabs(win_ctx.width - win_ctx.width_before) < 96 &&
++	    fabs(win_ctx.height - win_ctx.height_before) < 96) {
++		trigger = ANIMATION_TRIGGER_INVALID;
++	}
++
+ 	if (trigger == ANIMATION_TRIGGER_INVALID) {
+ 		// No state changes, if there's a animation running, we just continue it.
+ 		return win_advance_animation(w, delta_t, &win_ctx);
