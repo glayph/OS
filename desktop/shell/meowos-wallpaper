@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Meow OS wallpaper picker with still and live (video / GIF) wallpapers.
 
-meowos-wallpaper                 open the picker
+meowos-wallpaper                 open the picker (add and delete your own wallpapers there)
 meowos-wallpaper set IMAGE       still wallpaper
 meowos-wallpaper live FILE       live wallpaper (any file mpv can play)
 meowos-wallpaper stop            end the live wallpaper
@@ -9,6 +9,7 @@ meowos-wallpaper restore         restart the saved live wallpaper at login
 """
 import concurrent.futures
 import fcntl
+import filecmp
 import glob
 import json
 import os
@@ -17,6 +18,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -33,6 +35,9 @@ SAVED = os.path.join(CONF, 'wallpaper-live')
 RUNTIME = GLib.get_user_runtime_dir()
 PIDFILE = os.path.join(RUNTIME, 'meowos-live.pid')
 LOCKFILE = os.path.join(RUNTIME, 'meowos-live.lock')
+LIBRARY = os.path.join(GLib.get_user_data_dir(), 'meowos', 'wallpapers')   # the user's own files
+STILL_TYPES = ('.svg', '.png', '.jpg', '.jpeg', '.webp')
+LIVE_TYPES = ('.mp4', '.webm', '.gif', '.mkv', '.mov')
 IPC_SOCKET = os.path.join(RUNTIME, 'meowos-live.sock')
 
 
@@ -47,6 +52,11 @@ def _write_pid_atomic(pid):
 
 
 def _pid_alive(pid):
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:      # an engine this process started has ended
+            return False
+    except ChildProcessError:
+        pass
     try:
         os.kill(pid, 0)
         return True
@@ -103,7 +113,108 @@ def stop_async(forget=True):
     threading.Thread(target=stop, args=(forget,), daemon=True).start()
 
 
+def notify(message):
+    print(f'meowos-wallpaper: {message}', file=sys.stderr)
+    if shutil.which('notify-send'):
+        subprocess.Popen(['notify-send', '-i', 'preferences-desktop-wallpaper', 'Wallpaper', message])
+
+
+def library_dir(live):
+    return os.path.join(LIBRARY, 'live') if live else LIBRARY
+
+
+def in_library(path):
+    return os.path.abspath(path).startswith(os.path.abspath(LIBRARY) + os.sep)
+
+
+def thumbnail_path(path):
+    return os.path.splitext(path)[0] + '.thumb.jpg'
+
+
+def make_thumbnail(path):
+    """First frame of a video, so that an added live wallpaper is recognisable in the picker."""
+    if not shutil.which('mpv'):
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            subprocess.run(['mpv', '--no-config', '--really-quiet', '--no-audio', '--frames=1', '--vo=image',
+                            '--vo-image-format=jpg', f'--vo-image-outdir={folder}', '--', path],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=True)
+            frame = GdkPixbuf.Pixbuf.new_from_file_at_scale(os.path.join(folder, sorted(os.listdir(folder))[0]),
+                                                            320, 180, True)
+            frame.savev(thumbnail_path(path), 'jpeg', ['quality'], ['85'])
+        except (OSError, subprocess.SubprocessError, GLib.Error, IndexError):
+            pass                                    # the generic video icon is shown instead
+
+
+def usable(path, live):
+    if not os.path.isfile(path) or not path.lower().endswith(LIVE_TYPES if live else STILL_TYPES):
+        return False
+    return live or GdkPixbuf.Pixbuf.get_file_info(path)[0] is not None
+
+
+def add_to_library(path, live):
+    """Copy a file the user chose, so that it stays usable when the original moves or a stick is
+    removed. Returns the copy, or None if the file cannot be used."""
+    path = os.path.abspath(path)
+    if not usable(path, live):
+        notify(f'{os.path.basename(path)} is not a supported {"video" if live else "picture"}')
+        return None
+    if in_library(path) or path.startswith(os.path.abspath(WALLS) + os.sep):
+        return path
+    folder = library_dir(live)
+    stem, suffix = os.path.splitext(os.path.basename(path))
+    target = os.path.join(folder, stem + suffix.lower())
+    try:
+        os.makedirs(folder, exist_ok=True)
+        number = 2
+        while os.path.exists(target) and not filecmp.cmp(path, target, shallow=False):
+            target = os.path.join(folder, f'{stem}-{number}{suffix.lower()}')
+            number += 1
+        if not os.path.exists(target):
+            shutil.copyfile(path, target)
+    except OSError as problem:
+        notify(f'Could not copy the file: {problem.strerror}')
+        return None
+    if live:
+        make_thumbnail(target)
+    return target
+
+
+def _read_setting(name):
+    try:
+        with open(os.path.join(CONF, name), encoding='utf-8') as f:
+            text = f.read().strip()
+        return json.loads(text) if name.endswith('.json') else text
+    except (OSError, ValueError):
+        return ''
+
+
+def delete_wallpaper(path):
+    """Remove a wallpaper the user added. Shipped ones stay. A removed one that is on screen is
+    switched off (live) or replaced by the default (still)."""
+    path = os.path.abspath(path)
+    if not in_library(path):
+        return False
+    if _read_setting('wallpaper-live') == path:
+        stop()
+    if _read_setting('wallpaper.json') == path:
+        try:
+            os.remove(os.path.join(CONF, 'wallpaper.json'))
+        except OSError:
+            pass
+    for name in (path, thumbnail_path(path)):
+        try:
+            os.remove(name)
+        except OSError:
+            pass
+    return True
+
+
 def set_still(path):
+    if not usable(os.path.abspath(path), False):
+        notify(f'{os.path.basename(path)} is not a picture that can be shown')
+        return False
     stop()
     os.makedirs(CONF, exist_ok=True)
     target = os.path.join(CONF, 'wallpaper.json')
@@ -113,13 +224,17 @@ def set_still(path):
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, target)
+    return True
 
 
 def start_live(path):
     if not shutil.which('mpv'):
-        print('meowos-wallpaper: mpv not found in PATH', file=sys.stderr)
+        notify('Live wallpapers need mpv, which is not installed')
         return False
     path = os.path.abspath(path)
+    if not usable(path, True):
+        notify(f'{os.path.basename(path)} is not a supported video')
+        return False
     stop()
     os.makedirs(CONF, exist_ok=True)
     with open(SAVED, 'w') as f:
@@ -216,7 +331,8 @@ def engine(path):
         return
     xid = gdk_window.get_xid()
 
-    monitors_hid = display.connect('monitors-changed', apply_geometry)
+    screen = Gdk.Screen.get_default()
+    monitors_hid = screen.connect('monitors-changed', apply_geometry)
     try:
         if os.path.exists(IPC_SOCKET):
             os.unlink(IPC_SOCKET)
@@ -238,7 +354,7 @@ def engine(path):
             '--input-cursor=no',
             '--panscan=1.0',
             '--hwdec=auto-safe',
-            '--vo=gpu',
+            '--vo=gpu,xv,x11',          # the later ones serve machines without working OpenGL
             '--scale=bilinear',
             '--cscale=bilinear',
             '--dscale=bilinear',
@@ -257,6 +373,7 @@ def engine(path):
         stderr=subprocess.DEVNULL,
     )
 
+    started = time.monotonic()
     wnck = Wnck.Screen.get_default()
     paused = [False]
     win_handlers = {}
@@ -311,14 +428,36 @@ def engine(path):
 
     for w in wnck.get_windows():
         win_handlers[w] = w.connect('state-changed', update_pause)
+    remapped = [0.0]
+
+    def stay_on_top(*_args):
+        # The Dock draws the still picture in a desktop window of its own; when it (re)starts, that
+        # window lands above this one and hides the video. xfwm4 ignores a raise within the desktop
+        # layer, but a window that is mapped again goes on top. mpv keeps drawing into the same XID.
+        desktops = [w.get_xid() for w in wnck.get_windows_stacked()
+                    if w.get_window_type() == Wnck.WindowType.DESKTOP]
+        if not desktops or desktops[-1] == window.get_window().get_xid():
+            return
+        if time.monotonic() - remapped[0] < 2:      # never fight another desktop window in a loop
+            return
+        remapped[0] = time.monotonic()
+        window.hide()
+        window.show()
+        apply_geometry()
+
     screen_hids = [
+        wnck.connect('window-stacking-changed', stay_on_top),
         wnck.connect('window-opened', on_window_opened),
         wnck.connect('window-closed', on_window_closed),
         wnck.connect('active-workspace-changed', update_pause),
     ]
 
-    def on_player_exit(_pid, _status):
+    def on_player_exit(_pid, status):
         exited[0] = True
+        if status != 0 and time.monotonic() - started < 10:
+            notify(f'{os.path.basename(path)} could not be played')
+            if _read_setting('wallpaper-live') == path:
+                os.remove(SAVED)
         Gtk.main_quit()
 
     def quit_engine():
@@ -331,7 +470,7 @@ def engine(path):
     try:
         Gtk.main()
     finally:
-        display.disconnect(monitors_hid)
+        screen.disconnect(monitors_hid)
         for hid in screen_hids:
             wnck.disconnect(hid)
         for w, hid in list(win_handlers.items()):
@@ -377,33 +516,65 @@ def picker():
     window.connect('destroy', Gtk.main_quit)
     notebook = Gtk.Notebook()
     thumb_jobs = []
-    for title, patterns, action, is_live in (
-            ('Wallpapers', ('*.svg', '*.png', '*.jpg'), set_still, False),
-            ('Live wallpapers', ('live/*.mp4', 'live/*.webm', 'live/*.gif'), start_live, True)):
-        flow = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=3, homogeneous=True,
-                           valign=Gtk.Align.START, margin=12, row_spacing=8, column_spacing=8,
-                           activate_on_single_click=True)
-        paths = sorted(p for pattern in patterns for p in glob.glob(os.path.join(WALLS, pattern)))
-        if not is_live:
-            paths = [p for p in paths if os.path.basename(p) != 'greeter.jpg']
+    galleries = []
+
+    def fill(flow, patterns, is_live):
+        for child in flow.get_children():
+            child.destroy()
+        folders = [os.path.join(WALLS, 'live') if is_live else WALLS, library_dir(is_live)]
+        paths = []
+        for folder in folders:
+            found = sorted(p for pattern in patterns for p in glob.glob(os.path.join(folder, '*' + pattern)))
+            paths += [p for p in found
+                      if not p.endswith('.thumb.jpg') and os.path.basename(p) != 'greeter.jpg']
         fallback_icon = 'video-x-generic' if is_live else 'image-x-generic'
         for path in paths:
             name = os.path.splitext(os.path.basename(path))[0]
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            thumb = os.path.splitext(path)[0] + '.thumb.jpg' if is_live else path
             image = Gtk.Image.new_from_icon_name(fallback_icon, Gtk.IconSize.DIALOG)
-            box.add(image)
-            thumb_jobs.append((thumb, image))
-            label = Gtk.Label(
-                label=name.replace('-', ' ').title(),
-                ellipsize=Pango.EllipsizeMode.END,
-                max_width_chars=18,
-            )
-            box.add(label)
+            picture = Gtk.Overlay()
+            picture.add(image)
+            if in_library(path):
+                remove = Gtk.Button.new_from_icon_name('user-trash-symbolic', Gtk.IconSize.MENU)
+                remove.set_tooltip_text(f'Delete {name}')
+                remove.set_halign(Gtk.Align.END)
+                remove.set_valign(Gtk.Align.START)
+                remove.connect('clicked', lambda _b, p=path: confirm_delete(p))
+                picture.add_overlay(remove)
+            box.add(picture)
+            thumb_jobs.append((thumbnail_path(path) if is_live else path, image))
+            box.add(Gtk.Label(label=name.replace('-', ' ').title(), ellipsize=Pango.EllipsizeMode.END,
+                              max_width_chars=18))
             child = Gtk.FlowBoxChild()
             child.path = path
             child.add(box)
             flow.add(child)
+        flow.show_all()
+
+    def refresh():
+        thumb_jobs.clear()
+        for flow, patterns, is_live in galleries:
+            fill(flow, patterns, is_live)
+        submit_thumbs()
+
+    def confirm_delete(path):
+        ask = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                text=f'Delete {os.path.basename(path)}?')
+        ask.format_secondary_text('The copy in your wallpaper library is removed. The original file is kept.')
+        ask.add_buttons('Cancel', Gtk.ResponseType.CANCEL, 'Delete', Gtk.ResponseType.ACCEPT)
+        answer = ask.run()
+        ask.destroy()
+        if answer == Gtk.ResponseType.ACCEPT:
+            delete_wallpaper(path)
+            refresh()
+
+    for title, patterns, action, is_live in (
+            ('Wallpapers', STILL_TYPES, set_still, False),
+            ('Live wallpapers', LIVE_TYPES, start_live, True)):
+        flow = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=3, homogeneous=True,
+                           valign=Gtk.Align.START, margin=12, row_spacing=8, column_spacing=8,
+                           activate_on_single_click=True)
+        galleries.append((flow, patterns, is_live))
         flow.connect('child-activated', lambda _f, c, a=action: a(c.path))
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         scroller = Gtk.ScrolledWindow(vexpand=True)
@@ -412,24 +583,23 @@ def picker():
         bar = Gtk.Box(spacing=8, margin=8, halign=Gtk.Align.END)
 
         def choose(_b, a=action, live=is_live):
-            dialog = Gtk.FileChooserNative.new('Choose a file', window, Gtk.FileChooserAction.OPEN, None, None)
+            dialog = Gtk.FileChooserNative.new('Add a wallpaper', window, Gtk.FileChooserAction.OPEN, None, None)
             flt = Gtk.FileFilter()
-            if live:
-                flt.set_name('Video and GIF files')
-                for pat in ('*.mp4', '*.webm', '*.gif', '*.mkv', '*.mov'):
-                    flt.add_pattern(pat)
-            else:
-                flt.set_name('Image files')
-                for pat in ('*.svg', '*.png', '*.jpg', '*.jpeg', '*.webp'):
-                    flt.add_pattern(pat)
+            flt.set_name('Video and GIF files' if live else 'Image files')
+            for suffix in (LIVE_TYPES if live else STILL_TYPES):
+                flt.add_pattern('*' + suffix)
+                flt.add_pattern('*' + suffix.upper())
             dialog.add_filter(flt)
             try:
                 if dialog.run() == Gtk.ResponseType.ACCEPT:
-                    a(dialog.get_filename())
+                    copy = add_to_library(dialog.get_filename(), live)
+                    if copy:
+                        a(copy)
+                        refresh()
             finally:
                 dialog.destroy()
 
-        add = Gtk.Button(label='Choose file…')
+        add = Gtk.Button(label='Add file…')
         add.connect('clicked', choose)
         bar.add(add)
         if is_live:
@@ -466,7 +636,7 @@ def picker():
             )
         return False
 
-    GLib.idle_add(submit_thumbs)
+    refresh()
     Gtk.main()
 
 
@@ -474,7 +644,8 @@ def main(args):
     if not args:
         picker()
     elif args[0] == 'set' and len(args) == 2:
-        set_still(os.path.abspath(args[1]))
+        if not set_still(os.path.abspath(args[1])):
+            return 1
     elif args[0] == 'live' and len(args) == 2:
         if not start_live(args[1]):
             return 1

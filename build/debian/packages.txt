@@ -16,7 +16,7 @@ libvulkan1 mesa-vulkan-drivers libwayland-client0 libwayland-egl1 libxcb-xkb1 li
 libx11-xcb1 libxkbcommon-x11-0 libxcursor1 libxi6 libxrender1 libgl1 libegl1 libglx-mesa0 libegl-mesa0 libgl1-mesa-dri
 xfce4-notifyd xfce4-power-manager light-locker
 lxpolkit pipewire pipewire-pulse wireplumber
-adwaita-icon-theme fonts-dejavu fonts-inter fonts-beng-extra picom libnotify-bin librsvg2-common
+adwaita-icon-theme fonts-dejavu fonts-inter fonts-beng-extra picom mpv libnotify-bin librsvg2-common
 python3-gi python3-gi-cairo python3-xlib gir1.2-lightdm-1 gir1.2-gtk-3.0 gir1.2-wnck-3.0 x11-utils libglib2.0-bin tumbler gsettings-desktop-schemas
 pipewire-bin
 breeze-cursor-theme fonts-jetbrains-mono plymouth plymouth-label gir1.2-vte-2.91 gir1.2-gtksource-4

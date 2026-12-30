@@ -326,7 +326,7 @@ def css(current):
     .cos-dock separator {{ background: {line}; min-width: 1px; }}
     .cos .dot {{ min-width: 3px; min-height: 2px; border-radius: 1px; background: transparent; }}
     .cos .running .dot {{ background: alpha({fg}, 0.5); }}
-    .cos .active .dot {{ background: {tint}; min-width: 10px; }}
+    .cos .active .dot {{ background: {fg}; }}
 
     .cos-menu {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 14px;
                 padding: 12px; color: {fg}; }}

@@ -234,14 +234,13 @@ def css(dark):
 
     .cs .side list row {{ border-radius: 10px; padding: 7px 12px; margin: 2px 10px; background: transparent; outline: none; }}
     .cs .side list row:hover {{ background: alpha({fg}, 0.06); }}
-    .cs .side list row:selected {{ background: {selected}; border: none; box-shadow: inset 3px 0 0 {accent}; }}
+    .cs .side list row:selected {{ background: {selected}; border: none; box-shadow: none; }}
     .cs .side list row:selected label {{ font-weight: 600; }}
     .cs .side list row:focus {{ background: alpha({fg}, 0.09); }}
     .cs .side.short list row {{ padding: 3px 12px; margin: 1px 10px; }}
     .cs .side.short button.profile {{ padding: 4px 10px; margin: 4px 8px 2px; }}
     .cs .side.short .side-search {{ margin: 2px 12px 6px; }}
     .cs .side.mini list row {{ padding: 5px 2px; margin: 1px 6px; }}
-    .cs .side.mini list row:selected {{ box-shadow: inset 2px 0 0 {accent}; }}
     .cs .card.flash {{ box-shadow: 0 0 0 2px {accent}; }}
     .cs .chip-ok {{ background: alpha(#22c55e, 0.16); color: {'#86efac' if dark else '#166534'}; }}
     .cs .chip-warn {{ background: alpha(#f59e0b, 0.16); color: {'#fcd34d' if dark else '#92400e'}; }}

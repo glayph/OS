@@ -536,6 +536,15 @@ treeview.view:selected, iconview:selected, .view:selected { border-radius: 10px;
 notebook > header { background: $bg_sidebar; border: none; padding: 6px; }
 notebook > header tab { border-radius: 999px; border: none; padding: 4px 16px; }
 notebook > header tab:checked { background: $bg_elevated; box-shadow: 0 1px 4px alpha(black, 0.12); }
+/* No accent underline on the current tab: the raised pill already marks it. The base theme draws the
+ * line with a more specific selector, so every side is spelled out here. */
+notebook > header.top > tabs > tab, notebook > header.bottom > tabs > tab,
+notebook > header.left > tabs > tab, notebook > header.right > tabs > tab { box-shadow: none; border-image: none; }
+notebook > header.top > tabs > tab:hover, notebook > header.bottom > tabs > tab:hover,
+notebook > header.left > tabs > tab:hover, notebook > header.right > tabs > tab:hover { box-shadow: none; }
+notebook > header.top > tabs > tab:checked, notebook > header.bottom > tabs > tab:checked,
+notebook > header.left > tabs > tab:checked, notebook > header.right > tabs > tab:checked {
+  box-shadow: 0 1px 4px alpha(black, 0.12); }
 statusbar { padding: 4px 14px; color: $fg_muted; }
 vte-terminal { padding: 16px; }
 textview { font-size: 10.5pt; }
