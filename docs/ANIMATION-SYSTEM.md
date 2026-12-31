@@ -14,6 +14,8 @@ Two renderers, one source of values:
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
+<p align="center"><img src="assets/windows.gif" alt="A Settings window opening, maximising, restoring, minimising to the dock and closing" width="720"/><br/><sub>Recorded in a virtual display with software rendering; not a measure of speed on real hardware.</sub></p>
+
 ## Layout
 
 ```

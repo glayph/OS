@@ -8,6 +8,8 @@
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
+<p align="center"><img src="assets/shell.gif" alt="Opening the Start menu and the control centre" width="720"/><br/><sub>Recorded in a virtual display with software rendering; not a measure of speed on real hardware.</sub></p>
+
 ## Design direction
 
 - **macOS-inspired desktop shell:** slim top bar, floating Dock, soft window shadows, compact corners, short easing transitions and bounded icon hover magnification.

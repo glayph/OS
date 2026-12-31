@@ -17,7 +17,9 @@
 | **Keyring errors** | Check the clock (`timedatectl`), then `pacman -Sy archlinux-keyring`. |
 | **Black screen or XFCE exits** | `~/.local/share/xorg/Xorg.0.log`. Try `meowos-profile eco` from a second console (needs DISPLAY=:0). |
 | **Slow or glitchy effects** | `meowos-profile balanced` or `eco`. |
-| **Dock empty** | Right-click the bottom panel, check that Docklike Taskbar is loaded, pin apps from their menu. |
+| **Dock missing or empty** | Run `meowos-dock` from a terminal and read its messages; pin apps from their dock menu. |
+| **Live wallpaper does not start** | Check `mpv` is installed, then try `meowos-wallpaper live FILE`; a file that cannot be played is reported. |
+| **Live wallpaper stands still** | It pauses under a maximised or fullscreen window and in the `eco` profile. |
 | **Restore man pages** | Remove the `NoExtract` lines in `/etc/pacman.conf`, then `sudo pacman -S $(pacman -Qnq)`. |
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>

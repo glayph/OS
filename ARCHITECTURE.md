@@ -25,7 +25,7 @@
 ## 🔀 Design decisions that differ from the brief
 
 - X allows one system tray, so network and battery sit in the top bar only, not repeated at the bottom.
-- Dock hover is a highlight transition, not magnification. No workspace slide animation: xfwm4 has none and adding another window manager would break the XFCE requirement.
+- Dock hover magnification is small. xfwm4 has no workspace animation, so the shell slides a picture of the old desktop on Ctrl+Super+Left/Right.
 - Accent changes reach running GTK apps only after they restart.
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>

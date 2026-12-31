@@ -8,6 +8,8 @@
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
+<p align="center"><img src="assets/switching.gif" alt="Alt+Tab, task view, snapping a window to the left half and switching desktops" width="720"/><br/><sub>Recorded in a virtual display with software rendering; not a measure of speed on real hardware.</sub></p>
+
 ## Findings
 
 1. The previous Picom minimise rule always travelled to the bottom-centre of the monitor. It had no per-application Dock destination.
@@ -23,7 +25,7 @@
 ### Motion
 
 - Window timings: see [ANIMATION-SYSTEM.md](ANIMATION-SYSTEM.md).
-- Geometry animation is removed from normal/dialog windows so pointer-driven move and resize stays immediate. XFWM owns the geometry change.
+- Pointer-driven move and resize stay immediate; only maximise, restore and snap jumps are animated.
 - Legacy Picom fading is disabled; per-trigger opacity curves own the animation. This avoids two clocks modifying the same window opacity.
 - Start Menu/Control Center/Dock and preview overlays are excluded from Picom's generic animation rules so GTK's own transitions do not stack with a compositor animation.
 
@@ -42,7 +44,7 @@ The Dock publishes a two-cardinal `_MEOWOS_DOCK_TARGET` property on each running
 
 ## Performance safeguards
 
-- No compositor geometry script runs during manual drag/resize.
+- Nothing animates during manual drag or resize: the zoom animation fires only when a size jumps by 96 px or more (`picom-zoom-jump.patch`).
 - Pointer polling exists only while a geometry change is observed with Button 1 held, and ends on release, window close, or missing pointer state.
 - The overlay reuses one window and only resizes when the snap zone changes.
 - Dock target properties are written only when an application's icon coordinate changes.

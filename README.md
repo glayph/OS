@@ -9,7 +9,7 @@ The desktop is built into two live images with an installer: Debian 13 and Arch.
 > [!WARNING]
 > **Status:** not tested on real hardware. Treat every image as experimental.
 
-<p align="center"><img src="docs/assets/tour.gif" alt="Desktop tour: desktop, Settings, control centre, task view, Alt+Tab, window preview" width="800"/></p>
+<p align="center"><img src="docs/assets/tour.gif" alt="Desktop tour: Start menu, control centre, window animations, Alt+Tab, task view and snapping" width="800"/></p>
 
 <details>
 <summary><b>📸 All screenshots</b></summary>
@@ -53,13 +53,27 @@ Terminal equivalents: `meowos-theme light|dark|auto|toggle`, `meowos-theme accen
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
+## 🖼️ Wallpapers
+
+<p align="center"><img src="docs/assets/wallpapers.gif" alt="Choosing a still wallpaper, then two live wallpapers, then turning live wallpaper off" width="720"/><br/><sub>Recorded in a virtual display with software rendering; not a measure of speed on real hardware.</sub></p>
+
+Open **Wallpapers**, or Settings > Personalization. The tick marks the one in use.
+
+- **Add file…** copies a picture (SVG, PNG, JPEG, WebP) or video (MP4, WebM, MKV, MOV, GIF) into
+  `~/.local/share/meowos/wallpapers`. The trash button removes files you added; shipped ones stay.
+- Live wallpapers need `mpv` and play on every monitor, one player each. A monitor's video pauses under a
+  maximised or fullscreen window, and all pause in the `eco` profile.
+- Terminal: `meowos-wallpaper set FILE`, `meowos-wallpaper live FILE`, `meowos-wallpaper stop`.
+
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
 ## 📥 Installing apps
 
 Double-click an app file to install it: `.deb`, `.rpm`, `.pkg.tar.zst`, AppImage, tar archives, Flatpak, Snap (Debian only), `.run` or `.jar`. Packages made for another distribution are unpacked into the home folder and may not start. AppImages let you pick the folder and a
 desktop shortcut; packages go to system folders. From a terminal:
 `meowos-installer --install FILE [--to FOLDER] [--desktop]`. Remove apps in Settings > Apps.
 
-Not done yet: desktop icons, sound themes, per-monitor wallpaper, shortcut editor. The login screen does not
+Not done yet: desktop icons, sound themes, a different still wallpaper per monitor, shortcut editor. The login screen does not
 show the account photo or display name.
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
@@ -127,7 +141,7 @@ uses a tty login and `startx`, GPT, systemd-boot on UEFI and GRUB on BIOS.
 ## ⚡ Design and performance
 
 - Inter font, 4 px spacing scale, shared light/dark palette with WCAG contrast tests.
-- Motion: 120 ms open, 100 ms close, 220 ms minimise toward the dock icon; no compositor animation while dragging. See [docs/ANIMATION-SYSTEM.md](docs/ANIMATION-SYSTEM.md).
+- Motion: macOS-style windows (240 ms open, 180 ms close, 360 ms minimise toward the dock icon); nothing animates while dragging. See [docs/ANIMATION-SYSTEM.md](docs/ANIMATION-SYSTEM.md).
 - zram (zstd) instead of disk swap. `eco` runs without a compositor; `balanced` drops blur.
 - Thumbnail cache capped at 32; slow commands run off the UI thread.
 - X11 only. GTK/XFWM cannot restyle apps that draw their own title bars.

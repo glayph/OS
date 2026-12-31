@@ -29,6 +29,16 @@ See [docs/PERFORMANCE-AUDIT.md](docs/PERFORMANCE-AUDIT.md) for the trigger-by-tr
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
+## 🎬 Live wallpaper cost
+
+Each monitor runs its own video player, so two monitors cost about twice as much as one. The video pauses
+under a maximised or fullscreen window and in `eco`. On a slow machine use a still wallpaper.
+
+To measure animation smoothness on your machine, run `meowos-perf`; see
+[docs/ANIMATION-SYSTEM.md](docs/ANIMATION-SYSTEM.md).
+
+<p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
+
 ## 📏 Preview measurement (not a benchmark of this OS)
 
 Ubuntu 24.04, XFCE 4.18, Xvfb, software rendering, Thunar open: the XFCE processes summed to roughly 165 MB PSS (xfwm4 60, session 30, desktop 17, panel and plugins about 46). This excludes the X server, kernel, system services, nm-applet and PipeWire, so real Arch idle usage will be higher. Boot time, idle CPU and service counts are unmeasured.
