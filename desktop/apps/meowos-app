@@ -217,6 +217,11 @@ class Shell(Gtk.Window):
                                                            Gdk.KEY_Home, Gdk.KEY_End))
                     or (mods == shift and key == Gdk.KEY_Delete)):
                 return False
+        # Ctrl+W closes the window, asking about unsaved work as the close button does. Not in the
+        # Terminal, where the shell uses it to delete a word.
+        if mods == ctrl and key == Gdk.KEY_w and self.app_name != 'Terminal' and (key, mods) not in self.shortcuts:
+            self.close()
+            return True
         action = self.shortcuts.get((key, mods))
         if not action and key == Gdk.KEY_plus and (mods & shift):
             action = self.shortcuts.get((key, mods & ~shift))
@@ -317,6 +322,7 @@ class Editor(Shell):
         self.connect('destroy', lambda *_: gtk_settings.disconnect(handler))
         self.follow_theme()
         self.page.add(self.view)
+        self.connect_after('map', lambda *_: self.view.grab_focus())
         self.style = Gtk.CssProvider()
         self.view.get_style_context().add_provider(self.style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.commands([

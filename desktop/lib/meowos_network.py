@@ -145,7 +145,7 @@ def wifi_snapshot(rescan=False, run=_run):
     state = {"available": False, "enabled": False, "hardware": True, "networks": [], "saved": {}, "error": ""}
     code, output, error = run(["nmcli", "-t", "-f", "TYPE,STATE", "device"], 6)
     if code != 0:
-        state["error"] = error or "NetworkManager is not running."
+        state["error"] = ("NetworkManager is not running." if code == 127 or not error else error)
         return state
     state["available"] = any(line.split(":")[0] == "wifi" for line in output.splitlines())
     if not state["available"]:

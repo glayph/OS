@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Disk Manager
+Comment=View, mount and format drives
 Icon=meowos-disks
 Exec=meowos-disks
 Categories=System;Utility;

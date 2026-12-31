@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Photos
+Comment=View and edit pictures
 Icon=image-viewer
 Exec=meowos-app photos %f
 Categories=Graphics;Viewer;

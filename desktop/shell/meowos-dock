@@ -82,6 +82,21 @@ NAMES = {'xfce4-terminal.desktop': 'Terminal', 'org.xfce.mousepad.desktop': 'Edi
          'xarchiver.desktop': 'Archives'}
 
 
+# (name, page of meowos-settings, other words people type)
+SETTING_RESULTS = (
+    ('Wi-Fi', 'network', 'wifi wireless network internet ethernet vpn'),
+    ('Display', 'display', 'screen resolution scale monitor brightness night light'),
+    ('Sound', 'sound', 'volume audio speaker microphone mute bluetooth'),
+    ('Power and battery', 'power', 'sleep lid suspend performance'),
+    ('Wallpaper and theme', 'personalize', 'wallpaper background dark light mode accent colour color'),
+    ('Dock and top bar', 'taskbar', 'taskbar panel clock'),
+    ('Account and password', 'accounts', 'user photo avatar lock sign out privacy'),
+    ('Updates', 'update', 'upgrade security driver'),
+    ('Uninstall apps', 'apps', 'remove programs applications'),
+    ('About this PC', 'about', 'system storage memory version device name'),
+)
+
+
 def title(info):
     return NAMES.get(info.get_id(), info.get_display_name())
 SEARCH = 180       # width of the expanded search field in the dock
@@ -2275,7 +2290,19 @@ class StartMenu:
                            True, True, 0)
             row.add(box)
             self.list.add(row)
-        empty = Gtk.Label(label='No matching apps')
+        for name, key, words in SETTING_RESULTS:            # only a search shows these
+            row = Gtk.ListBoxRow()
+            row.app_id = 'setting:' + key
+            row.is_primary = row.is_hidden = False
+            row.title_lower = name.lower()
+            row.search_text = f'{name} {words}'.lower()
+            box = Gtk.Box(spacing=10)
+            box.add(Gtk.Image(icon_name='preferences-system-symbolic', pixel_size=22))
+            box.pack_start(Gtk.Label(label=name, xalign=0, ellipsize=Pango.EllipsizeMode.END), True, True, 0)
+            box.add(Gtk.Label(label='Settings', name='setting-tag', opacity=0.6))
+            row.add(box)
+            self.list.add(row)
+        empty = Gtk.Label(label='No matches')
         empty.get_style_context().add_class('muted')
         empty.show()
         self.list.set_placeholder(empty)
@@ -2291,8 +2318,10 @@ class StartMenu:
 
     def _sort_row(self, row_a, row_b):
         if self._list_mode == 'search' and self._query:
-            key_a = (not row_a.title_lower.startswith(self._query), row_a.title_lower)
-            key_b = (not row_b.title_lower.startswith(self._query), row_b.title_lower)
+            key_a = (row_a.app_id.startswith('setting:'),           # apps first
+                     not row_a.title_lower.startswith(self._query), row_a.title_lower)
+            key_b = (row_b.app_id.startswith('setting:'),
+                     not row_b.title_lower.startswith(self._query), row_b.title_lower)
         else:
             key_a = row_a.title_lower
             key_b = row_b.title_lower
@@ -2306,7 +2335,7 @@ class StartMenu:
 
     def list_click(self, listbox, event):
         row = listbox.get_row_at_y(int(event.y))
-        if event.button != 3 or row is None:
+        if event.button != 3 or row is None or row.app_id.startswith('setting:'):
             return False
         listbox.select_row(row)
         self.popup(self.app_items(row.app_id), event)
@@ -2453,7 +2482,10 @@ class StartMenu:
 
     def open(self, app_id):
         self.close()
-        self.dock.launch(app_id)
+        if app_id.startswith('setting:'):
+            spawn(['meowos-settings', app_id[8:]])
+        else:
+            self.dock.launch(app_id)
 
     def close(self):
         for attr in ('_focus_timer', '_lost_focus_timer'):
@@ -3035,7 +3067,15 @@ class Customize:
         grid.attach(Gtk.Label(label='More', xalign=0), 0, len(rows), 1, 1)
         grid.attach(everything, 1, len(rows), 1, 1)
         self.win.add(grid)
+        self.win.connect('key-press-event', self.on_key)
         self.win.show_all()
+
+    def on_key(self, window, event):
+        if event.keyval == Gdk.KEY_Escape or (
+                event.keyval == Gdk.KEY_w and event.state & Gdk.ModifierType.CONTROL_MASK):
+            window.destroy()
+            return True
+        return False
 
     def saved_mode(self):
         try:

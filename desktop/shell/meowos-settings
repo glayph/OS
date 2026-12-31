@@ -2692,7 +2692,7 @@ class Window(Gtk.ApplicationWindow):
             no_show_all=True,
         )
         self.results_scroller.add(self.results)
-        self.results.show_all()
+        self.results_scroller.get_child().show_all()   # the viewport too, or no result is seen
         self._results_ready = False
         self._search_query = ''
         self.results.connect('row-activated', self.open_result)
@@ -2765,6 +2765,9 @@ class Window(Gtk.ApplicationWindow):
         self._apply_layout(width)
 
     def _on_key(self, _widget, event):
+        if event.keyval == Gdk.KEY_w and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.close()
+            return True
         if event.keyval == Gdk.KEY_Left and event.state & Gdk.ModifierType.MOD1_MASK:
             self.go_back()
             return True
@@ -2887,7 +2890,7 @@ class Window(Gtk.ApplicationWindow):
         return False
 
     def search_all(self):
-        query = self.search.get_text().strip().lower()
+        query = self.search.get_text().strip().lower().replace('-', '')   # 'wifi' finds 'Wi-Fi'
         self._search_query = query
         if not self._results_ready:
             labels = {p[0]: p[1] for p in PAGES}
@@ -2896,7 +2899,7 @@ class Window(Gtk.ApplicationWindow):
                 for name in names:
                     item = Gtk.ListBoxRow()
                     item.key, item.name = key, name
-                    item._search_key = f'{name} {page_label}'.lower()
+                    item._search_key = f'{name} {page_label}'.lower().replace('-', '')
                     text = Gtk.Label(label=f'{name}  ·  {page_label}', xalign=0, ellipsize=Pango.EllipsizeMode.END)
                     item.add(text)
                     item.set_tooltip_text(text.get_text())
@@ -2907,17 +2910,17 @@ class Window(Gtk.ApplicationWindow):
             empty._search_key = ''
             empty.add(styled(Gtk.Label(label='No matching settings', xalign=0), 'note'))
             empty.show_all()
-            self._search_empty = empty
             self.results.add(empty)
-            self.results.set_filter_func(lambda r: bool(self._search_query) and r.key is not None and self._search_query in r._search_key)
+            def shown(r):
+                query = self._search_query
+                if r.key is None:                       # the "nothing found" line
+                    return bool(query) and not any(
+                        other.key is not None and query in other._search_key for other in self.results.get_children())
+                return bool(query) and query in r._search_key
+
+            self.results.set_filter_func(shown)
             self._results_ready = True
         self.results.invalidate_filter()
-        has_match = bool(query) and any(
-            getattr(r, 'key', None) is not None and query in r._search_key
-            for r in self.results.get_children()
-        )
-        if hasattr(self, '_search_empty'):
-            self._search_empty.set_visible(bool(query) and not has_match)
         self.results_scroller.set_visible(bool(query))
         self.side.set_visible(not query)
 

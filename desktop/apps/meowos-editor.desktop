@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Editor
+Comment=Edit text and code
 Icon=accessories-text-editor
 Exec=meowos-app editor %f
 Categories=Utility;TextEditor;

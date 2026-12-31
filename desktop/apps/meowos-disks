@@ -74,6 +74,8 @@ def _strip_usage(node):
 class Disks(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title='Disk Manager')
+        self.connect('key-press-event', lambda w, e: bool(
+            e.keyval == Gdk.KEY_w and e.state & Gdk.ModifierType.CONTROL_MASK) and (w.close() or True))
         initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 880, 560, vertical_padding=80)
         self.set_default_size(initial_width, initial_height)
         self.set_size_request(min(480, initial_width), min(320, initial_height))

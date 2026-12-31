@@ -559,7 +559,11 @@ def _load_thumb(thumb_path):
 
 def picker():
     window = Gtk.Window(title='Wallpapers')
-    window.set_default_size(760, 520)
+    # Room for the Dock on a small screen.
+    area = Gdk.Display.get_default().get_monitor(0).get_workarea()
+    window.set_default_size(min(760, area.width - 32), min(520, area.height - 110))
+    window.connect('key-press-event', lambda w, e: bool(
+        e.keyval == Gdk.KEY_w and e.state & Gdk.ModifierType.CONTROL_MASK) and (w.close() or True))
     window.set_position(Gtk.WindowPosition.CENTER)
     window.connect('destroy', Gtk.main_quit)
     notebook = Gtk.Notebook()

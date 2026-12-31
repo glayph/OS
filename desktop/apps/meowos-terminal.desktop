@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Terminal
+Comment=Command line
 Icon=utilities-terminal
 Exec=meowos-app terminal %f
 Categories=System;TerminalEmulator;

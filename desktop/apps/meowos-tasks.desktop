@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Task Manager
+Comment=Running processes and performance
 Icon=meowos-tasks
 Exec=meowos-tasks
 Categories=System;Monitor;
