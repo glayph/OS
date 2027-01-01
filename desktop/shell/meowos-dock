@@ -1433,7 +1433,7 @@ class Dock:
         self._dock_target_timer = 0
         self._dock_targets = {}
         self.screen = Wnck.Screen.get_default()
-        self.snap_assist = SnapAssist(self.work_area, self.offer_partner,
+        self.snap_assist = SnapAssist(self.snap_area, self.offer_partner,
                                       lambda xid, on: self.target_publisher.flag(xid, '_MEOWOS_MOVING', on))
         self.workspace_slide = WorkspaceSlide(self.screen, self.work_area)
         motion.driver().on_low_effects = self.low_effects
@@ -1787,6 +1787,12 @@ class Dock:
     def work_area(self, full):
         """The space between the top bar and the dock of the monitor with geometry `full`."""
         return Rect(full.x, full.y + TOPBAR, full.width, full.height - TOPBAR - BAR)
+
+    def snap_area(self, full):
+        """Where windows are snapped: also clear of the floating dock, which sits MARGIN higher."""
+        area = self.work_area(full)
+        gap = MARGIN if settings()['float'] else 0
+        return Rect(area.x, area.y, area.width, area.height - gap)
 
     def offer_partner(self, snapped, target, zone, area, scale):
         """After a half or quarter snap, pick the window that goes beside it."""
