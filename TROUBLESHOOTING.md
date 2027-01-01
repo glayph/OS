@@ -6,6 +6,15 @@
 
 # 🩺 Troubleshooting
 
+## 📸 Where to look
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/control-center.png" alt="Network, sound and power"/><br/><sub>Network, sound and power</sub></td>
+<td width="50%" align="center"><img src="docs/screenshots/task-manager.png" alt="Running processes"/><br/><sub>Running processes</sub></td>
+</tr>
+</table>
+
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
 ## 🔍 Problems and fixes

@@ -12,6 +12,15 @@ Two renderers, one source of values:
 - **picom** draws application windows, menus and notifications.
 - **the shell** draws its own surfaces through `meowos_motion`.
 
+## 📸 Surfaces
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="screenshots/task-view.png" alt="Task view"/><br/><sub>Task view</sub></td>
+<td width="50%" align="center"><img src="screenshots/dock-preview.png" alt="Dock preview"/><br/><sub>Dock preview</sub></td>
+</tr>
+</table>
+
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 <p align="center"><img src="assets/windows.gif" alt="A Settings window opening, maximising, restoring, minimising to the dock and closing" width="720"/><br/><sub>Recorded in a virtual display with software rendering; not a measure of speed on real hardware.</sub></p>

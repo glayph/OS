@@ -11,6 +11,15 @@
 > [!CAUTION]
 > Installing **erases the whole disk**. Back up your data first.
 
+## 📸 Graphical installer in the live session
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/desktop.png" alt="Live desktop"/><br/><sub>Live desktop</sub></td>
+<td width="50%" align="center"><img src="docs/screenshots/installer.png" alt="Welcome page (test VM had no disk, hence the warnings)"/><br/><sub>Welcome page (test VM had no disk, hence the warnings)</sub></td>
+</tr>
+</table>
+
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
 ## 📋 Steps

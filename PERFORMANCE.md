@@ -6,6 +6,15 @@
 
 # ⚡ Performance
 
+## 📸 Task Manager
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/task-manager.png" alt="Processes in the live session"/><br/><sub>Processes in the live session</sub></td>
+<td width="50%" align="center"><img src="docs/screenshots/dock-preview.png" alt="Dock window preview"/><br/><sub>Dock window preview</sub></td>
+</tr>
+</table>
+
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
 ## 🧠 Memory and profiles

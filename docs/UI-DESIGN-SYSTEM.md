@@ -6,6 +6,19 @@
 
 # 🎨 Meow OS Compact Hybrid UI System
 
+## 📸 Current UI
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="screenshots/start-menu.png" alt="Start menu"/><br/><sub>Start menu</sub></td>
+<td width="50%" align="center"><img src="screenshots/control-center.png" alt="Control centre"/><br/><sub>Control centre</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="screenshots/date-flyout.png" alt="Date flyout"/><br/><sub>Date flyout</sub></td>
+<td width="50%" align="center"><img src="screenshots/settings-home.png" alt="Settings"/><br/><sub>Settings</sub></td>
+</tr>
+</table>
+
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 <p align="center"><img src="assets/shell.gif" alt="Opening the Start menu and the control centre" width="720"/><br/><sub>Recorded in a virtual display with software rendering; not a measure of speed on real hardware.</sub></p>

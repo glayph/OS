@@ -8,6 +8,19 @@
 
 <p align="center"><img src="docs/assets/flow-arch.svg" alt="Session start flow" width="100%"/></p>
 
+## 📸 From boot to desktop
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/boot.png" alt="Boot"/><br/><sub>Boot</sub></td>
+<td width="50%" align="center"><img src="docs/screenshots/login.png" alt="Login"/><br/><sub>Login</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/desktop.png" alt="Desktop"/><br/><sub>Desktop</sub></td>
+<td width="50%" align="center"><img src="docs/screenshots/start-menu.png" alt="Start menu"/><br/><sub>Start menu</sub></td>
+</tr>
+</table>
+
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
 ## 🧱 Components

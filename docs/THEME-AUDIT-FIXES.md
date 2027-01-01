@@ -10,6 +10,15 @@
 
 **Baseline:** `main` at `3848b8a435d87a8124cd4b9e115518da2b38383c`.
 
+## 📸 Light and Dark today
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="screenshots/settings-home.png" alt="Light"/><br/><sub>Light</sub></td>
+<td width="50%" align="center"><img src="screenshots/dark-mode.png" alt="Dark"/><br/><sub>Dark</sub></td>
+</tr>
+</table>
+
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"/></p>
 
 ## Findings and repairs
