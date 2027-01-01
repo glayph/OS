@@ -23,7 +23,7 @@ def _luminance(colour):
 
 
 ICONS = pathlib.Path(__file__).resolve().parents[1] / 'desktop/icons/MeowOS-Icons/scalable/apps'
-for name in ('utilities-terminal', 'xfce4-terminal', 'org.xfce.terminal'):
+for name in ('utilities-terminal', 'xfce4-terminal', 'org.xfce.terminal', 'rustyfiles', 'meowos-start'):
     assert 'stroke="#85858f"' in (ICONS / f'{name}.svg').read_text(), f'{name} has no visible rim'
 for background in ('#ffffff', '#2c2c2c'):
     pair = sorted((_luminance('#85858f'), _luminance(background)))
