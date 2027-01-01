@@ -303,7 +303,8 @@ def css(current):
     surface = surface_style()
     # Frosted glass needs a blurred backdrop: without it, see-through text is unreadable.
     frosted = surface == 'glass-hybrid' and blur_active()
-    alpha = 0.42 if frosted else 0.95 if surface == 'glass-hybrid' else 0.96
+    # Without blur even 5% see-through shows the text behind a popup as a sharp ghost.
+    alpha = 0.42 if frosted else 1.0 if surface == 'glass-hybrid' else 0.96
     chosen = settings()
     solidity = int(chosen['opacity']) / 100
     alpha *= solidity
