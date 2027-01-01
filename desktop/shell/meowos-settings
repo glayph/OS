@@ -260,6 +260,7 @@ def css(dark):
     .cs button.crumb label {{ color: alpha({fg}, 0.6); }}
     .cs button.crumb:hover label {{ color: {fg}; }}
     .cs .crumb-mark {{ font-size: 15pt; color: alpha({fg}, 0.45); }}
+    .cs.narrow .title, .cs.narrow button.crumb label {{ font-size: 15pt; }}
     .cs button.back {{ padding: 0; min-width: 30px; min-height: 30px; }}
     .cs .section {{ font-size: 11.5pt; font-weight: 600; color: alpha({fg}, 0.85); margin-top: 18px; }}
 
@@ -343,6 +344,20 @@ def css(dark):
     return css_text.encode()
 
 
+def wrapping(**properties):
+    """A label that moves to a second line in a narrow window instead of being cut off."""
+    return Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, **properties)
+
+
+def stack_when_narrow(box, below, watch):
+    """Lay `box` out vertically while `watch` is narrower than `below` pixels."""
+    def allocated(_widget, allocation):
+        wanted = Gtk.Orientation.VERTICAL if allocation.width < below else Gtk.Orientation.HORIZONTAL
+        if box.get_orientation() != wanted:     # GTK ignores a resize made during size-allocate
+            GLib.idle_add(lambda: box.set_orientation(wanted) and False)
+    watch.connect('size-allocate', allocated)
+
+
 def themed_icon(name, size=20):
     if not Gtk.IconTheme.get_default().has_icon(name):
         name = 'preferences-system-symbolic'
@@ -362,7 +377,7 @@ def row(title, control=None, note='', icon=True):
         box.icon_widget = themed_icon(ICONS[title])
         box.pack_start(box.icon_widget, False, False, 0)
     text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
-    box.title_label = Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+    box.title_label = wrapping(label=title)
     text.add(box.title_label)
     box.note_label = None
     if note:
@@ -888,8 +903,8 @@ def hero(title, note, key):
     box = styled(Gtk.Box(spacing=18), 'card', 'feature')
     box.pack_start(colour_icon(key, 64), False, False, 0)
     text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=4)
-    text.add(styled(Gtk.Label(label=title, xalign=0, ellipsize=Pango.EllipsizeMode.END), 'display-title'))
-    text.add(styled(Gtk.Label(label=note, xalign=0, ellipsize=Pango.EllipsizeMode.END), 'note'))
+    text.add(styled(wrapping(label=title), 'display-title'))
+    text.add(styled(wrapping(label=note), 'note'))
     box.pack_start(text, True, True, 0)
     return box
 
@@ -962,6 +977,7 @@ def power_mode_row():
     widget.connect('destroy', cleanup)
     widget.connect('map', follow)
     item = row('Power mode', controls, 'Checking power capabilities…')
+    stack_when_narrow(controls, 520, item)
     item._destroyed = False
     item.connect('destroy', lambda *_: setattr(item, '_destroyed', True))
     later(power_note, lambda note: item.note_label.set_text(note), owner=item)
@@ -996,7 +1012,7 @@ def about():
     cpu_text = processor_name()
     kernel = platform.release()
     processor = value(cpu_text)
-    processor.set_ellipsize(Pango.EllipsizeMode.END)
+    processor.set_line_wrap(True)
     processor.set_max_width_chars(36)
     processor.set_tooltip_text(cpu_text)
     spec_values = [value(host), value(os_label), processor, value(memory), value(disk_text), value(kernel)]
@@ -1456,13 +1472,12 @@ def home():
     hero_card.connect('destroy', lambda *_: setattr(hero_card, '_destroyed', True))
     hero_card.add(desktop_preview(212, 128))
     words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, spacing=5)
-    words.add(styled(Gtk.Label(label=platform.node() or 'This PC', xalign=0, ellipsize=Pango.EllipsizeMode.END),
-                     'display-title'))
-    words.add(styled(Gtk.Label(label=system_name(), xalign=0, ellipsize=Pango.EllipsizeMode.END), 'note'))
-    online = styled(Gtk.Label(label='Checking the network\u2026', xalign=0, halign=Gtk.Align.START,
-                              ellipsize=Pango.EllipsizeMode.END), 'chip')
+    words.add(styled(wrapping(label=platform.node() or 'This PC'), 'display-title'))
+    words.add(styled(wrapping(label=system_name()), 'note'))
+    online = styled(wrapping(label='Checking the network\u2026', halign=Gtk.Align.START), 'chip')
     words.add(online)
     hero_card.pack_start(words, True, True, 0)
+    stack_when_narrow(hero_card, 520, hero_card)
 
     def probe():
         try:
@@ -2228,7 +2243,9 @@ def apps():
     box.section, box.rows = '', []
     box._destroyed = False
     box.connect('destroy', lambda *_: setattr(box, '_destroyed', True))
-    toolbar = Gtk.Box(spacing=10)
+    # Wraps the search field under the filters when both do not fit; a Box would widen the window.
+    toolbar = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=10, row_spacing=8,
+                          min_children_per_line=1, max_children_per_line=2)
     chips = segments(APP_FILTERS, app_filter, choose)
     chips.set_halign(Gtk.Align.START)
     app_search = Gtk.SearchEntry(placeholder_text='Filter apps…', width_chars=16)
@@ -2237,8 +2254,10 @@ def apps():
         for item in box.rows:
             refilter(item, q)
     app_search.connect('search-changed', on_app_search)
-    toolbar.pack_start(chips, True, True, 0)
-    toolbar.pack_end(app_search, False, False, 0)
+    toolbar.add(chips)
+    toolbar.add(app_search)
+    for cell in toolbar.get_children():
+        cell.set_can_focus(False)
     box.add(toolbar)
     loading = row('Loading applications…', note='Reading the installed application list')
     box.add(loading)
@@ -2302,8 +2321,6 @@ def apps():
                 remove.get_accessible().set_name(f'Uninstall {name}')
                 actions.add(remove)
                 item = styled(row(name, actions, about, icon=False), 'card')
-                item.note_label.set_line_wrap(False)
-                item.note_label.set_ellipsize(Pango.EllipsizeMode.END)
                 item.about, item.query, item.kind = about, '', 'system'
                 item.search_text = f'{name} {about}'.lower()
                 item.search = lambda query, item=item: refilter(item, query)
@@ -2749,7 +2766,7 @@ class Window(Gtk.ApplicationWindow):
         top.pack_start(self.crumb, False, False, 0)
         self.crumb_mark = styled(Gtk.Label(label='\u203a', no_show_all=True), 'crumb-mark')
         top.pack_start(self.crumb_mark, False, False, 0)
-        self.heading = styled(Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END), 'title')
+        self.heading = styled(wrapping(), 'title')
         top.pack_start(self.heading, True, True, 0)
         self.action = Gtk.Button(no_show_all=True, valign=Gtk.Align.CENTER)
         self.action.connect('clicked', lambda *_: self.page_action())
@@ -2829,6 +2846,9 @@ class Window(Gtk.ApplicationWindow):
         self._apply_layout(allocation.width)
 
     def _apply_layout(self, width):
+        # Half of a 1280px screen is too narrow for the full-size page heading.
+        context = self.get_style_context()
+        context.add_class('narrow') if width < 760 else context.remove_class('narrow')
         compact = is_compact_layout(width)
         if compact == self.compact:
             return
