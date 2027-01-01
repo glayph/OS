@@ -40,7 +40,7 @@ The desktop is built into two live images with an installer: Debian 13 and Arch.
 
 | Area | Options |
 |---|---|
-| Look | Light, dark or auto; preset or any accent; glass or neumorphic surface; wallpapers, including live ones |
+| Look | Light, dark or auto; preset or any accent; glass, neumorphic or retro surface; wallpapers, including live ones |
 | Shape and size | Corners, panel opacity, interface scale, pointer size, window button side |
 | Top bar | Height, clock position, date, seconds, 12/24 h, first day of week |
 | Dock | Size, floating, left or centre |
@@ -49,7 +49,7 @@ The desktop is built into two live images with an installer: Debian 13 and Arch.
 
 Settings live in `~/.config/meowos` and are validated by `desktop/lib/meowos_prefs.py`; changes apply live.
 Terminal equivalents: `meowos-theme light|dark|auto|toggle`, `meowos-theme accent '#e0567a'`,
-`meowos-theme style glass|neu`, `meowos-theme tune scale 100|110|125`.
+`meowos-theme style glass|neu|retro`, `meowos-theme tune scale 100|110|125`.
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
