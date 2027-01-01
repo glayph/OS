@@ -33,3 +33,8 @@ assert "ICON_FRAME_CACHE" in frames
 assert "ICON_FRAME_CACHE[key] = frames" in frames
 
 print("Settings responsiveness/recovery: PASS")
+
+# A window cannot be snapped narrower than its widest page. A Box toolbar on Apps made that 761px,
+# so Settings covered the window beside it on a 1280px screen.
+assert "toolbar = Gtk.FlowBox(" in apps and "toolbar.pack_start(" not in apps
+print("Settings half-screen width: PASS")
