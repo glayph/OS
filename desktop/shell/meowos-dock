@@ -2600,16 +2600,8 @@ def keep_awake(on):
 
 
 def take_screenshot():
-    root = Gdk.get_default_root_window()
-    image = Gdk.pixbuf_get_from_window(root, 0, 0, root.get_width(), root.get_height())
-    folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) or GLib.get_home_dir()
-    path = os.path.join(folder, time.strftime('Screenshot %Y-%m-%d %H-%M-%S.png'))
-    try:
-        os.makedirs(folder, exist_ok=True)
-        image.savev(path, 'png', [], [])
-        spawn(['notify-send', 'Screenshot saved', path])
-    except (OSError, GLib.Error, AttributeError) as error:
-        spawn(['notify-send', 'Screenshot failed', str(error)])
+    """Meow Capture owns screenshots: region, window, full screen and recording."""
+    spawn(['meowos-capture', '--region'])
     return False
 
 

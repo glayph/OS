@@ -30,3 +30,5 @@ fuse2 fakeroot
 xdg-desktop-portal xdg-desktop-portal-gtk dconf
 # Double-click installing: Flatpak files
 flatpak
+# Screen recording in Meow Capture
+ffmpeg

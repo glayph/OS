@@ -31,7 +31,7 @@ for parent in tree.iter('property'):
         if item.get('name') in ('<Alt>Tab', '<Alt><Shift>Tab', '<Primary>Escape', '<Super>Tab'):
             parent.remove(item)
 # The stock shortcuts for these call programs this image does not ship, so the keys did nothing.
-replacements = {'xfce4-screenshooter': 'meowos-dock --screenshot', 'xfce4-appfinder': 'meowos-dock --menu',
+replacements = {'xfce4-screenshooter': 'meowos-capture --region', 'xfce4-appfinder': 'meowos-dock --menu',
                 'xfce4-popup-applicationsmenu': 'meowos-dock --menu', 'xfce4-taskmanager': 'meowos-tasks'}
 for item in tree.iter('property'):
     if item.get('value') == 'exo-open --launch FileManager':
@@ -112,7 +112,9 @@ install -Dm644 "$D/lib/meowos_prefs.py" "$R/usr/local/lib/meowos/meowos_prefs.py
 install -Dm644 "$D/lib/meowos_flyout.py" "$R/usr/local/lib/meowos/meowos_flyout.py"
 install -Dm644 "$D/lib/meowos_apps.py" "$R/usr/local/lib/meowos/meowos_apps.py"
 install -Dm644 "$D/apps/meowos-installer.desktop" "$R/usr/share/applications/meowos-installer.desktop"
-for f in meowos-tasks meowos-disks meowos-installer meowos-perf; do
+install -Dm644 "$D/lib/meowos_capture.py" "$R/usr/local/lib/meowos/meowos_capture.py"
+install -Dm644 "$D/apps/meowos-capture.desktop" "$R/usr/share/applications/meowos-capture.desktop"
+for f in meowos-tasks meowos-disks meowos-installer meowos-perf meowos-capture; do
     install -Dm755 "$D/apps/$f" "$R/usr/local/bin/$f"
 done
 for f in meowos-dock meowos-shell-run meowos-wallpaper meowos-displays meowos-power; do install -Dm755 "$D/shell/$f" "$R/usr/local/bin/$f"; done

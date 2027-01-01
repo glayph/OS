@@ -57,10 +57,10 @@ install_files() {
     run install -Dm755 "$d/update/meowos-update-helper" "$t/usr/local/libexec/meowos-update-helper"
     run install -Dm755 "$d/update/meowos-update-notify" "$t/usr/local/bin/meowos-update-notify"
     run install -Dm644 "$d/update/org.meowos.update.policy" "$t/usr/share/polkit-1/actions/org.meowos.update.policy"
-    for f in shell/meowos-power shell/meowos-settings apps/meowos-tasks apps/meowos-disks apps/meowos-installer; do
+    for f in shell/meowos-power shell/meowos-settings apps/meowos-tasks apps/meowos-disks apps/meowos-installer apps/meowos-capture; do
         run install -Dm755 "$d/$f" "$t/usr/local/bin/${f##*/}"
     done
-    run cp "$d/shell/meowos-settings.desktop" "$d/apps/meowos-tasks.desktop" "$d/apps/meowos-disks.desktop" "$d/apps/meowos-installer.desktop" "$t/usr/share/applications/"
+    run cp "$d/shell/meowos-settings.desktop" "$d/apps/meowos-tasks.desktop" "$d/apps/meowos-disks.desktop" "$d/apps/meowos-installer.desktop" "$d/apps/meowos-capture.desktop" "$t/usr/share/applications/"
     run install -Dm644 "$d/apps/meowos-packages.xml" "$t/usr/share/mime/packages/meowos-packages.xml"
     run install -Dm755 "$d/shell/meowos-wallpaper" "$t/usr/local/bin/meowos-wallpaper"
     run install -Dm755 "$d/shell/meowos-displays" "$t/usr/local/bin/meowos-displays"

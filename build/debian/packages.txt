@@ -36,3 +36,5 @@ libfuse2t64
 xdg-desktop-portal xdg-desktop-portal-gtk dconf-gsettings-backend
 # Double-click installing: Flatpak files, and unpacking other formats
 flatpak libarchive-tools
+# Screen recording in Meow Capture
+ffmpeg

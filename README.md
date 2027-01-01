@@ -53,6 +53,21 @@ Terminal equivalents: `meowos-theme light|dark|auto|toggle`, `meowos-theme accen
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 
+## 📸 Meow Capture
+
+Screenshots and screen recording, like the Windows Snipping Tool. Open **Meow Capture** from Start, or use the keys.
+
+| Keys | Action |
+|---|---|
+| `Print` or `Super+Shift+S` | Pick a region, window, full screen or freeform shape |
+| `Alt+Print` | Pick a window |
+| `Super+Print` | Save the full screen at once |
+| `Super+Shift+R` | Start a region recording, or stop it |
+
+- Delay of 3, 5 or 10 seconds; pen, highlighter, box, arrow, crop and undo.
+- Screenshots go to `Pictures/Screenshots` and the clipboard; recordings (MP4) to `Videos/Recordings`.
+- System sound and microphone are optional. They have not been tested on real hardware.
+
 ## 🖼️ Wallpapers
 
 <p align="center"><img src="docs/assets/wallpapers.gif" alt="Choosing a still wallpaper, then two live wallpapers, then turning live wallpaper off" width="720"/><br/><sub>Recorded in a virtual display with software rendering; not a measure of speed on real hardware.</sub></p>

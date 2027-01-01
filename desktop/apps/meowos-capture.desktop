@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Meow Capture
+Comment=Screenshots and screen recording
+Keywords=screenshot;snip;record;screen;video;
+Icon=meowos-capture
+Exec=meowos-capture
+Categories=Utility;Graphics;
+StartupWMClass=meowos-capture
+StartupNotify=true

@@ -63,6 +63,7 @@ check "power modes" python3 tests/test-power.py
 check "performance tool" python3 tests/test-perf-tool.py
 check "lock screen look" python3 tests/test-lock-look.py
 check "app manager" python3 tests/test-apps.py
+check "screenshot and screen recording" python3 tests/test-capture.py
 check "control center vector sliders" python3 tests/test-sliders.py
 check "high-cardinality UI performance and responsive contracts" python3 tests/test-ui-performance.py
 check "frosted glass contract" python3 tests/test-glass.py

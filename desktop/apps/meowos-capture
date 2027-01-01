@@ -1,0 +1,661 @@
+#!/usr/bin/env python3
+"""Meow Capture: screenshots (region, window, full screen, freeform), markup and screen recording."""
+import math
+import os
+import signal
+import sys
+import time
+
+import cairo
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+from Xlib import X, display as xdisplay  # noqa: E402
+from Xlib.error import XError  # noqa: E402
+
+sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
+import meowos_capture as capture  # noqa: E402
+
+USAGE = ('meowos-capture [--region | --window | --screen | --freeform | --save-screen | '
+         '--record | --record-screen | --stop] [--delay=SECONDS]')
+TOOLS = (('pen', 'Pen'), ('marker', 'Highlighter'), ('box', 'Box'), ('arrow', 'Arrow'), ('crop', 'Crop'))
+COLOURS = (('#e5383b', 'Red'), ('#ffd60a', 'Yellow'), ('#22c55e', 'Green'), ('#3b82f6', 'Blue'), ('#111111', 'Black'))
+
+
+def folder(kind, name):
+    base = GLib.get_user_special_dir(kind) or GLib.get_home_dir()
+    path = os.path.join(base, name)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def notify(title, body):
+    try:
+        Gio.Subprocess.new(['notify-send', '-a', 'Meow Capture', title, body], Gio.SubprocessFlags.NONE)
+    except GLib.Error:
+        print(f'{title}: {body}', file=sys.stderr)
+
+
+def grab():
+    """The whole screen as a pixbuf, and the device scale."""
+    root = Gdk.get_default_root_window()
+    return Gdk.pixbuf_get_from_window(root, 0, 0, root.get_width(), root.get_height()), root.get_scale_factor()
+
+
+def window_rects():
+    """Visible windows, top first, in the root window's logical pixels.
+
+    Read from the X server's own stacking order, so it does not depend on which list
+    properties the window manager keeps up to date. Frames include the title bar.
+    """
+    root = Gdk.get_default_root_window()
+    scale = root.get_scale_factor()
+    rects = []
+    display = xdisplay.Display()
+    try:
+        for window in reversed(display.screen().root.query_tree().children):
+            try:
+                attributes = window.get_attributes()
+                if (attributes.map_state != X.IsViewable or attributes.override_redirect
+                        or attributes.win_class != X.InputOutput):
+                    continue
+                g = window.get_geometry()
+            except XError:     # the window closed while we were looking
+                continue
+            if g.width < 24 or g.height < 16:
+                continue
+            rect = capture.clamp(tuple(v // scale for v in (g.x, g.y, g.width, g.height)),
+                                 root.get_width(), root.get_height())
+            if rect:
+                rects.append(rect)
+    finally:
+        display.close()
+    return rects
+
+
+class Overlay(Gtk.Window):
+    """A frozen copy of the screen on which the person picks what to capture."""
+
+    def __init__(self, app, mode, recording):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        self.app, self.mode, self.recording = app, mode, recording
+        self.image, self.scale = grab()
+        self.rects = window_rects()
+        root = Gdk.get_default_root_window()
+        self.screen_width, self.screen_height = root.get_width(), root.get_height()
+        self.start = self.end = self.hover = None
+        self.points = []
+        self.move(0, 0)
+        self.resize(self.screen_width, self.screen_height)
+        area = Gtk.DrawingArea()
+        area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        area.connect('draw', self.draw)
+        area.connect('button-press-event', self.press)
+        area.connect('motion-notify-event', self.motion)
+        area.connect('button-release-event', self.release)
+        self.area = area
+        layers = Gtk.Overlay()
+        layers.add(area)
+        layers.add_overlay(self.toolbar())
+        self.add(layers)
+        self.connect('key-press-event', self.key)
+        self.show_all()
+        self.grab_tries = 0
+        GLib.timeout_add(50, self.take_input)
+
+    def take_input(self):
+        seat = Gdk.Display.get_default().get_default_seat()
+        status = seat.grab(self.get_window(), Gdk.SeatCapabilities.ALL, True,
+                           Gdk.Cursor.new_from_name(self.get_display(), 'crosshair'), None, None)
+        self.grab_tries += 1
+        return status != Gdk.GrabStatus.SUCCESS and self.grab_tries < 20
+
+    def toolbar(self):
+        bar = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, valign=Gtk.Align.START, margin_top=16)
+        bar.get_style_context().add_class('capture-bar')
+        labels = {'region': 'Region', 'window': 'Window', 'screen': 'Full screen', 'freeform': 'Freeform'}
+        first = None
+        for mode in capture.MODES:
+            if self.recording and mode == 'freeform':
+                continue
+            button = Gtk.RadioButton.new_with_label_from_widget(first, labels[mode])
+            first = first or button
+            button.set_mode(False)
+            button.set_active(mode == self.mode)
+            button.connect('clicked', self.choose, mode)
+            bar.pack_start(button, False, False, 0)
+        close = Gtk.Button(label='Cancel')
+        close.connect('clicked', lambda *_: self.cancel())
+        bar.pack_start(close, False, False, 8)
+        return bar
+
+    def choose(self, button, mode):
+        if not button.get_active():
+            return
+        self.mode, self.start, self.end, self.hover, self.points = mode, None, None, None, []
+        if mode == 'screen':
+            self.finish((0, 0, self.screen_width, self.screen_height))
+        else:
+            self.area.queue_draw()
+
+    def selection(self):
+        if self.mode == 'window':
+            return self.hover
+        if self.mode == 'freeform':
+            return capture.bounds(self.points) if len(self.points) > 2 else None
+        if self.start and self.end:
+            return capture.rect_from_points(*self.start, *self.end)
+        return None
+
+    def paint_image(self, cr):
+        cr.save()
+        cr.scale(1 / self.scale, 1 / self.scale)
+        Gdk.cairo_set_source_pixbuf(cr, self.image, 0, 0)
+        cr.paint()
+        cr.restore()
+
+    def path(self, cr):
+        if self.mode == 'freeform' and self.points:
+            cr.move_to(*self.points[0])
+            for point in self.points[1:]:
+                cr.line_to(*point)
+            cr.close_path()
+        elif self.selection():
+            cr.rectangle(*self.selection())
+
+    def draw(self, _area, cr):
+        self.paint_image(cr)
+        cr.set_source_rgba(0, 0, 0, 0.45)
+        cr.paint()
+        rect = self.selection()
+        if rect or self.points:
+            cr.save()
+            self.path(cr)
+            cr.clip()
+            self.paint_image(cr)
+            cr.restore()
+            self.path(cr)
+            cr.set_source_rgb(1, 1, 1)
+            cr.set_line_width(2)
+            cr.stroke()
+        if rect:
+            x, y, w, h = rect
+            text = f'{w * self.scale} × {h * self.scale}'
+            cr.set_font_size(13)
+            width = cr.text_extents(text).width
+            top = y - 26 if y > 30 else y + 6
+            cr.set_source_rgba(0, 0, 0, 0.75)
+            cr.rectangle(x, top, width + 16, 22)
+            cr.fill()
+            cr.set_source_rgb(1, 1, 1)
+            cr.move_to(x + 8, top + 16)
+            cr.show_text(text)
+
+    def press(self, _area, event):
+        if event.button != 1:
+            self.cancel()
+            return True
+        self.start = self.end = (event.x, event.y)
+        self.points = [(event.x, event.y)] if self.mode == 'freeform' else []
+        return True
+
+    def motion(self, _area, event):
+        if self.mode == 'window':
+            self.hover = capture.window_at(self.rects, event.x, event.y)
+        elif self.start:
+            self.end = (event.x, event.y)
+            if self.mode == 'freeform':
+                self.points.append(self.end)
+        self.area.queue_draw()
+        return True
+
+    def release(self, _area, event):
+        if event.button != 1 or self.start is None:
+            return True
+        if self.mode == 'window':
+            self.hover = capture.window_at(self.rects, event.x, event.y)
+        rect = self.selection()
+        rect = capture.clamp(rect, self.screen_width, self.screen_height) if rect else None
+        self.start = None
+        if rect and rect[2] > 3 and rect[3] > 3:
+            self.finish(rect)
+        else:
+            self.end, self.points = None, []
+            self.area.queue_draw()
+        return True
+
+    def key(self, _window, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.cancel()
+        elif event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.finish((0, 0, self.screen_width, self.screen_height))
+        return True
+
+    def close_overlay(self):
+        Gdk.Display.get_default().get_default_seat().ungrab()
+        self.app.overlay = None
+        self.destroy()
+
+    def cancel(self):
+        self.close_overlay()
+        self.app.release_once()
+
+    def finish(self, rect):
+        points, mode = list(self.points), self.mode
+        self.close_overlay()
+        if self.recording:
+            GLib.timeout_add(250, self.app.start_recording, rect)
+            return
+        s = self.scale
+        x, y, w, h = (v * s for v in rect)
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+        cr = cairo.Context(surface)
+        if mode == 'freeform':
+            cr.move_to(points[0][0] * s - x, points[0][1] * s - y)
+            for px, py in points[1:]:
+                cr.line_to(px * s - x, py * s - y)
+            cr.close_path()
+            cr.clip()
+        Gdk.cairo_set_source_pixbuf(cr, self.image, -x, -y)
+        cr.paint()
+        self.app.captured(surface)
+
+
+class Editor(Gtk.ApplicationWindow):
+    """The result: already saved and on the clipboard; markup and crop are optional."""
+
+    def __init__(self, app, surface):
+        super().__init__(application=app, title='Meow Capture')
+        self.surface, self.shapes, self.current = surface, [], None
+        self.tool, self.colour = 'pen', COLOURS[0][0]
+        self.path = capture.output_path(folder(GLib.UserDirectory.DIRECTORY_PICTURES, 'Screenshots'),
+                                        'Screenshot', 'png')
+        header = Gtk.HeaderBar(show_close_button=True, title='Meow Capture')
+        self.set_titlebar(header)
+        new = Gtk.Button(label='New')
+        new.connect('clicked', lambda *_: (self.destroy(), app.begin('region', False, 0)))
+        header.pack_start(new)
+        for label, action in (('Copy', self.copy), ('Save as', self.save_as), ('Undo', self.undo)):
+            button = Gtk.Button(label=label)
+            button.connect('clicked', action)
+            header.pack_end(button)
+        tools = Gtk.Box(spacing=4, margin=6, halign=Gtk.Align.CENTER)
+        first = None
+        for name, label in TOOLS:
+            button = Gtk.RadioButton.new_with_label_from_widget(first, label)
+            first = first or button
+            button.set_mode(False)
+            button.connect('toggled', lambda b, n=name: b.get_active() and setattr(self, 'tool', n))
+            tools.pack_start(button, False, False, 0)
+        picker = Gtk.ComboBoxText()
+        for value, label in COLOURS:
+            picker.append(value, label)
+        picker.set_active_id(self.colour)
+        picker.connect('changed', lambda p: setattr(self, 'colour', p.get_active_id()))
+        tools.pack_start(picker, False, False, 8)
+        self.area = Gtk.DrawingArea()
+        self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                             | Gdk.EventMask.BUTTON1_MOTION_MASK)
+        self.area.connect('draw', self.draw)
+        self.area.connect('button-press-event', self.press)
+        self.area.connect('motion-notify-event', self.motion)
+        self.area.connect('button-release-event', self.release)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.pack_start(tools, False, False, 0)
+        box.pack_start(self.area, True, True, 0)
+        self.add(box)
+        work = Gdk.Display.get_default().get_monitor(0).get_workarea()
+        self.set_default_size(min(max(surface.get_width() + 40, 620), work.width - 80),
+                              min(max(surface.get_height() + 110, 420), work.height - 80))
+        self.connect('key-press-event', self.key)
+        self.save()
+        self.copy()
+        self.show_all()
+
+    def placement(self):
+        w, h = self.area.get_allocated_width(), self.area.get_allocated_height()
+        iw, ih = self.surface.get_width(), self.surface.get_height()
+        scale = min(1.0, w / iw, h / ih)
+        return (w - iw * scale) / 2, (h - ih * scale) / 2, scale
+
+    def image_point(self, event):
+        ox, oy, scale = self.placement()
+        return ((event.x - ox) / scale, (event.y - oy) / scale)
+
+    @staticmethod
+    def paint_shape(cr, shape):
+        tool, colour, points = shape
+        rgba = Gdk.RGBA()
+        rgba.parse(colour)
+        cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 0.4 if tool == 'marker' else 1)
+        cr.set_line_width(18 if tool == 'marker' else 3)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        (x1, y1), (x2, y2) = points[0], points[-1]
+        if tool in ('box', 'crop'):
+            cr.rectangle(*capture.rect_from_points(x1, y1, x2, y2))
+        elif tool == 'arrow':
+            angle = math.atan2(y2 - y1, x2 - x1)
+            cr.move_to(x1, y1)
+            cr.line_to(x2, y2)
+            for side in (2.6, -2.6):
+                cr.move_to(x2, y2)
+                cr.line_to(x2 + 16 * math.cos(angle + side), y2 + 16 * math.sin(angle + side))
+        else:
+            cr.move_to(x1, y1)
+            for point in points[1:]:
+                cr.line_to(*point)
+        cr.stroke()
+
+    def draw(self, _area, cr):
+        ox, oy, scale = self.placement()
+        cr.translate(ox, oy)
+        cr.scale(scale, scale)
+        cr.set_source_surface(self.surface, 0, 0)
+        cr.paint()
+        for shape in self.shapes + ([self.current] if self.current else []):
+            self.paint_shape(cr, shape)
+
+    def press(self, _area, event):
+        self.current = (self.tool, '#ffffff' if self.tool == 'crop' else self.colour, [self.image_point(event)])
+        return True
+
+    def motion(self, _area, event):
+        if self.current:
+            self.current[2].append(self.image_point(event))
+            self.area.queue_draw()
+        return True
+
+    def release(self, _area, event):
+        shape, self.current = self.current, None
+        if not shape:
+            return True
+        shape[2].append(self.image_point(event))
+        if shape[0] == 'crop':
+            self.crop(shape[2][0], shape[2][-1])
+        else:
+            self.shapes.append(shape)
+        self.save()
+        self.area.queue_draw()
+        return True
+
+    def flattened(self):
+        out = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.surface.get_width(), self.surface.get_height())
+        cr = cairo.Context(out)
+        cr.set_source_surface(self.surface, 0, 0)
+        cr.paint()
+        for shape in self.shapes:
+            self.paint_shape(cr, shape)
+        return out
+
+    def crop(self, a, b):
+        rect = capture.clamp(capture.rect_from_points(*a, *b), self.surface.get_width(), self.surface.get_height())
+        if not rect or rect[2] < 4 or rect[3] < 4:
+            return
+        self.history = getattr(self, 'history', [])
+        self.history.append((self.surface, self.shapes))
+        full = self.flattened()
+        out = cairo.ImageSurface(cairo.FORMAT_ARGB32, rect[2], rect[3])
+        cr = cairo.Context(out)
+        cr.set_source_surface(full, -rect[0], -rect[1])
+        cr.paint()
+        self.surface, self.shapes = out, []
+
+    def undo(self, *_):
+        if self.shapes:
+            self.shapes.pop()
+        elif getattr(self, 'history', None):
+            self.surface, self.shapes = self.history.pop()
+        self.save()
+        self.area.queue_draw()
+
+    def save(self):
+        try:
+            self.flattened().write_to_png(self.path)
+        except (OSError, cairo.Error) as error:
+            notify('Screenshot not saved', str(error))
+
+    def copy(self, *_):
+        out = self.flattened()
+        clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clipboard.set_image(Gdk.pixbuf_get_from_surface(out, 0, 0, out.get_width(), out.get_height()))
+        clipboard.store()
+
+    def save_as(self, *_):
+        dialog = Gtk.FileChooserNative.new('Save screenshot', self, Gtk.FileChooserAction.SAVE, 'Save', 'Cancel')
+        dialog.set_do_overwrite_confirmation(True)
+        dialog.set_current_name(os.path.basename(self.path))
+        if dialog.run() == Gtk.ResponseType.ACCEPT:
+            try:
+                self.flattened().write_to_png(dialog.get_filename())
+            except (OSError, cairo.Error) as error:
+                notify('Screenshot not saved', str(error))
+        dialog.destroy()
+
+    def key(self, _window, event):
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
+            action = {Gdk.KEY_c: self.copy, Gdk.KEY_s: self.save_as, Gdk.KEY_z: self.undo}.get(event.keyval)
+            if action:
+                action()
+                return True
+        return False
+
+
+class Home(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title='Meow Capture', resizable=False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=18)
+        delay = Gtk.ComboBoxText()
+        for seconds in capture.DELAYS:
+            delay.append(str(seconds), f'{seconds} seconds' if seconds else 'No delay')
+        delay.set_active_id('0')
+        self.sound = Gtk.CheckButton(label='Record system sound')
+        self.mic = Gtk.CheckButton(label='Record microphone')
+        for heading, recording in (('Screenshot', False), ('Screen recording', True)):
+            box.pack_start(Gtk.Label(label=heading, xalign=0), False, False, 0)
+            row = Gtk.Box(spacing=6, homogeneous=True)
+            for mode, label in (('region', 'Region'), ('window', 'Window'), ('screen', 'Full screen'),
+                                ('freeform', 'Freeform')):
+                if recording and mode == 'freeform':
+                    continue
+                button = Gtk.Button(label=label)
+                button.connect('clicked', self.go, mode, recording, delay)
+                row.pack_start(button, True, True, 0)
+            box.pack_start(row, False, False, 0)
+        for widget in (delay, self.sound, self.mic):
+            box.pack_start(widget, False, False, 0)
+        hint = Gtk.Label(label='Super+Shift+S region · Super+Shift+R record or stop', xalign=0)
+        hint.get_style_context().add_class('dim-label')
+        box.pack_start(hint, False, False, 0)
+        self.add(box)
+        self.show_all()
+
+    def go(self, _button, mode, recording, delay):
+        app = self.get_application()
+        app.audio = (self.sound.get_active(), self.mic.get_active())
+        seconds = int(delay.get_active_id())
+        app.hold_once()
+        self.destroy()
+        app.begin(mode, recording, seconds)
+
+
+class Capture(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id='org.meowos.Capture', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.process = self.control = self.overlay = None
+        self.pending = False
+        self.held = False
+        self.audio = (False, False)
+
+    def hold_once(self):
+        if not self.held:
+            self.held = True
+            self.hold()
+
+    def release_once(self):
+        if self.held and self.process is None:
+            self.held = False
+            self.release()
+
+    def do_startup(self):
+        Gtk.Application.do_startup(self)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(b'.capture-bar { background: @theme_bg_color; padding: 6px; border-radius: 12px; }')
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (self.stop_recording(True), False)[1])
+
+    def do_command_line(self, line):
+        args = line.get_arguments()[1:]
+        delay = 0
+        for arg in [a for a in args if a.startswith('--delay=')]:
+            value = arg.split('=', 1)[1]
+            delay = min(int(value), 60) if value.isdigit() else 0
+            args.remove(arg)
+        flag = args[0] if args else ''
+        if flag == '--stop' or (flag == '--record' and self.process):
+            self.stop_recording()
+            return 0
+        if not flag:
+            if self.process:
+                self.control.present()
+            else:
+                Home(self)
+            return 0
+        modes = {'--region': ('region', False), '--window': ('window', False), '--screen': ('screen', False),
+                 '--freeform': ('freeform', False), '--save-screen': ('save', False),
+                 '--record': ('region', True), '--record-screen': ('screen', True)}
+        if flag not in modes:
+            print(USAGE, file=sys.stderr)
+            return 2
+        self.hold_once()
+        self.begin(*modes[flag], delay)
+        return 0
+
+    def begin(self, mode, recording, delay):
+        if recording and self.process:
+            notify('Already recording', 'Stop the current recording first.')
+            return
+        self.hold_once()
+        if self.pending or self.overlay:     # a second key press must not stack overlays
+            return
+        self.pending = True
+
+        def open_now():
+            self.pending = False
+            if mode == 'save':
+                self.save_screen()
+            elif mode == 'screen':
+                root = Gdk.get_default_root_window()
+                if recording:
+                    self.start_recording((0, 0, root.get_width(), root.get_height()))
+                else:
+                    image, _scale = grab()
+                    self.captured(Gdk.cairo_surface_create_from_pixbuf(image, 1, None))
+            else:
+                self.overlay = Overlay(self, mode, recording)
+            return False
+        # Even with no delay, wait for menus and our own window to leave the screen.
+        GLib.timeout_add(max(350, delay * 1000), open_now)
+
+    def captured(self, surface):
+        Editor(self, surface)
+        self.release_once()
+
+    def save_screen(self):
+        path = capture.output_path(folder(GLib.UserDirectory.DIRECTORY_PICTURES, 'Screenshots'), 'Screenshot', 'png')
+        try:
+            grab()[0].savev(path, 'png', [], [])
+            notify('Screenshot saved', path)
+        except GLib.Error as error:
+            notify('Screenshot failed', str(error))
+        self.release_once()
+
+    def start_recording(self, rect):
+        scale = Gdk.get_default_root_window().get_scale_factor()
+        try:
+            self.video = capture.output_path(folder(GLib.UserDirectory.DIRECTORY_VIDEOS, 'Recordings'),
+                                             'Recording', 'mp4')
+            command = capture.record_command(os.environ.get('DISPLAY', ':0'), tuple(v * scale for v in rect),
+                                             self.video, *self.audio)
+            self.process = Gio.Subprocess.new(command, Gio.SubprocessFlags.STDIN_PIPE
+                                              | Gio.SubprocessFlags.STDERR_PIPE)
+        except (ValueError, OSError, GLib.Error) as error:
+            notify('Recording failed', str(error))
+            self.release_once()
+            return False
+        self.process.wait_async(None, self.finished)
+        self.show_control(rect)
+        return False
+
+    def show_control(self, rect):
+        """A small Stop bar, placed outside the recorded area when there is room."""
+        window = Gtk.Window(title='Recording', decorated=False, resizable=False)
+        window.set_keep_above(True)
+        window.set_skip_taskbar_hint(True)
+        window.set_accept_focus(False)
+        box = Gtk.Box(spacing=10, margin=8)
+        label = Gtk.Label(label='● 00:00')
+        stop = Gtk.Button(label='Stop')
+        stop.connect('clicked', lambda *_: self.stop_recording())
+        box.pack_start(label, False, False, 0)
+        box.pack_start(stop, False, False, 0)
+        window.add(box)
+        window.connect('delete-event', lambda *_: (self.stop_recording(), True)[1])
+        window.show_all()
+        root = Gdk.get_default_root_window()
+        x, y, w, h = rect
+        width, height = window.get_size()
+        top = y + h + 8 if y + h + 8 + height <= root.get_height() else max(0, y - height - 8)
+        covers = y < height + 8 and y + h + 8 + height > root.get_height()
+        window.move(max(0, min(x, root.get_width() - width)), 0 if covers else top)
+        if covers:   # no room outside the area: minimise so it is not in the video
+            window.set_skip_taskbar_hint(False)
+            window.iconify()
+            notify('Recording', 'Press Super+Shift+R to stop.')
+        started = time.monotonic()
+
+        def tick():
+            if not self.process:
+                return False
+            seconds = int(time.monotonic() - started)
+            label.set_text(f'● {seconds // 60:02d}:{seconds % 60:02d}')
+            return True
+        GLib.timeout_add(500, tick)
+        self.control = window
+
+    def stop_recording(self, quitting=False):
+        if not self.process:
+            self.release_once()
+            return
+        try:
+            self.process.get_stdin_pipe().write_all(b'q', None)     # lets ffmpeg finish the file
+            self.process.get_stdin_pipe().flush(None)
+        except GLib.Error:
+            self.process.send_signal(signal.SIGINT)
+        if quitting:
+            self.process.wait(None)
+            self.quit()
+
+    def finished(self, process, result):
+        process.wait_finish(result)
+        ok = process.get_if_exited() and process.get_exit_status() == 0
+        error = ''
+        if not ok:
+            data = process.get_stderr_pipe().read_bytes(4096, None).get_data()
+            error = data.decode(errors='replace').strip().splitlines()[-1:] or ['ffmpeg stopped']
+        self.process = None
+        if self.control:
+            self.control.destroy()
+            self.control = None
+        notify('Recording saved' if ok else 'Recording failed', self.video if ok else error[0])
+        self.release_once()
+
+
+if __name__ == '__main__':
+    if '--help' in sys.argv:
+        print(USAGE)
+        sys.exit(0)
+    sys.exit(Capture().run(sys.argv))

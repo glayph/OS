@@ -43,6 +43,12 @@ if [[ ! -e $conf/initialised ]]; then
     set_shortcut "$keys/<Primary><Shift>Escape" 'meowos-tasks'
     : >"$conf/initialised"
 fi
+# Screenshots and recording, on the keys Windows uses. Set at login for every install method.
+set_shortcut '/commands/custom/Print' 'meowos-capture --region'
+set_shortcut '/commands/custom/<Shift><Super>s' 'meowos-capture --region'
+set_shortcut '/commands/custom/<Alt>Print' 'meowos-capture --window'
+set_shortcut '/commands/custom/<Super>Print' 'meowos-capture --save-screen'
+set_shortcut '/commands/custom/<Shift><Super>r' 'meowos-capture --record'
 for side in Left Right Up Down; do
     set_shortcut "/commands/custom/<Super>$side" "meowos-dock --snap-${side,,}"
 done
