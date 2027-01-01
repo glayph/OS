@@ -6,7 +6,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'desktop' / 'lib'))
-from meowos_colors import best_foreground, contrast_ratio, palette_for, parse_hex  # noqa: E402
+from meowos_colors import best_foreground, contrast_ratio, palette_for, parse_hex, readable_alpha  # noqa: E402
 
 system = json.loads((ROOT / 'desktop' / 'themes' / 'design-system.json').read_text(encoding='utf-8'))
 background_keys = ('bg_base', 'bg_surface', 'bg_sidebar', 'bg_elevated')
@@ -33,5 +33,13 @@ for invalid in ('#fff', 'red', '#12xz00', '#12345678', ''):
         pass
     else:
         raise AssertionError(f'invalid colour unexpectedly accepted: {invalid!r}')
+
+# Translucent shell surfaces: text keeps 4.5:1 over the worst wallpaper (white in dark, black in light).
+for mode, backdrop in (('dark', 255), ('light', 0)):
+    palette = palette_for(mode, system)
+    for text in (palette['fg'], palette['fg_muted']):
+        alpha = readable_alpha(palette['bg_elevated'], text, 0.42)
+        shown = '#' + ''.join(f'{round(c * alpha + backdrop * (1 - alpha)):02x}' for c in parse_hex(palette['bg_elevated']))
+        assert contrast_ratio(text, shown) >= 4.5, (mode, text, alpha)
 
 print('Meow OS WCAG colour/token contract: PASS')

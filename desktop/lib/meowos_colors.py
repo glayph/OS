@@ -38,6 +38,18 @@ def contrast_ratio(foreground: str, background: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
+def readable_alpha(surface: str, text: str, wanted: float, ratio: float = 4.5) -> float:
+    """The least alpha, not below `wanted`, at which `text` stays readable on a translucent `surface`
+    over the worst possible backdrop: white behind light text, black behind dark text."""
+    backdrop = 255 if relative_luminance(text) > 0.18 else 0
+    rgb = parse_hex(surface)
+    for step in range(max(0, round(wanted * 100)), 101):
+        shown = "#" + "".join(f"{round(c * step / 100 + backdrop * (1 - step / 100)):02x}" for c in rgb)
+        if contrast_ratio(text, shown) >= ratio:
+            return max(wanted, step / 100)
+    return 1.0
+
+
 def best_foreground(background: str) -> str:
     """Return the darker or lighter UI text colour with the stronger WCAG ratio."""
     parse_hex(background)

@@ -52,7 +52,7 @@ from meowos_tokens import TOKENS  # noqa: E402
 from meowos_layout import consume_theme_request, edge_strut, theme_request_path  # noqa: E402
 from meowos_worker import Worker  # noqa: E402
 from meowos_snap import PARTNER, Rect, client_rect, next_zone, rect_for_zone, zone_at  # noqa: E402
-from meowos_colors import best_foreground, palette_for, parse_hex  # noqa: E402
+from meowos_colors import best_foreground, palette_for, parse_hex, readable_alpha  # noqa: E402
 from meowos_x11 import DockTargetPublisher, WindowShaper  # noqa: E402
 import meowos_prefs as prefs  # noqa: E402
 import meowos_tiles as tiles  # noqa: E402
@@ -311,10 +311,22 @@ def css(current):
     dock_rgba = palette['bg_dock_rgba']
     base = ','.join(str(round(channel * 255)) for channel in dock_rgba[:3])
     top = ','.join(str(channel) for channel in parse_hex(palette['bg_elevated']))
-    # milky frosted glass: brighter top edge, soft diagonal reflection, hairline rim
-    bg = (f'linear-gradient(160deg, rgba({top},{min(alpha + 0.14 * solidity, 0.96):.2f}), '
-          f'rgba({base},{alpha}) 45%, rgba({base},{alpha}) 75%, rgba({top},{min(alpha + 0.06 * solidity, 0.95):.2f}))')
-    solid = bg
+    surfaces = (palette['bg_elevated'], '#' + ''.join(f'{int(c):02x}' for c in base.split(',')))
+
+    def floor(text, wanted):
+        """Whatever the wallpaper or the opacity setting, text on a see-through surface stays readable."""
+        return max(readable_alpha(surface_, text, wanted) for surface_ in surfaces)
+
+    def glass_fill(text):
+        # milky frosted glass: brighter top edge, soft diagonal reflection, hairline rim
+        low = floor(text, alpha)
+        return (f'linear-gradient(160deg, rgba({top},{max(low, min(alpha + 0.14 * solidity, 0.96)):.2f}), '
+                f'rgba({base},{low:.2f}) 45%, rgba({base},{low:.2f}) 75%, '
+                f'rgba({top},{max(low, min(alpha + 0.06 * solidity, 0.95)):.2f}))')
+
+    bg = glass_fill(palette['fg'])              # Dock and top bar: primary text and icons only
+    solid = glass_fill(palette['fg_muted'])     # Start and panels also carry muted text
+    fg_soft = palette['fg_muted']
     rim = 'rgba(255,255,255,0.22)' if dark else 'rgba(255,255,255,0.90)'
     fg = palette['fg']
     line = palette['border_subtle']
@@ -408,8 +420,9 @@ def css(current):
     if surface == 'glass-hybrid':
         css_text += f"""
         /* Glass hybrid: translucent floating surfaces, restrained tactile edges. */
+        .cos-dock {{ background-image: {bg}; }}
+        .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{ background-image: {solid}; }}
         .cos-dock, .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{
-            background-image: {bg};
             border-color: {line};
             box-shadow: 0 2px 6px rgba(0,0,0,0.18), inset 0 1px 0 {shine};
         }}
@@ -424,7 +437,8 @@ def css(current):
         css_text += f"""
         /* Neumorphic hybrid: raised/inset controls with translucent highlights. */
         .cos-dock, .cos-start, .cos-panel, .cos-menu, .cos-context, .cos-card {{
-            background-image: linear-gradient(145deg, rgba({top},{0.96 * solidity:.2f}), rgba({base},{0.92 * solidity:.2f}));
+            background-image: linear-gradient(145deg, rgba({top},{floor(fg_soft, 0.96 * solidity):.2f}),
+                                              rgba({base},{floor(fg_soft, 0.92 * solidity):.2f}));
             border: 1px solid {line};
             box-shadow: 0 2px 6px rgba(0,0,0,0.22), inset 0 1px 0 {shine};
         }}
