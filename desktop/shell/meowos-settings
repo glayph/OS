@@ -232,7 +232,7 @@ def css(dark):
     .cs list, .cs scrolledwindow, .cs viewport, .cs stack {{ background: transparent; }}
     .cs scrolledwindow, .cs scrolledwindow > border, .cs list, .cs frame > border {{ border: none; box-shadow: none; }}
 
-    .cs .side list row {{ border-radius: 10px; padding: 7px 12px; margin: 2px 10px; background: transparent; outline: none; }}
+    .cs .side list row {{ border-radius: 9px; padding: 5px 12px; margin: 2px 10px; background: transparent; outline: none; }}
     .cs .side list row:hover {{ background: alpha({fg}, 0.06); }}
     .cs .side list row:selected {{ background: {selected}; border: none; box-shadow: none; }}
     .cs .side list row:selected label {{ font-weight: 600; }}
@@ -265,17 +265,17 @@ def css(dark):
     .cs .section {{ font-size: 11.5pt; font-weight: 600; color: alpha({fg}, 0.85); margin-top: 18px; }}
 
     .cs .card {{ background: {card}; border-radius: 10px; border: 1px solid alpha({fg}, 0.09); box-shadow: none; }}
-    .cs .feature {{ padding: 18px; background-image: linear-gradient(120deg, alpha({accent}, 0.20), alpha({accent}, 0.02) 65%); }}
+    .cs .feature {{ padding: 12px; background-image: linear-gradient(120deg, alpha({accent}, 0.20), alpha({accent}, 0.02) 65%); }}
     .cs .display-title {{ font-size: 18pt; font-weight: 700; }}
     .cs .chip {{ padding: 3px 12px; border-radius: 99px; background: alpha({accent}, 0.2); font-size: 9pt; margin-top: 6px; }}
-    .cs button.shortcut {{ padding: 14px 16px; border-radius: 10px; }}
+    .cs button.shortcut {{ padding: 9px 12px; border-radius: 10px; }}
     .cs button.shortcut.card {{ background: {card}; border: 1px solid alpha({fg}, 0.09); }}
     .cs button.shortcut.card:hover {{ background: alpha({accent}, 0.14); border-color: alpha({accent}, 0.55); }}
     .cs button.choice {{ background: transparent; border: 2px solid transparent; border-radius: 10px; padding: 5px; }}
     .cs button.choice:hover {{ background: alpha({fg}, 0.06); }}
     .cs button.choice:checked {{ border-color: {accent}; background: alpha({accent}, 0.12); }}
     .cs flowboxchild {{ padding: 0; }}
-    .cs .item {{ padding: 13px 18px; min-height: 40px; }}
+    .cs .item {{ padding: 8px 14px; min-height: 32px; }}
     .cs .sub {{ padding-left: 48px; border-top: 1px solid alpha({fg}, 0.07); background: alpha({fg}, 0.015); }}
     .cs button.disclosure {{ background: transparent; border: none; border-radius: 10px; padding: 0; }}
     .cs button.disclosure:hover {{ background: alpha({fg}, 0.045); }}

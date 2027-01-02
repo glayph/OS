@@ -371,17 +371,17 @@ def css(current):
     .cos-start scrolledwindow, .cos-start viewport, .cos-start list {{ background: transparent; }}
     .cos-start row {{ padding: 5px 8px; border-radius: 8px; background: transparent; color: {fg}; }}
     .cos-start row:hover, .cos-start row:selected {{ background: {hover}; color: {fg}; }}
-    .cos-start .footer {{ border-top: 1px solid {line}; padding: 10px 16px; }}
+    .cos-start .footer {{ border-top: 1px solid {line}; padding: 6px 12px; }}
     .cos-start .avatar {{ min-width: 26px; min-height: 26px; border-radius: 13px; background: {tint};
                          color: {on_tint}; font-weight: 700; }}
-    .cos .round {{ min-width: 30px; min-height: 30px; border-radius: 9px; }}
+    .cos .round {{ min-width: 28px; min-height: 28px; border-radius: 9px; }}
     .cos entry.start-search {{ min-height: 36px; border-radius: 18px; padding: 0 16px; background: {hover};
                                border: 1px solid {line}; box-shadow: none; color: {fg}; }}
     .cos entry.start-search:focus {{ border-color: alpha({tint}, 0.6); }}
     .cos-top {{ background-image: {bg}; background-color: transparent; border-bottom: 1px solid {line}; padding: 0 6px; color: {fg}; font-size: 9pt; }}
     .cos-top button {{ min-height: 19px; min-width: 20px; padding: 0 9px; margin: 2px 1px; border-radius: 10px; font-weight: 500; }}
     .cos-context {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 12px; padding: 6px; color: {fg}; }}
-    .cos-context button {{ padding: 6px 10px; border-radius: 7px; }}
+    .cos-context button {{ padding: 2px 10px; min-height: 26px; border-radius: 7px; }}
     .cos-context button.kb {{ box-shadow: inset 0 0 0 1px {fg}; }}
     .cos-context separator {{ background: {line}; min-height: 1px; margin: 4px 6px; }}
 
@@ -398,12 +398,12 @@ def css(current):
 
     .cos-panel {{ background-image: {solid}; background-color: transparent; border: 1px solid {line}; border-radius: 22px;
                  padding: 12px; color: {fg}; }}
-    .cos .module {{ background: alpha({fg}, 0.055); border-radius: 16px; padding: 10px; }}
+    .cos .module {{ background: alpha({fg}, 0.055); border-radius: 14px; padding: 7px; }}
     .cos .module-title {{ font-weight: 600; font-size: 9.5pt; }}
     .cos .sub {{ font-size: 8pt; color: alpha({fg}, 0.55); }}
     .cos button.pill {{ padding: 0 12px; min-height: 30px; border-radius: 15px; background: alpha({fg}, 0.07); }}
     .cos button.circle {{ min-width: 30px; min-height: 30px; border-radius: 15px; background: alpha({fg}, 0.07); }}
-    .cos button.qs {{ background: alpha({fg}, 0.07); border-radius: 22px; min-height: 44px; min-width: 44px;
+    .cos button.qs {{ background: alpha({fg}, 0.07); border-radius: 22px; min-height: 36px; min-width: 36px;
                      padding: 0 10px; border: 1px solid transparent; }}
     .cos button.qs:checked {{ background: {tint}; border-radius: 16px; }}
     .cos button.qs:checked label, .cos button.qs:checked image {{ color: {on_tint}; }}
