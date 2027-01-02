@@ -197,7 +197,7 @@ jobs:
       image: debian:trixie
     steps:
       - name: Install tools
-        run: apt-get update && apt-get install -y git ca-certificates curl python3
+        run: apt-get update && apt-get install -y git ca-certificates curl python3 xz-utils
       - uses: actions/checkout@v4
       - name: Build and test-install the package
         shell: bash
