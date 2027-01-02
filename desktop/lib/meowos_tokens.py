@@ -46,16 +46,16 @@ TOKENS = _tokens(
     Token('window.minimize', 360, DROP, lane=SURFACE),
     Token('window.restore', 320, ZOOM, lane=SURFACE),
     Token('window.zoom', 260, ZOOM, lane=SURFACE),       # maximise, restore down, snap
-    Token('menu.open', 100, OUT, reduced='fade'),
-    Token('menu.close', 80, IN, reduced='fade'),
+    Token('menu.open', 150, OUT, reduced='fade'),
+    Token('menu.close', 100, IN, reduced='fade'),
     Token('toast.enter', 160, OUT, reduced='fade'),
     Token('toast.exit', 120, IN, reduced='fade'),
     # Shell surfaces: drawn through meowos_motion.
-    Token('popup.open', 160, OUT, reduced='fade'),
-    Token('popup.close', 100, IN, reduced='fade'),
-    Token('panel.open', 100, OUT, reduced='fade'),
-    Token('panel.close', 80, IN, reduced='fade'),
-    Token('switcher.reveal', 90, linear, reduced='fade'),
+    Token('popup.open', 200, OUT, reduced='fade'),
+    Token('popup.close', 130, IN, reduced='fade'),
+    Token('panel.open', 190, OUT, reduced='fade'),
+    Token('panel.close', 120, IN, reduced='fade'),
+    Token('switcher.reveal', 130, OUT, reduced='fade'),
     Token('focus.shift', 120, OUT, spring='snap'),
     Token('control.follow', 140, OUT, spring='snap'),
     # Reserved: xfwm4 has no workspace slide, so nothing draws this yet.

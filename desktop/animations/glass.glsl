@@ -47,5 +47,5 @@ vec4 glass(vec4 c) {
 }
 
 vec4 window_shader() {
-    return default_post_processing(glass(texelFetch(tex, ivec2(texcoord), 0)));
+    return default_post_processing(glass(texelFetch(tex, clamp(ivec2(texcoord), ivec2(0), textureSize(tex, 0) - 1), 0)));
 }

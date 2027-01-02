@@ -22,8 +22,20 @@ def plan(outputs):
     """xrandr arguments that extend the desktop, or [] when nothing needs to change."""
     connected = [o for o in outputs if o[1]]
     stale = [o[0] for o in outputs if not o[1] and o[3]]
-    origins = [o[3].split('+', 1)[1] for o in connected if o[3]]
-    if not stale and len(origins) == len(connected) == len(set(origins)):
+    rects = []
+    for o in connected:
+        if not o[3]:
+            break
+        w_h, x_y = o[3].split('+', 1)
+        w, h = (int(v) for v in w_h.split('x', 1))
+        x, y = (int(v) for v in x_y.split('+', 1))
+        rects.append((x, y, x + w, y + h))
+    overlaps = any(
+        rects[i][0] < rects[j][2] and rects[j][0] < rects[i][2] and
+        rects[i][1] < rects[j][3] and rects[j][1] < rects[i][3]
+        for i in range(len(rects)) for j in range(i + 1, len(rects))
+    )
+    if not stale and len(rects) == len(connected) and not overlaps:
         return []
     if not connected:
         return []
@@ -55,9 +67,9 @@ def fastest(query):
             name = head[1] if head[2] == 'connected' else None
             continue
         mode = MODE.match(line)
-        if not (name and mode):
+        if not (name and mode) or mode[1].endswith('i'):
             continue
-        rates = [(float(value), '*' in flags) for value, flags in RATE.findall(mode[2])]
+        rates = [(float(value), '*' in flags) for value, flags in RATE.findall(mode[2]) if 23 <= float(value) <= 1000]
         current = next((value for value, active in rates if active), None)
         best = max((value for value, _ in rates), default=0)
         if current is not None and best > current + 1:
@@ -77,9 +89,11 @@ def recommended_scale(query):
         return 100
     width, height, mm_wide, mm_high = map(int, match.groups())
     if not mm_wide or not mm_high:          # VMs and some adapters report no size
-        return 150 if min(width, height) >= 2000 else 100
+        return 150 if (min(width, height) >= 2000 or width * height >= 3840 * 1600) else 100
     # Diagonals, so that a rotated screen gives the same answer.
     dpi = (width ** 2 + height ** 2) ** 0.5 / ((mm_wide ** 2 + mm_high ** 2) ** 0.5 / 25.4)
+    if dpi < 40 or dpi > 600:               # guard against corrupt EDID (e.g. cm reported as mm)
+        return 150 if (min(width, height) >= 2000 or width * height >= 3840 * 1600) else 100
     for limit, percent in ((120, 100), (135, 110), (160, 125), (195, 150), (240, 175)):
         if dpi < limit:
             return percent

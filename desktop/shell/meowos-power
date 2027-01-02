@@ -32,7 +32,9 @@ def dark():
     for name in ('applied', 'mode'):
         try:
             with open(os.path.join(conf, name)) as handle:
-                return handle.read().strip() == 'dark'
+                value = handle.read().strip()
+                if value in ('light', 'dark'):
+                    return value == 'dark'
         except OSError:
             pass
     return False
@@ -106,8 +108,19 @@ class Power:
             ax, ay, aw, ah = 0, 0, width, height
         card.show_all()
         card_width, card_height = card.get_preferred_width()[1], card.get_preferred_height()[1]
+        max_h = max(120, ah - 24)
+        holder = card
+        if card_height > max_h:
+            scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                          vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+            scroller.set_shadow_type(Gtk.ShadowType.NONE)
+            scroller.set_size_request(card_width, max_h)
+            scroller.add(card)
+            holder = scroller
+            card_height = max_h
+        self.holder = holder
         fixed = Gtk.Fixed()
-        fixed.put(card, ax + max(0, (aw - card_width) // 2),
+        fixed.put(holder, ax + max(0, (aw - card_width) // 2),
                   ay + max(0, (ah - card_height) // 2))
         self.win.add(fixed)
         self.card = card
@@ -160,7 +173,7 @@ class Power:
         return False
 
     def clicked_outside(self, _window, event):
-        area = self.card.get_allocation()
+        area = self.holder.get_allocation()
         if not (area.x <= event.x < area.x + area.width and area.y <= event.y < area.y + area.height):
             Gtk.main_quit()
         return False

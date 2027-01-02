@@ -12,7 +12,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('LightDM', '1')
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, LightDM  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, LightDM, Pango  # noqa: E402
 
 sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib')]
 from meowos_colors import best_foreground, palette_for  # noqa: E402
@@ -29,7 +29,7 @@ window { background: @meowos_bg_base; color: @meowos_fg; font-family: Inter, san
         text-shadow: 0 1px 8px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
 .card { padding: 28px 40px 18px; background: transparent; border: none; box-shadow: none; }
 .avatar { min-width: 68px; min-height: 68px; border-radius: 34px; color: @meowos_accent_fg; font-size: 20pt; font-weight: 600;
-          background-image: linear-gradient(135deg, @meowos_accent, @meowos_bg_elevated); }
+          background-color: @meowos_accent; background-image: none; }
 .name { font-family: Inter, sans-serif; font-size: 14pt; font-weight: 500;
         text-shadow: 0 1px 8px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
 .hint { font-size: 9pt; color: @meowos_fg; text-shadow: 0 1px 6px @meowos_bg_base, 0 0 3px @meowos_bg_base; }
@@ -134,16 +134,18 @@ class Greeter:
         for label, name in ((self.time, 'time'), (self.date, 'date')):
             label.get_style_context().add_class(name)
             clock.add(label)
-        if height < 800:
+        if height < 800 or width < 960:
             self.time.get_style_context().add_class('compact')
         column.add(clock)
 
         self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, halign=Gtk.Align.CENTER,
                             valign=Gtk.Align.CENTER)
         self.card.get_style_context().add_class('card')
-        avatar = Gtk.Label(label=full[:1].upper(), halign=Gtk.Align.CENTER)
+        initial = full.strip()[:1].upper() or '?'
+        avatar = Gtk.Label(label=initial, halign=Gtk.Align.CENTER)
         avatar.get_style_context().add_class('avatar')
-        name = Gtk.Label(label=full)
+        name = Gtk.Label(label=full, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=28,
+                         ellipsize=Pango.EllipsizeMode.END, justify=Gtk.Justification.CENTER)
         name.get_style_context().add_class('name')
         self.entry = Gtk.Entry(visibility=False, placeholder_text='Password', width_chars=22,
                                halign=Gtk.Align.CENTER)
@@ -156,7 +158,7 @@ class Greeter:
             or os.path.exists('/run/live/medium')
         )
         initial_hint = 'Locked' if self.ldm.get_lock_hint() else ('Live session · password: root' if is_live else '')
-        self.message = Gtk.Label(label=initial_hint)
+        self.message = Gtk.Label(label=initial_hint, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=36, justify=Gtk.Justification.CENTER)
         self.message.get_style_context().add_class('hint')
         for widget in (avatar, name, self.entry, self.message):
             self.card.add(widget)

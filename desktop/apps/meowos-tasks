@@ -8,6 +8,7 @@ import threading
 import gi
 import psutil
 gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
@@ -57,7 +58,7 @@ class Processes(Gtk.Box):
         title = Gtk.Label(label='Processes', xalign=0)
         title.get_style_context().add_class('h')
         self.title = title
-        self.top.pack_start(title, True, True, 0)
+        self.top.pack_start(title, False, False, 0)
         self.actions = Gtk.Box(spacing=6)
         self.search = Gtk.SearchEntry(placeholder_text='Search')
         self.search.connect('search-changed', self._on_search_changed)
@@ -70,7 +71,7 @@ class Processes(Gtk.Box):
         self.end.get_style_context().add_class('destructive-action')
         self.end.connect('clicked', lambda *_: self.stop())
         self.actions.add(self.end)
-        self.top.add(self.actions)
+        self.top.pack_end(self.actions, True, True, 0)
         self.add(self.top)
 
         self.store = Gtk.ListStore(int, str, float, float, str, str)
@@ -391,7 +392,7 @@ class Performance(Gtk.Box):
         try:
             if self._destroyed:
                 return False
-            self.cpu.push(cpu, f'{cpu:.0f}%', f'{CORES} cores · up {up // 3600}h {up % 3600 // 60}m', render=render)
+            self.cpu.push(cpu, f'{cpu:.0f}%', f"{CORES} {'core' if CORES == 1 else 'cores'} · up {up // 3600}h {up % 3600 // 60}m", render=render)
             mem_percent, mem_used, mem_total = mem_tuple
             self.ram.push(mem_percent, f'{mem_percent:.0f}%',
                           f'{size(mem_used)} of {size(mem_total)} used', render=render)
@@ -471,7 +472,16 @@ class TaskManager(Gtk.ApplicationWindow):
         self._tick_source = GLib.timeout_add_seconds(1, self.tick)
 
     def _on_size_allocate(self, _widget, allocation):
-        self._apply_layout(allocation.width)
+        width = allocation.width
+        prev = getattr(self, '_layout_idle', 0)
+        if prev:
+            GLib.source_remove(prev)
+        def run():
+            self._layout_idle = 0
+            if not getattr(self, '_destroyed', False):
+                self._apply_layout(width)
+            return False
+        self._layout_idle = GLib.idle_add(run)
 
     def _apply_layout(self, width):
         compact = is_compact_layout(width)
@@ -482,7 +492,7 @@ class TaskManager(Gtk.ApplicationWindow):
         self.processes.top.set_orientation(Gtk.Orientation.VERTICAL if compact else Gtk.Orientation.HORIZONTAL)
         self.processes.everyone.set_label('All' if compact else 'All users')
         self.processes.end.set_label('End' if compact else 'End task')
-        self.processes.search.set_width_chars(9 if compact else 18)
+        self.processes.search.set_width_chars(9 if compact else 14)
         for row in self.navigation:
             row._meowos_label.set_visible(not compact)
             row.get_child().set_halign(Gtk.Align.CENTER if compact else Gtk.Align.FILL)

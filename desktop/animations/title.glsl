@@ -6,7 +6,7 @@ uniform sampler2D tex;
 vec4 default_post_processing(vec4 c);
 
 vec4 window_shader() {
-    vec4 c = texelFetch(tex, ivec2(texcoord), 0);
+    vec4 c = texelFetch(tex, clamp(ivec2(texcoord), ivec2(0), textureSize(tex, 0) - 1), 0);
     // 28px: the top frame extent of the MeowOS xfwm4 theme. c is premultiplied.
     if (texcoord.y < 28.0)
         c *= 0.80;

@@ -176,7 +176,7 @@ def arch_names(need, vendors):
     named = {ARCH_NAMES.get(p, p): why for p, why in need.items()}
     if None in named:                       # Vulkan is split by vendor on Arch
         del named[None]
-        for vendor, package in (('0x8086', 'vulkan-intel'), ('0x1002', 'vulkan-radeon')):
+        for vendor, package in (('0x8086', 'vulkan-intel'), ('0x1002', 'vulkan-radeon'), ('0x10de', 'vulkan-nouveau')):
             if vendor in vendors:
                 named[package] = '3D (Vulkan) for your graphics'
     return named

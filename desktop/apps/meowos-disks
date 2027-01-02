@@ -9,6 +9,7 @@ import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
@@ -20,7 +21,7 @@ CSS = b"""
 .sub { opacity: 0.78; }
 .card { border: none; border-radius: 12px; padding: 14px; background: @theme_base_color; }
 .part { border-radius: 8px; padding: 8px 10px; border: 1px solid alpha(@theme_fg_color, 0.18); background: alpha(@theme_selected_bg_color, 0.08); box-shadow: none; }
-.part:checked { border: 2px solid @theme_selected_bg_color; background: alpha(@theme_selected_bg_color, 0.2); }
+.part:checked { border: 2px solid @theme_selected_bg_color; padding: 7px 9px; background: alpha(@theme_selected_bg_color, 0.2); }
 .part.free { background: alpha(@theme_fg_color, 0.08); border-style: dashed; }
 .name { font-weight: bold; }
 .warn { color: @error_color; font-size: 9pt; }

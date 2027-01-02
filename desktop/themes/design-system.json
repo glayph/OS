@@ -57,7 +57,7 @@
     "open_duration_s": 0.24,
     "close_duration_s": 0.18,
     "geometry_duration_s": 0.26,
-    "menu_duration_s": 0.1,
+    "menu_duration_s": 0.15,
     "minimize_duration_s": 0.36,
     "restore_duration_s": 0.32,
     "snap_preview_duration_s": 0.12
@@ -158,7 +158,8 @@
       "root_banner_border": "#52525b",
       "accent": "#4a9eff",
       "accent_foreground": "#041e49",
-      "accent_container": "#1b3a5c"
+      "accent_container": "#1b3a5c",
+      "accent_container_fg": "#ffffff"
     }
   },
   "surface_style_default": "glass-hybrid",

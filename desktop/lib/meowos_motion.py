@@ -221,7 +221,7 @@ class Scheduler:
         if target != animation.target:
             animation.target = float(target)
             if not animation.spring:
-                animation.duration = max(animation.duration - animation.elapsed, 1 / 60)
+                animation.duration = max(animation.duration - animation.elapsed, 0.08)
                 animation.start, animation.elapsed = animation.value, 0.0
                 animation.handoff = True
                 animation.velocity0 = animation.velocity

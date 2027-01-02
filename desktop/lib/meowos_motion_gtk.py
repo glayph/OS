@@ -148,8 +148,10 @@ class Driver:
         clock = leader.get_frame_clock()
         if clock is not None:
             interval = clock.get_refresh_info(clock.get_frame_time())[0]
-            if 4000 <= interval <= 50000:
-                self.scheduler.governor.budget = interval / 1e6
+            if 1000 <= interval <= 50000:
+                budget = interval / 1e6
+                self.scheduler.governor.budget = budget
+                self.scheduler.surface_budget = budget / 2
         self._leader = leader
         self._tick = leader.add_tick_callback(self._on_frame)
 
@@ -219,7 +221,7 @@ class Driver:
         if self._tick:
             self._drop_leader()
         timer = self._timer
-        more = self._step(now, FRAME_MS / 1000)
+        more = self._step(now, (self._timer_ms or FRAME_MS) / 1000)
         if not more or self._timer != timer:         # stopped, possibly restarted by a callback
             return False
         if not self._tick:

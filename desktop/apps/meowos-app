@@ -3,6 +3,7 @@
 import json, os, re, shutil, stat, subprocess, sys, tempfile, threading
 import gi
 gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'lib'), '/usr/local/lib/meowos']
@@ -26,6 +27,18 @@ CSS = b"""
 .page.term { padding: 0; margin: 6px; }
 .status { padding: 0 16px 8px; opacity: 0.6; }
 """
+
+
+def theme_is_dark():
+    """The live theme's mode. Its name changes on every switch, while the prefer-dark flag comes from
+    settings.ini (read once) and the 'applied' file is written after the name has already changed."""
+    settings = Gtk.Settings.get_default()
+    if not settings:
+        return False
+    name = (settings.get_property('gtk-theme-name') or '').lower()
+    if name.startswith('meowos-gtk-'):
+        return name.startswith('meowos-gtk-dark')
+    return bool(settings.get_property('gtk-application-prefer-dark-theme')) or name.endswith('dark')
 
 
 def button(icon, tip, action, label=None):
@@ -130,7 +143,7 @@ class Shell(Gtk.Window):
             grid = Gtk.Grid(column_homogeneous=True, row_spacing=2, column_spacing=2, valign=Gtk.Align.START, vexpand=False)
             columns = (len(items) + 1) // 2
             for n, (command, short, icon) in enumerate(items):
-                b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, can_focus=False, tooltip_text=self.tip(command))
+                b = Gtk.Button(relief=Gtk.ReliefStyle.NONE, tooltip_text=self.tip(command))
                 content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
                 content.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
                 content.add(Gtk.Label(label=short))
@@ -291,11 +304,7 @@ class Editor(Shell):
     ]
 
     def follow_theme(self):
-        try:
-            with open(os.path.join(GLib.get_user_config_dir(), 'meowos', 'applied')) as handle:
-                mode = 'light' if handle.read().strip() == 'light' else 'dark'
-        except OSError:
-            mode = 'dark'
+        mode = 'dark' if theme_is_dark() else 'light'
         manager = self.GtkSource.StyleSchemeManager.get_default()
         local = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'styles')
         if os.path.isdir(local) and local not in manager.get_search_path():
@@ -318,7 +327,8 @@ class Editor(Shell):
         # Without a scheme GtkSourceView paints a white gutter and current line in dark mode.
         gtk_settings = Gtk.Settings.get_default()
         handler = gtk_settings.connect('notify::gtk-theme-name', lambda *_: self.follow_theme())
-        self.connect('destroy', lambda *_: gtk_settings.disconnect(handler))
+        dark_handler = gtk_settings.connect('notify::gtk-application-prefer-dark-theme', lambda *_: self.follow_theme())
+        self.connect('destroy', lambda *_: (gtk_settings.disconnect(handler), gtk_settings.disconnect(dark_handler)))
         self.follow_theme()
         self.page.add(self.view)
         self.connect_after('map', lambda *_: self.view.grab_focus())
@@ -674,13 +684,14 @@ class Photos(Shell):
         area = self.page.get_allocation()
         alloc_w, alloc_h = area.width, area.height
         self.original = None
-        self.image.clear()
         self.status.set_text(f'Loading {os.path.basename(path)}…')
 
         def load():
             try:
                 orig = GdkPixbuf.Pixbuf.new_from_file(path).apply_embedded_orientation()
                 w, h = orig.get_width(), orig.get_height()
+                if w <= 0 or h <= 0:
+                    raise GLib.Error('Invalid image dimensions')
                 if alloc_w > 1 and alloc_h > 1:
                     fit = min(1.0, max(alloc_w - 30, 100) / w, max(alloc_h - 30, 100) / h)
                     pixbuf = (orig if abs(fit - 1.0) < 1e-6 else orig.scale_simple(
@@ -734,8 +745,12 @@ class Photos(Shell):
             return
 
         def rescale():
+            max_pixels = 64_000_000
+            safe_scale = target_scale
+            if w > 0 and h > 0 and (w * safe_scale) * (h * safe_scale) > max_pixels:
+                safe_scale = (max_pixels / float(w * h)) ** 0.5
             pixbuf = orig.scale_simple(
-                max(1, int(w * target_scale)), max(1, int(h * target_scale)), GdkPixbuf.InterpType.BILINEAR)
+                max(1, int(w * safe_scale)), max(1, int(h * safe_scale)), GdkPixbuf.InterpType.BILINEAR)
             GLib.idle_add(self._on_scaled, gen, pixbuf, target_scale, w, h, path, idx, total)
 
         threading.Thread(target=rescale, daemon=True).start()
@@ -831,7 +846,7 @@ class Photos(Shell):
 
 class Terminal(Shell):
     DARK_COLORS = ('#e0e0e0', '#121212', (
-        '#2e2e2e', '#f28b82', '#81c995', '#fdd663',
+        '#6e6e6e', '#f28b82', '#81c995', '#fdd663',
         '#8ab4f8', '#c58af9', '#78d9ec', '#c4c7c5',
         '#8e918f', '#ff9b93', '#99d6a9', '#ffe082',
         '#a8c7fa', '#d7aefb', '#9ce5f3', '#ffffff',
@@ -876,10 +891,7 @@ class Terminal(Shell):
         self.tab()
 
     def _is_dark(self):
-        settings = Gtk.Settings.get_default()
-        theme_name = (settings.get_property('gtk-theme-name') or '').lower()
-        prefer_dark = bool(settings.get_property('gtk-application-prefer-dark-theme'))
-        return prefer_dark or theme_name.endswith('dark')
+        return theme_is_dark()
 
     def _apply_colors(self, term):
         def rgba(value):

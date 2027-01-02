@@ -50,7 +50,7 @@ for package_file in ("build/arch/packages.txt", "build/debian/packages.txt", "in
 
 # The shell moves popups in and out itself (picom must not add a second animation): every popup
 # opens with popup_motion() and closes through dismiss().
-assert "def dismiss(window):" in dock and dock.count("dismiss(") == 5     # definition + four popups
+assert "def dismiss(window, on_done=None):" in dock and dock.count("dismiss(") == 8     # definition + seven popups
 for needle in ("role = 'meowos-popup'", "role = 'meowos-popup-top'"):
     assert needle in picom
 assert "def popup_motion(" in dock and dock.count("popup_motion(") >= 5 and "'popup.open'" in dock and "'popup.close'" in dock

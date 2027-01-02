@@ -626,18 +626,48 @@ def popup_motion(window, x, y, from_top=False):
     window._rest = (x, y)
     window._offset = 0
     window.move(x, y)
+    gdk_window = window.get_window()
+    if gdk_window is not None:
+        gdk_window.input_shape_combine_region(None, 0, 0)
+    if getattr(window, '_meowos_map_id', 0):
+        window.disconnect(window._meowos_map_id)
+        window._meowos_map_id = 0
+    pending_idle = getattr(window, '_meowos_play_idle', 0)
+    if pending_idle:
+        GLib.source_remove(pending_idle)
+        window._meowos_play_idle = 0
     if not shell_motion():
+        motion.driver().cancel(window, 'opacity')
         set_fade(window, 1.0)
         return
     window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
 
-    def mapped(*_):
-        # Not 0: a compositor may stop sending frames to an unseen window.
-        motion.animate(window, 'opacity', 1.0, 'popup.open', lambda v: set_fade(window, v), start=0.01)
+    def play(*_):
+        window._meowos_play_idle = 0
+        start_op = float(getattr(window, '_fade', 0.01))
+        if start_op >= 0.99:
+            start_op = 0.01
+        motion.animate(window, 'opacity', 1.0, 'popup.open', lambda v: set_fade(window, v), start=start_op)
+        return False
 
     window.realize()
+    gdk_window = window.get_window()
+    if gdk_window is not None:
+        gdk_window.input_shape_combine_region(None, 0, 0)
+    if window.get_mapped():
+        start_op = float(getattr(window, '_fade', 0.01))
+        if start_op <= 0.0 or start_op >= 0.99:
+            set_fade(window, 0.01)
+        window._meowos_play_idle = GLib.idle_add(play)
+        return
     set_fade(window, 0.01)
-    window.connect('map', lambda *_: GLib.idle_add(lambda: (mapped(), False)[1]))
+    def on_map(*_):
+        mid = getattr(window, '_meowos_map_id', 0)
+        if mid:
+            window.disconnect(mid)
+            window._meowos_map_id = 0
+        window._meowos_play_idle = GLib.idle_add(play)
+    window._meowos_map_id = window.connect('map', on_map)
 
 
 def move_popup(window, x, y):
@@ -646,22 +676,23 @@ def move_popup(window, x, y):
     window.move(x, y + round(getattr(window, '_offset', 0)))
 
 
-def dismiss(window):
-    """Fades and slides a popup away, then destroys it.
+def dismiss(window, on_done=None):
+    """Fades and slides a popup away, then destroys (or hides) it.
 
     Picom's own close animation is lost on transparent windows with the xrender backend (VMs and
     machines without GPU acceleration), so the popup moves itself while it is still mapped. Picom
     then has nothing left to show, on either backend. A popup closed while still opening turns
     round from where it is, at the speed it has.
     """
+    finish = on_done if on_done is not None else window.destroy
     role = window.get_role() or ''
     gdk_window = window.get_window()
     if not role.startswith('meowos-popup') or gdk_window is None or not shell_motion():
-        window.destroy()
+        finish()
         return
     gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through at once
     motion.animate(window, 'opacity', 0.0, 'popup.close', lambda v: set_fade(window, v),
-                   start=getattr(window, '_fade', 1.0), done=window.destroy)
+                   start=getattr(window, '_fade', 1.0), done=finish)
 
 
 def keep_open(window):
@@ -1506,7 +1537,7 @@ class Dock:
         self.apps_watch.connect('changed', self.on_apps)
         self.pending = 0
         self.thumbs = meowos_windows.Thumbnails(self.screen)
-        self.preview = meowos_windows.Preview(self.thumbs, lambda: mode() != 'light', lambda: BAR)
+        self.preview = meowos_windows.Preview(self.thumbs, lambda: mode() != 'light', lambda: BAR, lambda: settings()['animations'])
         self.switcher = meowos_windows.Switcher(self.thumbs, lambda: mode() != 'light',
                                                   lambda: settings()['animations'])
         self.picker = meowos_windows.SnapPicker(self.thumbs, lambda: mode() != 'light')
@@ -1648,7 +1679,7 @@ class Dock:
     def close_calendar(self):
         if self.calendar:
             win, self.calendar = self.calendar, None
-            win.hide()
+            dismiss(win, on_done=win.hide)
 
     def toggle_calendar(self, top=False):
         """Reuse a single calendar window via hide/show so opening it has near-zero CPU cost."""
@@ -1670,7 +1701,14 @@ class Dock:
         if cached is not None and cached['top'] == top and cached['side'] == side and cached['area'] == area:
             win = self.calendar = cached['win']
             WORKER.submit('focus-read', lambda: focus_enabled(reread=True))
-            set_fade(win, 1.0)
+            if shell_motion():
+                gdk_window = win.get_window()
+                if gdk_window is not None:
+                    gdk_window.input_shape_combine_region(None, 0, 0)
+                rx, ry = getattr(win, '_rest', (0, 0))
+                popup_motion(win, rx, ry, from_top=top)
+            else:
+                set_fade(win, 1.0)
             win.show_all()
             win.present_with_time(Gtk.get_current_event_time())
             return
@@ -1809,7 +1847,7 @@ class Dock:
                 return False
             self._publish_timer = GLib.timeout_add(30, publish_now)
         if name in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json',
-                    'blur-active', 'software-render'):
+                    'blur-active', 'software-render', 'scale', 'applied-scale'):
             self.apply_settings()
             if self._config_timer:
                 GLib.source_remove(self._config_timer)
@@ -1819,6 +1857,10 @@ class Dock:
                 self.invalidate_menu()
                 self.invalidate_calendar()
                 self.invalidate_control()
+                if name in ('scale', 'applied-scale'):
+                    self.icon_cache.clear()
+                    for bar in self.bars:
+                        bar.shown = None
                 if self.desktop:
                     self.desktop.refresh()
                 for bar in self.bars:
@@ -2120,7 +2162,7 @@ class Dock:
             attach = bar.bar if bar is not None else None
         if attach is not None:
             menu.attach_to_widget(attach, None)
-        menu.connect('deactivate', lambda m: GLib.idle_add(m.destroy))
+        menu.connect('deactivate', lambda m: GLib.timeout_add(120, lambda: (m.destroy(), False)[1]))
 
         def add(label, action):
             item = Gtk.MenuItem(label=label)
@@ -2203,7 +2245,7 @@ class StartMenu:
         self.holder = Gtk.Box(margin_top=16, margin_start=16, margin_end=16)
         self.holder.pack_start(self.entry, True, True, 0)
         root.add(self.holder)
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE, transition_duration=0)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140)
         self.stack.add_named(self.home_page(), 'home')
         root.add(self.stack)
         root.add(self.footer())
@@ -2217,8 +2259,9 @@ class StartMenu:
         width = root.get_preferred_width()[1]     # includes the shadow margins
         height = root.get_preferred_height()[1]
         area = self.bar.area
-        self.x = area.x + (area.width - width) // 2
-        self.y = area.y + area.height - BAR - height
+        self.x = max(area.x, min(area.x + (area.width - width) // 2, area.x + area.width - width))
+        gap = MARGIN if (not getattr(self.bar, 'maximized', False) and settings()['float']) else 0
+        self.y = max(area.y + TOPBAR, min(area.y + area.height - BAR - gap - height, area.y + area.height - BAR - height))
         popup_motion(self.win, self.x, self.y)
         self.win.show_all()
         self._focus_timer = GLib.timeout_add(60, self.focus)
@@ -2621,16 +2664,18 @@ class StartMenu:
         width = root.get_preferred_width()[1]
         height = root.get_preferred_height()[1]
         area = self.bar.area
-        self.x = area.x + (area.width - width) // 2
-        self.y = area.y + area.height - BAR - height
+        gap = MARGIN if (not getattr(self.bar, 'maximized', False) and settings()['float']) else 0
+        self.x = max(area.x, min(area.x + (area.width - width) // 2, area.x + area.width - width))
+        self.y = max(area.y + TOPBAR, area.y + area.height - BAR - gap - height)
         self.win._rest = (self.x, self.y)
-        self.win._offset = 0
-        self.win.move(self.x, self.y)
         if shell_motion():
-            set_fade(self.win, 1.0)
             gdk_window = self.win.get_window()
             if gdk_window is not None:
                 gdk_window.input_shape_combine_region(None, 0, 0)
+            popup_motion(self.win, self.x, self.y)
+        else:
+            self.win.move(self.x, self.y)
+            set_fade(self.win, 1.0)
         self.win.show_all()
         self._focus_timer = GLib.timeout_add(60, self.focus)
 
@@ -2686,7 +2731,7 @@ class StartMenu:
                 setattr(self, attr, 0)
         if self.win is not None and self._open:
             self._open = False
-            self.win.hide()
+            dismiss(self.win, on_done=self.win.hide)
             # Delay so a click on Start that took focus does not reopen it at once.
             def clear():
                 self._close_timer = 0
@@ -2825,6 +2870,7 @@ class ControlCenter:
         self.state = dict(getattr(dock, 'control_state', {}))   # last real reading, if any
         self.buttons = {}
         self.layout = settings()['tiles']
+        self._look = (mode(), accent(mode()), surface_style())
         self.win = Gtk.Window(application=dock.app, decorated=False, resizable=False)
         self.win.set_title('meowos-control')
         self.win.set_type_hint(Gdk.WindowTypeHint.DOCK)
@@ -2916,9 +2962,10 @@ class ControlCenter:
 
     def spot(self, width, height):
         area = self.bar.area
-        x = max(area.x, min(area.x + area.width - width, area.x + area.width))
+        x = max(area.x, min(area.x + area.width - width, area.x + area.width - width))
+        min_y = area.y if self.bar.maximized else area.y + TOPBAR
         y = area.y + area.height - BAR - height if self.bar.maximized else area.y + TOPBAR
-        return x, max(area.y, min(y, area.y + area.height - height))
+        return x, max(min_y, min(y, area.y + area.height - height))
 
     def anchor(self, window, allocation):
         if self.bar.maximized and self.win is not None:
@@ -3241,6 +3288,8 @@ class ControlCenter:
             return False
         if self.layout != settings()['tiles']:
             return False
+        if getattr(self, '_look', None) != (mode(), accent(mode()), surface_style()):
+            return False
         if self.bar is not bar and (bar is None or self.bar is None or self.bar.area != bar.area):
             return False
         return True
@@ -3248,14 +3297,24 @@ class ControlCenter:
     def reopen(self, bar):
         self.bar = bar
         self.dragging = False
-        set_fade(self.win, 1.0)
+        w, h = self.win.get_preferred_width()[1], self.win.get_preferred_height()[1]
+        x, y = self.spot(w, h)
+        if shell_motion():
+            gdk_window = self.win.get_window()
+            if gdk_window is not None:
+                gdk_window.input_shape_combine_region(None, 0, 0)
+            popup_motion(self.win, x, y, from_top=not self.bar.maximized)
+        else:
+            set_fade(self.win, 1.0)
+            move_popup(self.win, x, y)
         self.win.show_all()
         self.win.present_with_time(Gtk.get_current_event_time())
 
     def close(self):
         if self.win is not None:
-            self.win.hide()
+            win = self.win
             self.dock.control = None
+            dismiss(win, on_done=win.hide)
 
     def destroy(self):
         if self.win is not None:
@@ -3698,7 +3757,7 @@ class Desktop:
                 GLib.idle_add(apply_wall)
 
             WORKER.submit(f'wallpaper:{width}x{height}@{scale}', load_wall)
-        old = next((s for (_p, w, h, *_rest), s in self.previous.items() if (w, h) == (width, height)), None)
+        old = next((s for (_p, w, h, s_scale, *_rest), s in self.previous.items() if (w, h, s_scale) == (width, height, scale)), None)
         if old is not None and (surface is None or self.mix < 1):
             osx, osy = old.get_device_scale()
             cr.set_source_surface(old, (width - old.get_width() / max(1, osx)) / 2,
@@ -3849,7 +3908,7 @@ class Desktop:
 
         def fit():
             # The window follows the submenu: it gives the space back, and never runs off the screen.
-            need = box.get_preferred_height()[1] + box.get_margin_top() + box.get_margin_bottom()
+            need = box.get_preferred_height()[1]
             win.resize(1, 1)
             rest_x, rest_y = win._rest
             higher = max(area.y + top_pad, min(rest_y, area.y + area.height - BAR - need))

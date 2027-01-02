@@ -426,7 +426,8 @@ class LiveScreen:
 
     def covered_by(self, w):
         x, y, width, height = self.rect
-        wx, wy, ww, wh = w.get_geometry()
+        scale = max(1, self.window.get_scale_factor()) if getattr(self, 'window', None) is not None else 1
+        wx, wy, ww, wh = (v / scale for v in w.get_geometry())
         return x <= wx + ww / 2 < x + width and y <= wy + wh / 2 < y + height
 
     def set_paused(self, paused):
@@ -709,7 +710,7 @@ def picker():
     for title, patterns, action, is_live in (
             ('Wallpapers', STILL_TYPES, set_still, False),
             ('Live wallpapers', LIVE_TYPES, start_live, True)):
-        flow = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=3, homogeneous=True,
+        flow = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=2, homogeneous=True,
                            valign=Gtk.Align.START, margin=12, row_spacing=8, column_spacing=8,
                            activate_on_single_click=True,
                            selection_mode=Gtk.SelectionMode.NONE)   # no blue block: the tick marks it
@@ -727,7 +728,7 @@ def picker():
             dialog.add_buttons('Cancel', Gtk.ResponseType.CANCEL, 'Add', Gtk.ResponseType.ACCEPT)
             dialog.set_default_response(Gtk.ResponseType.ACCEPT)
             # GTK restores a remembered size that can be taller than a 720p screen, buttons and all.
-            dialog.connect('map', lambda d: d.resize(680, 440))
+            dialog.connect('map', lambda d: d.resize(min(680, area.width - 32), min(440, area.height - 80)))
             flt = Gtk.FileFilter()
             flt.set_name('Video and GIF files' if live else 'Image files')
             for suffix in (LIVE_TYPES if live else STILL_TYPES):

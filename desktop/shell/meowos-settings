@@ -281,7 +281,7 @@ def css(dark):
 
     .cs .avatar {{ border-radius: 99px; background: {accent}; font-weight: 700; }}
     .cs label.avatar {{ color: {accent_fg}; }}
-    .cs .topbar {{ padding: 12px 24px 6px; }}
+    .cs .topbar {{ padding: 12px 0 6px; }}
     .cs .title, .cs button.crumb label {{ font-size: 21pt; font-weight: 600; }}
     .cs button.crumb {{ background: transparent; border: none; padding: 0 2px; }}
     .cs button.crumb label {{ color: alpha({fg}, 0.78); }}
@@ -294,7 +294,8 @@ def css(dark):
     .cs .card {{ background: {card}; border-radius: 10px; border: 1px solid alpha({fg}, 0.09); box-shadow: none; }}
     .cs .feature {{ padding: 12px; background-image: linear-gradient(120deg, alpha({accent}, 0.20), alpha({accent}, 0.02) 65%); }}
     .cs .display-title {{ font-size: 18pt; font-weight: 700; }}
-    .cs .chip {{ padding: 3px 12px; border-radius: 99px; background: alpha({accent}, 0.2); font-size: 9pt; margin-top: 6px; }}
+    .cs .chip {{ padding: 3px 12px; border-radius: 99px; background: alpha({accent}, 0.2); font-size: 9pt; }}
+    .cs .feature .chip {{ margin-top: 6px; }}
     .cs button.shortcut {{ padding: 9px 12px; border-radius: 10px; }}
     .cs button.shortcut.card {{ background: {card}; border: 1px solid alpha({fg}, 0.09); }}
     .cs button.shortcut.card:hover {{ background: alpha({accent}, 0.14); border-color: alpha({accent}, 0.55); }}
@@ -378,10 +379,24 @@ def wrapping(**properties):
 
 def stack_when_narrow(box, below, watch):
     """Lay `box` out vertically while `watch` is narrower than `below` pixels."""
+    pending = {'id': None, 'dead': False}
+    def on_destroy(*_):
+        pending['dead'] = True
+        if pending['id'] is not None:
+            GLib.source_remove(pending['id'])
+            pending['id'] = None
+    def apply(wanted):
+        pending['id'] = None
+        if not pending['dead']:
+            box.set_orientation(wanted)
+        return False
     def allocated(_widget, allocation):
+        if pending['dead']:
+            return
         wanted = Gtk.Orientation.VERTICAL if allocation.width < below else Gtk.Orientation.HORIZONTAL
-        if box.get_orientation() != wanted:     # GTK ignores a resize made during size-allocate
-            GLib.idle_add(lambda: box.set_orientation(wanted) and False)
+        if box.get_orientation() != wanted and pending['id'] is None:
+            pending['id'] = GLib.idle_add(apply, wanted)
+    box.connect('destroy', on_destroy)
     watch.connect('size-allocate', allocated)
 
 
@@ -408,7 +423,7 @@ def row(title, control=None, note='', icon=True):
     text.add(box.title_label)
     box.note_label = None
     if note:
-        box.note_label = styled(Gtk.Label(label=note, xalign=0, wrap=True), 'note')
+        box.note_label = styled(wrapping(label=note), 'note')
         text.add(box.note_label)
     box.pack_start(text, True, True, 0)
     if control:
@@ -1650,7 +1665,9 @@ def display():
                          ('150', '150%'), ('175', '175%'), ('200', '200%')], read('scale', 'auto'),
                         lambda v: retheme('tune', 'scale', v))
     def follow_scale(*_):
-        scale_dd.set_active_id(read('scale', 'auto'))
+        val = read('scale', 'auto')
+        scale_dd.set_active_id(val)
+        dpi_chip.set_label('Auto' if val == 'auto' else f'{val}%')
     scale_watch = Gio.File.new_for_path(os.path.join(CONF, 'scale')).monitor_file(
         Gio.FileMonitorFlags.WATCH_MOVES, None)
     scale_watch.connect('changed', follow_scale)
@@ -2845,6 +2862,10 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title='Settings')
         self._destroyed = False
         self.connect('destroy', lambda *_: setattr(self, '_destroyed', True))
+        text_scale = Gtk.Settings.get_default()
+        scale_handler = text_scale.connect('notify::gtk-xft-dpi',
+                                           lambda *_: getattr(self, 'toggle', None) and self.show_sidebar())
+        self.connect('destroy', lambda *_: text_scale.disconnect(scale_handler))
         width, height = fit_window_size(Gdk.Screen.get_default(), 1080, 720, vertical_padding=80)
         self.set_default_size(width, height)
         self.set_position(Gtk.WindowPosition.CENTER)
@@ -2947,7 +2968,7 @@ class Window(Gtk.ApplicationWindow):
         body.add(side)
 
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        top = styled(Column(spacing=8), 'topbar')
+        top = styled(Column(spacing=8, margin_start=24, margin_end=24), 'topbar')
         self.back = Gtk.Button.new_from_icon_name('go-previous-symbolic', Gtk.IconSize.MENU)
         self.back.set_tooltip_text('Back (Alt+Left)')
         styled(self.back, 'flat', 'back').set_valign(Gtk.Align.CENTER)
@@ -3014,7 +3035,8 @@ class Window(Gtk.ApplicationWindow):
     def refresh_profile(self):
         for child in self.profile_picture.get_children():
             child.destroy()
-        self.profile_picture.add(avatar_widget(52))
+        small = getattr(self, 'collapsed', False) or bool(getattr(self, 'compact', False))
+        self.profile_picture.add(avatar_widget(36 if small else 52))
         self.profile_picture.show_all()
         self.profile_name.set_text(real_name())
         self.profile.set_tooltip_text(real_name())
@@ -3066,7 +3088,11 @@ class Window(Gtk.ApplicationWindow):
         """Full names, or icons only (also forced when the window is narrow)."""
         small = self.collapsed or bool(self.compact)
         width = self.get_allocated_width() or 780
-        self.sidebar.set_size_request(MINI_SIDEBAR if small else max(208, min(224, sidebar_width(width))), -1)
+        full = max(208, min(224, sidebar_width(width)))
+        # Display scale enlarges the text only, so the labelled sidebar has to grow with it.
+        dpi = Gtk.Settings.get_default().get_property('gtk-xft-dpi')
+        full = max(full, min(int(full * dpi / (96 * 1024)), int(width * 0.4)))
+        self.sidebar.set_size_request(MINI_SIDEBAR if small else full, -1)
         context = self.sidebar.get_style_context()
         context.add_class('mini') if small else context.remove_class('mini')
         # A short screen keeps every page name visible instead of scrolling the last one away.
@@ -3262,14 +3288,14 @@ class App(Gtk.Application):
             name = f.get_basename()
             if name not in ('applied', 'applied-style', 'surface-style', 'accent', 'wallpaper.json',
                             'wallpaper-live', 'mode', 'settings.json', 'display-name',
-                            'profile-active', 'power-report'):
+                            'profile-active', 'power-report', 'scale', 'applied-scale'):
                 return
             _invalidate_theme_cache()
             if self.window and not self.window._destroyed:
                 if self._redraw_id:
                     GLib.source_remove(self._redraw_id)
                 self._redraw_id = GLib.timeout_add(250, redraw)
-            if name in ('applied', 'applied-style', 'surface-style', 'accent'):
+            if name in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json'):
                 if self._restyle_id:
                     GLib.source_remove(self._restyle_id)
                 self._restyle_id = GLib.idle_add(self.restyle)

@@ -97,8 +97,8 @@ def hermite(start, velocity, target, duration, t):
     s = max(0.0, t / duration)
     delta = target - start
     m = velocity * duration
-    if delta * m > 0:                       # same direction: more than 3x would overshoot
-        m = math.copysign(min(abs(m), 3 * abs(delta)), m)
+    if abs(delta) > 0 and abs(m) > 3 * abs(delta):
+        m = math.copysign(3 * abs(delta), m)
     s2, s3 = s * s, s * s * s
     value = start + delta * (3 * s2 - 2 * s3) + m * (s3 - 2 * s2 + s)
     speed = (delta * (6 * s - 6 * s2) + m * (3 * s2 - 4 * s + 1)) / duration

@@ -11,7 +11,7 @@ vec4 window_shader() {
     vec2 lo = 0.5 * inv_size;
     vec2 hi = 1.0 - lo;
     vec2 off = 0.5 * inv_size;
-    vec4 center = texelFetch(tex, ivec2(texcoord), 0);
+    vec4 center = texelFetch(tex, clamp(ivec2(texcoord), ivec2(0), textureSize(tex, 0) - 1), 0);
     vec4 blur = (
         texture(tex, clamp(uv + vec2(-off.x, -off.y), lo, hi)) +
         texture(tex, clamp(uv + vec2( off.x, -off.y), lo, hi)) +

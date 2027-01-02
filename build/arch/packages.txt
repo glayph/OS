@@ -4,11 +4,11 @@ base linux mkinitcpio mkinitcpio-archiso sudo zram-generator intel-ucode amd-uco
 linux-firmware-intel linux-firmware-amdgpu linux-firmware-radeon linux-firmware-atheros linux-firmware-realtek
 linux-firmware-mediatek linux-firmware-broadcom linux-firmware-other
 networkmanager wpa_supplicant wireless-regdb
-xorg-server xorg-xinit xf86-input-libinput xorg-xrandr xorg-xrdb xorg-xprop xorg-xset xorg-xsetroot xorg-xdpyinfo
+xorg-server xorg-xinit xf86-input-libinput xf86-video-fbdev xf86-video-vesa xorg-xrandr xorg-xrdb xorg-xprop xorg-xset xorg-xsetroot xorg-xdpyinfo
 lightdm light-locker
 xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui gvfs
 # Loaded at run time by rustyfiles
-vulkan-icd-loader vulkan-swrast vulkan-intel vulkan-radeon wayland libxcb fontconfig xdg-utils
+vulkan-icd-loader vulkan-swrast vulkan-intel vulkan-radeon vulkan-nouveau wayland libxcb fontconfig xdg-utils
 libxkbcommon-x11 libxcursor libxi libxrender libglvnd mesa
 xfce4-terminal xarchiver zip unzip 7zip xfce4-notifyd xfce4-power-manager
 polkit polkit-gnome pipewire pipewire-pulse wireplumber libpulse

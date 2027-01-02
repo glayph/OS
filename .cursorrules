@@ -1,0 +1,24 @@
+# MeowOS UI & Layout Engineering Rules
+
+## 1. Design Tokens & Theme Parity
+- `desktop/themes/design-system.json` is the single source of truth for colors, typography, radii, and motion durations. Never hardcode light/dark hex colors in apps or shell overlays.
+- After editing `desktop/themes/design-system.json`, always re-run `python3 desktop/themes/generate.py` and verify `xfwm4/themerc` matches.
+- In `desktop/themes/meowos-theme`, never override `$surface_style_css` interaction states (`button:hover`, `button:active`, `button:checked`) with weaker/identical colors (`$bg_hover` on hover).
+- Validate both GTK3 and GTK4 generated CSS; normalize multi-line `transition:` declarations in `strip_gtk3_for_gtk4`.
+
+## 2. Responsive Layout & Small Screens
+- Every popup/flyout (`StartMenu`, `ControlCenter`, `Power`, `DateFlyout`) must clamp `(x, y)` to monitor workarea bounds (`y >= area.y + TOPBAR` when unmaximized) and wrap vertical content in a `Gtk.ScrolledWindow` with `hscrollbar_policy=NEVER`.
+- Always use `wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR` on dynamic labels (notes, status messages, error hints, titles).
+- Never call `set_size_request()` synchronously inside `size-allocate`; defer via guarded `GLib.idle_add` that cleans up on `destroy`.
+- Measure `get_preferred_width()` / `get_preferred_height()` only after `show_all()`. Do not double-count GTK3 margins on top of `get_preferred_height()`.
+
+## 3. HiDPI & Multi-Monitor Coordinates
+- `Wnck.Window.get_geometry()` returns physical pixels; `Gdk.Monitor.get_geometry()` and `display.get_monitor_at_point()` use logical pixels. Always convert using `scale_factor`.
+- Include `scale_factor` in Cairo surface caches (`_static_surface`, wallpaper cross-fade matching).
+- Detect partial monitor rectangle overlap in `meowos-displays`, not just exact origin string duplicates.
+
+## 4. Accessibility & Verification
+- Maintain WCAG AA (>= 4.5:1) contrast for all readable text, including disabled/muted states and installer/greeter sidebars.
+- Never set `can_focus=False` on primary toolbar buttons.
+- Always run before finishing UI edits:
+  `python3 tests/test-layout.py && python3 tests/test-light-dark.py && python3 tests/test-theme-generation.py && python3 tests/test-surface-styles.py && python3 tests/test-glass.py && python3 tests/test-meowos-colors.py && python3 tests/test-displays.py && python3 tests/test-window-motion.py`

@@ -13,15 +13,17 @@ def rect_from_points(x1, y1, x2, y2):
 
 def clamp(rect, width, height):
     """The part of rect that is on a width x height screen, or None."""
-    x, y, w, h = rect
+    x, y, w, h = (int(v) for v in rect)
     left, top = max(0, x), max(0, y)
-    right, bottom = min(width, x + w), min(height, y + h)
+    right, bottom = min(int(width), x + w), min(int(height), y + h)
     if right - left < 1 or bottom - top < 1:
         return None
     return (left, top, right - left, bottom - top)
 
 
 def bounds(points):
+    if not points:
+        return None
     xs, ys = [p[0] for p in points], [p[1] for p in points]
     return rect_from_points(min(xs), min(ys), max(xs), max(ys))
 

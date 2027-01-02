@@ -349,10 +349,11 @@ class Preview:
     """Hovering a dock icon shows its windows; click one to bring it forward."""
     PAD, GAP = 12, 10
 
-    def __init__(self, thumbs, is_dark, bar_height):
+    def __init__(self, thumbs, is_dark, bar_height, animations=lambda: True):
         self.thumbs = thumbs
         self.is_dark = is_dark
         self.bar_height = bar_height
+        self.animations = animations
         self.win = None
         self.ids = ()
         self.items = []
@@ -426,7 +427,7 @@ class Preview:
         width = 2 * self.PAD + count * self.card_w + (count - 1) * self.GAP
         height = 2 * self.PAD + card_h + 28
         x = max(area.x + 8, min(ox + a.x + a.width // 2 - width // 2, area.x + area.width - width - 8))
-        y = area.y + area.height - self.bar_height() - height - 16
+        y = max(area.y, area.y + area.height - self.bar_height() - height - 8)
         win = overlay_window('meowos-preview')
         win.set_default_size(width, height)
         win.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK
@@ -437,7 +438,11 @@ class Preview:
         win.connect('motion-notify-event', self.motion)
         win.connect('button-press-event', self.press)
         win.move(x, y)
+        if self.animations():
+            win.set_opacity(0.0)
         win.show_all()
+        if self.animations():
+            motion.fade(win, 1.0, 'panel.open', start=0.0)
         self.win = win
         return False
 
@@ -449,7 +454,7 @@ class Preview:
         for index, window in enumerate(self.windows()[:5]):
             x = self.PAD + index * (self.card_w + self.GAP)
             if index == self.hover:
-                rounded(cr, x - 5, self.PAD - 5, self.card_w + 10, card_h + 36, 12)
+                rounded(cr, x - 4, self.PAD - 4, self.card_w + 8, card_h + TITLE_H + 8, 12)
                 cr.set_source_rgba(0.5, 0.45, 1.0, 0.16)
                 cr.fill()
             # Do not turn an expose/redraw into a synchronous X11 readback. A
@@ -471,20 +476,30 @@ class Preview:
                 cr.stroke()
         return True
 
-    def index_at(self, x):
+    def index_at(self, x, y=None):
         index = int((x - self.PAD) // (self.card_w + self.GAP))
-        return index if 0 <= index < len(self.items) else -1
+        if not (0 <= index < len(self.items)):
+            return -1
+        left = self.PAD + index * (self.card_w + self.GAP)
+        if not (left <= x < left + self.card_w):
+            return -1
+        if y is not None:
+            scale = self.card_w / THUMB_W
+            card_h = max(60, int(THUMB_H * scale))
+            if not (self.PAD <= y < self.PAD + card_h + TITLE_H):
+                return -1
+        return index
 
     def motion(self, widget, event):
-        index = self.index_at(event.x)
+        index = self.index_at(event.x, event.y)
         if index != self.hover:
             self.hover = index
             widget.queue_draw()
 
     def press(self, _widget, event):
         windows = self.items
-        index = int((event.x - self.PAD) // (self.card_w + self.GAP))
-        if not (0 <= index < len(windows)):
+        index = self.index_at(event.x, event.y)
+        if index < 0:
             return True
         window = windows[index]
         left = self.PAD + index * (self.card_w + self.GAP)
@@ -613,7 +628,7 @@ class Switcher:
         self.index = (delta % len(self.items)) if active in self.items else 0
         area = monitor.get_geometry()
         self.columns, self.card_w, self.card_h = grid(
-            min(len(self.items), self.PAGE), area.width * 9 // 10 - 2 * self.PAD, area.height * 8 // 10,
+            min(len(self.items), self.PAGE), area.width * 9 // 10 - 2 * self.PAD, area.height * 8 // 10 - 2 * self.PAD,
             self.CARD_W, self.CARD_H, self.GAP, self.PER_ROW)
         rows = math.ceil(min(len(self.items), self.PAGE) / self.columns)
         width = 2 * self.PAD + self.columns * (self.card_w + self.GAP) - self.GAP
@@ -679,9 +694,11 @@ class Switcher:
             (self.items[i].get_xid(), self.items[i].is_minimized(), self.items[i].get_name())
             for i in page
         )
-        static_key = (page_key, dark, width, height, self.card_w, self.card_h, self.thumbs.cache_version)
+        scale_factor = max(1, widget.get_scale_factor())
+        static_key = (page_key, dark, width, height, self.card_w, self.card_h, self.thumbs.cache_version, scale_factor)
         if self._static_surface is None or self._static_key != static_key:
-            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, max(1, width), max(1, height))
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, max(1, width * scale_factor), max(1, height * scale_factor))
+            surface.set_device_scale(scale_factor, scale_factor)
             scr = cairo.Context(surface)
             paint_panel(scr, width, height, dark)
             for index in page:
@@ -844,8 +861,10 @@ class TaskView:
         self.win = win
         self.relayout()
         if self.animations():
-            motion.fade(win, 1.0, 'panel.open', start=0.0)
+            win.set_opacity(0.0)
         win.show_all()
+        if self.animations():
+            motion.fade(win, 1.0, 'panel.open', start=0.0)
         self.relayout()
         refresh_later(self, win, self.snapshot_mru)
         grab_when_free(self, win, Gdk.SeatCapabilities.ALL, give_up=3)
@@ -880,7 +899,7 @@ class TaskView:
             len(found), max_w, self.area.height * 8 // 10 - self.DESK_H - 40,
             self.CARD_W, self.CARD_H, self.GAP, self.PER_ROW)
         slots = len(self.workspaces) + 1
-        self.desk_w = min(self.DESK_W, (max_w - (slots - 1) * self.DESK_GAP) // slots)
+        self.desk_w = max(24, min(self.DESK_W, (max_w - (slots - 1) * self.DESK_GAP) // max(1, slots)))
         strip = slots * (self.desk_w + self.DESK_GAP) - self.DESK_GAP
         cards = min(self.columns, len(found)) * (self.card_w + self.GAP) - self.GAP if found else 260
         rows = math.ceil(len(found) / self.columns) if found else 0
@@ -940,7 +959,7 @@ class TaskView:
             else:
                 cr.new_path()
             icons = [w.get_mini_icon() for w in self.windows(workspace)]
-            icons = [i for i in icons if i is not None][:max(1, (self.desk_w - 8) // 20)]
+            icons = [i for i in icons if i is not None][:max(0, (self.desk_w - 8) // 20)]
             ix = x + (self.desk_w - len(icons) * 20 + 4) // 2
             for icon in icons:
                 Gdk.cairo_set_source_pixbuf(cr, icon, ix, y + (self.DESK_H - icon.get_height()) // 2)
@@ -1077,9 +1096,10 @@ class TaskView:
         return True
 
     def go(self, window, stamp):
+        current = self.current()
         self.close()
         workspace = window.get_workspace()
-        if workspace is not None and workspace != self.current():
+        if workspace is not None and workspace != current:
             workspace.activate(stamp)
         window.activate(stamp)
 
@@ -1203,11 +1223,17 @@ class SnapPicker:
         return True
 
     def key(self, widget, event):
-        if event.keyval in (Gdk.KEY_Tab, Gdk.KEY_Right, Gdk.KEY_Down):
+        if event.keyval in (Gdk.KEY_Tab, Gdk.KEY_Right):
             self.index = (self.index + 1) % len(self.items)
             widget.queue_draw()
-        elif event.keyval in (Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Left, Gdk.KEY_Up):
+        elif event.keyval == Gdk.KEY_Down:
+            self.index = (self.index + self.columns) % len(self.items)
+            widget.queue_draw()
+        elif event.keyval in (Gdk.KEY_ISO_Left_Tab, Gdk.KEY_Left):
             self.index = (self.index - 1) % len(self.items)
+            widget.queue_draw()
+        elif event.keyval == Gdk.KEY_Up:
+            self.index = (self.index - self.columns) % len(self.items)
             widget.queue_draw()
         else:
             self.choose(self.index if event.keyval == Gdk.KEY_Return else -1, event.time)

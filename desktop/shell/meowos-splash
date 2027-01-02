@@ -60,7 +60,12 @@ def main():
 
     def draw(_widget, cr):
         if state['surface'] is None:
-            cr.set_source_rgb(0.93, 0.94, 0.98)
+            try:
+                conf = os.path.join(GLib.get_user_config_dir(), 'meowos', 'applied')
+                is_dark = open(conf).read().strip() == 'dark'
+            except OSError:
+                is_dark = False
+            cr.set_source_rgb(*((0.07, 0.07, 0.07) if is_dark else (0.93, 0.94, 0.98)))
         else:
             cr.set_source_surface(state['surface'], 0, 0)
         cr.paint()
@@ -73,6 +78,9 @@ def main():
         if state['fade'] is not None:
             return False
         state['fade'] = GLib.get_monotonic_time()
+        if state['resize_id']:
+            GLib.source_remove(state['resize_id'])
+            state['resize_id'] = 0
         if state['limit_id']:
             GLib.source_remove(state['limit_id'])
             state['limit_id'] = 0

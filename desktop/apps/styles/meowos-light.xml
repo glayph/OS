@@ -6,7 +6,7 @@
   <style name="current-line-number" background="#eef0fa" foreground="#1b1e36"/>
   <style name="line-numbers" foreground="#666b8e" background="#fbfbff"/>
   <style name="cursor" foreground="#1b1e36"/>
-  <style name="def:comment" foreground="#6b6f92" italic="true"/>
+  <style name="def:comment" foreground="#5f6385" italic="true"/>
   <style name="def:keyword" foreground="#5b45d6" bold="true"/>
   <style name="def:type" foreground="#5b45d6"/>
   <style name="def:string" foreground="#1f7a5c"/>

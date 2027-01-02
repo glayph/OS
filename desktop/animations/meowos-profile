@@ -209,6 +209,7 @@ start_picom() {
             if [[ -n $xrender_tmp ]] && sed -E \
                 -e 's/blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/g' \
                 -e 's/[[:space:]]*shader[[:space:]]*=[[:space:]]*"[^"]*";[[:space:]]*//g' \
+                -e '/^[[:space:]]*opacity = 0\.99;$/d' \
                 "$cfg" >"$xrender_tmp"; then
                 mv -f "$xrender_tmp" "$xrender_conf"
                 args+=(--config "$xrender_conf")
@@ -245,7 +246,7 @@ mark_render() {
 
 # What is drawn. Nothing below looks at the power mode; picom.conf already uses fast blur-strength = 3.
 software=0
-if ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
+if ! compgen -G '/dev/dri/renderD*' >/dev/null || [[ -z $renderer ]] || software_renderer "$renderer"; then
     software=1
 fi
 mark_render "$software"
@@ -272,7 +273,7 @@ else                        # only the glass goes: focus blur, shadows and motio
     edits+=(-e '/^[[:space:]]*(frame-)?opacity = 0\.[0-9]+;$/d')
 fi
 focus || edits+=(-e '/# >focus$/,/# <focus$/d')
-still && edits+=(-e 's/duration = [0-9.]+/duration = 0.001/g')
+still && edits+=(-e 's/duration = [0-9.]+/duration = 0.0/g')
 if reduced; then
     edits+=(-e 's/(^|[ \t{])(scale-x|scale-y) = "[^"]*"/\1\2 = "1"/' -e 's/(offset-x|offset-y) = "[^"]*"/\1 = "0"/')
     edits+=(-e '/preset = /s/duration = [0-9.]+/duration = 0.001/')
@@ -308,7 +309,7 @@ if running && [[ $applied == "$wanted" ]]; then
 fi
 stop_picom
 rm -f "$conf/picom-applied"
-start_picom --config "$config" --backend glx
+start_picom --config "$config" --backend glx || start_picom --config "$config" --backend xrender
 running && echo "$wanted" >"$conf/picom-applied"
 if blurring; then mark_blur 1; else mark_blur 0; fi
 run_power_helper

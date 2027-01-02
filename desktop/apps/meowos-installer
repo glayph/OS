@@ -13,7 +13,7 @@ sys.path[:0] = ['/usr/local/lib/meowos', os.path.join(os.path.dirname(os.path.re
                 os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'update')]
 import gi  # noqa: E402
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 
 import meowos_apps as apps  # noqa: E402
 import meowos_updates as updates  # noqa: E402
@@ -31,12 +31,12 @@ class Installer(Gtk.Window):
         self.add(box)
         name = os.path.basename(path)
         self.app_name = name
-        self.title_label = Gtk.Label(xalign=0)
+        self.title_label = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=38)
         self.title_label.set_markup(f'<b><big>{GLib.markup_escape_text(name or "Unknown app")}</big></b>')
         box.add(self.title_label)
-        self.version_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
-        self.about_label = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
-        self.file_label = Gtk.Label(label=name, xalign=0, wrap=True, max_width_chars=46, no_show_all=True)
+        self.version_label = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=46, no_show_all=True)
+        self.about_label = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=46, no_show_all=True)
+        self.file_label = Gtk.Label(label=name, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=46, ellipsize=Pango.EllipsizeMode.MIDDLE, tooltip_text=name, no_show_all=True)
         self.file_label.set_opacity(0.65)
         box.add(self.version_label)
         box.add(self.about_label)
@@ -53,7 +53,7 @@ class Installer(Gtk.Window):
             box.add(self.shortcut)
         elif self.kind in ('deb', 'pacman', 'snap'):
             box.add(Gtk.Label(label='Install location: system folders (set by the package)', xalign=0))
-        self.status = Gtk.Label(xalign=0, wrap=True, max_width_chars=46, selectable=True)
+        self.status = Gtk.Label(xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=46, selectable=True)
         status_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                            vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
         status_scroll.set_shadow_type(Gtk.ShadowType.NONE)
@@ -174,7 +174,9 @@ class Installer(Gtk.Window):
                 elif code == 0:
                     entries = (snap_entries(self.path) if self.kind == 'snap'
                                else apps.package_entries(self.app_name))
-        except OSError as problem:
+        except subprocess.TimeoutExpired:
+            code, error = 1, 'The installation timed out.'
+        except (OSError, subprocess.SubprocessError) as problem:
             code, error = 1, str(problem)
         GLib.idle_add(self.finish, code, error, entries)
 

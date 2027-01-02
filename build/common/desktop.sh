@@ -50,10 +50,10 @@ if [[ -f $R/etc/xdg/autostart/blueman.desktop ]]; then
     sed -i 's|^Exec=.*|Exec=sh -c "ls /sys/class/bluetooth/hci* >/dev/null 2>\&1 \&\& exec blueman-applet"|' "$R/etc/xdg/autostart/blueman.desktop"
 fi
 
-# Without its firmware nouveau can leave NVIDIA cards with a black screen: stay on the
-# firmware framebuffer until Update & Security has installed it.
+# Allow nouveau when NVIDIA firmware is present; fall back safely only if explicitly disabled
+# via kernel cmdline (nouveau.modeset=0) in the GRUB NVIDIA compatibility entry.
 cat >"$R/etc/modprobe.d/meowos-nouveau.conf" <<'CONF'
-install nouveau if [ -d /lib/firmware/nvidia/tu102 ]; then /sbin/modprobe --ignore-install nouveau $CMDLINE_OPTS; fi
+install nouveau if [ -d /lib/firmware/nvidia ]; then /sbin/modprobe --ignore-install nouveau $CMDLINE_OPTS; else echo "meowos: NVIDIA firmware missing, skipping nouveau (use Update & Security to install firmware)" >&2; exit 1; fi
 CONF
 }
 

@@ -82,8 +82,7 @@ case ${1:-apply} in
             *) echo "usage: meowos-theme style glass|neu|retro" >&2; exit 2 ;;
         esac
         printf '%s\n' "$surface_style" >"$conf/surface-style"
-        rm -f "$conf/applied"
-        ;;
+                ;;
     tune)
         case "${2:-}=${3:-}" in
             scale=auto | scale=100 | scale=110 | scale=125 | scale=150 | scale=175 | scale=200 | cursor-size=24 | cursor-size=32 | cursor-size=48 | \
@@ -139,7 +138,7 @@ if [[ $now == dark ]]; then
     fg_muted='#b0b0b0'
     term_bg='#121212'
     term_fg='#e0e0e0'
-    term_palette='#2c2c2c;#ff5252;#4caf50;#ffc107;#4a9eff;#b388ff;#35c3da;#bdbdbd;#616161;#ff7b7b;#80c883;#ffd54f;#6bb3ff;#d1b3ff;#6fd8e8;#ffffff'
+    term_palette='#4d4d4d;#ff5252;#4caf50;#ffc107;#4a9eff;#b388ff;#35c3da;#bdbdbd;#8a8a8a;#ff7b7b;#80c883;#ffd54f;#6bb3ff;#d1b3ff;#6fd8e8;#ffffff'
 else
     gtk=adw-gtk3
     prefer_dark=0
@@ -396,7 +395,7 @@ menu, .menu, .context-menu, popover, popover.background, .popup {
   background-image: none;
   padding: 6px;
   box-shadow: 0 8px 24px alpha(black, 0.20), 0 1px 3px alpha(black, 0.12);
-  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
+  animation: meowos_fade_in 150ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 menu menuitem, popover modelbutton {
   border-radius: 8px;
@@ -439,7 +438,7 @@ menu separator { min-height: 1px; margin: 4px 8px; background-color: $border_sub
   border: 1px solid $border_subtle;
   border-radius: 18px;
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.28);
-  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
+  animation: meowos_fade_in 150ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 #whiskermenu-window entry {
   border-radius: 999px;
@@ -477,7 +476,7 @@ menu separator { min-height: 1px; margin: 4px 8px; background-color: $border_sub
   border-radius: 18px;
   border: 1px solid $border_subtle;
   padding: 16px;
-  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
+  animation: meowos_fade_in 150ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 
 /* Tooltips */
@@ -488,7 +487,7 @@ tooltip, tooltip.background {
   border: 1px solid $border_subtle;
   border-radius: 8px;
   padding: 4px 8px;
-  animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
+  animation: meowos_fade_in 150ms cubic-bezier(0.18, 0.72, 0.24, 1);
 }
 /* adw-gtk3 tooltips assume a dark background: its text shadow doubled the letters on light glass. */
 tooltip, tooltip * { text-shadow: none; -gtk-icon-shadow: none; }
@@ -562,7 +561,7 @@ window.csd.popup > decoration, window.csd.popup decoration, menubar .csd.popup d
 /* Explicit interaction layers: material gradients must not hide hover/pressed feedback. */
 button:hover {
   background-image: none;
-  background-color: $bg_hover;
+  background-color: $bg_active;
 }
 button:active {
   background-image: none;
@@ -636,8 +635,8 @@ strip_gtk3_for_gtk4() {
         -e 's/-gtk-icon-shadow:[^;]*;//g' \
         -e 's/-gtk-icon-transform:[^;]*;//g' \
         -e 's/-gtk-icon-transform[[:space:]]+[^,;()]*(\([^)]*\)[^,;()]*)*,[[:space:]]*//g' \
-        -e 's/menu menuitem,[[:space:]]*//g' \
-        -e 's/,[[:space:]]*menu menuitem//g' \
+        -e 's/menu menuitem(:[a-z-]+)?,[[:space:]]*//g' \
+        -e 's/,[[:space:]]*menu menuitem(:[a-z-]+)?//g' \
         -e 's/,[[:space:]]*\.xfce4-panel button//g' \
         "$src" | awk '
         BEGIN { skip=0; depth=0 }
@@ -667,11 +666,18 @@ import re, sys
 css = sys.stdin.read()
 # Drop any remaining multi-line empty rule blocks left after stripping GTK3 properties.
 css = re.sub(r"(?m)^[ \t]*[^@{}\n][^{}\n]*\{\s*\}\s*\n?", "", css)
+css = re.sub(r"transition:\s+", "transition: ", css)
 sys.stdout.write(css)
 ' >"$dst"
     cat >>"$dst" <<EOT
 
 /* GTK4 parity */
+popover, popover.background {
+  background: transparent;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+}
 popover > contents {
   background-color: $bg_elevated;
   background-image: none;
@@ -743,7 +749,6 @@ gtk-xft-dpi=$((96 * 1024 * scale / 100))
 gtk-application-prefer-dark-theme=$prefer_dark
 gtk-decoration-layout=$csd_buttons
 gtk-dialogs-use-header=false
-gtk-enable-animations=true
 gtk-enable-event-sounds=false
 gtk-enable-input-feedback-sounds=false
 gtk-xft-antialias=1
@@ -779,17 +784,16 @@ set_prop xfwm4 /general/theme string "$wm" &
 set_prop xfwm4 /general/button_layout string "$wm_buttons" &
 set_prop xsettings /Net/ThemeName string "$gtk" &
 set_prop xsettings /Net/IconThemeName string "MeowOS-Icons" &
-set_prop xsettings /Gtk/EnableAnimations bool true &
 set_prop xsettings /Gtk/DialogsUseHeader bool false &
 set_prop xsettings /Gtk/DecorationLayout string "$csd_buttons" &
 set_prop xsettings /Gtk/CursorThemeSize int "$cursor_size" &
 set_prop xsettings /Xft/DPI int "$((96 * scale / 100))" &
 if command -v gsettings >/dev/null 2>&1; then
     gsettings set org.gnome.desktop.interface color-scheme "prefer-$now" 2>/dev/null &
+    gsettings set org.gnome.desktop.interface gtk-theme "$gtk" 2>/dev/null &
+    gsettings set org.gnome.desktop.interface icon-theme "MeowOS-Icons" 2>/dev/null &
 fi
 wait
-
-# Stamp applied state right as the new theme/WM/portal values take effect.
 write_if_changed "$conf/applied" <<<"$now"
 write_if_changed "/var/tmp/meowos-mode-$(id -un)" <<<"$now"
 

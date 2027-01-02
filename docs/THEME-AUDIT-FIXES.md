@@ -26,7 +26,7 @@
 | Priority | Problem | When it appears | Repair |
 |---|---|---|---|
 | P1 | Theme colors were duplicated across the GTK generator, Dock, Settings, and greeter. | After switching Light/Dark, changing a custom accent, launching an app from a different shell surface, or returning from the greeter, surfaces could disagree in background, text, border, or accent. | `desktop/themes/design-system.json` is the shared palette owner. `desktop/lib/meowos_colors.py` exposes semantic colors to all four consumers. |
-| P1 | Muted text did not maintain readable contrast on all theme surfaces. | Secondary labels, captions, notes, or low-emphasis controls on light/dark base, sidebar, surface, and elevated backgrounds. | Light `text_muted` is `#666b8e`; dark is `#8b90b4`. WCAG contrast tests check each solid core background and require at least 4.5:1. |
+| P1 | Muted text did not maintain readable contrast on all theme surfaces. | Secondary labels, captions, notes, or low-emphasis controls on light/dark base, sidebar, surface, and elevated backgrounds. | Light `text_muted` is `#595e82`; dark is `#b0b0b0`. WCAG contrast tests check each solid core background and require at least 4.5:1. |
 | P1 | Custom accent foreground used an RGB weighted-average threshold rather than actual relative luminance. | When users choose saturated green, teal, blue, pink, or other custom accent colors, white text could become difficult to read. | Shared `best_foreground()` compares WCAG contrast for dark and light foregrounds and chooses the stronger one. Dock, Settings, GTK checked controls, and greeter now use it. |
 | P1 | Material gradients could obscure hover and pressed-state feedback. | Hovering, pressing, focusing, or checking buttons/tiles in Glass Hybrid and especially Neumorphic Hybrid. | Explicit interaction-state CSS now follows the material rules. Hover/active remove the competing gradient; checked/focus/disabled states have dedicated styling. |
 | P1 | Generated theme cache accepted only the old v1 marker. | Existing installations upgrading the CSS generator or changing material could reuse stale generated CSS instead of rebuilding it. | Theme directory and marker use v2 (`MeowOS-GTK-…-v2`, `.meowos-cache-v2`), forcing regeneration from old v1 caches. |
@@ -45,7 +45,7 @@ The following repository checks pass in the available Linux test environment:
 - `python3 tests/test-surface-styles.py`
 - `python3 tests/test-theme-generation.py`
 
-The generation integration test exercises Light/Dark × Glass/Neumorphic (four combinations), checks GTK 3 and GTK 4 output, verifies v1-to-v2 cache regeneration, and checks a saturated green accent's foreground.
+The generation integration test exercises Light/Dark × Glass/Neumorphic (four combinations), checks GTK 3 and GTK 4 output, verifies v2-to-v3 cache regeneration, and checks a saturated green accent's foreground.
 
 The build test runner reports `shellcheck` skipped because it is not installed, and package-name validation skipped because `pacman` is not available on the host. A real GTK/Qt display session, actual screenshot comparison, and physical multi-monitor validation were not available; generated CSS and source-level integration are tested, but those runtime visuals remain unverified.
 
