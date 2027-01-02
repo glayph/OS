@@ -2641,7 +2641,7 @@ class ControlCenter:
         self.editing = False
         self.dragging = False
         self.picked = None
-        self.state = {}
+        self.state = dict(getattr(dock, 'control_state', {}))   # last real reading, if any
         self.buttons = {}
         self.layout = settings()['tiles']
         self.win = Gtk.Window(application=dock.app, decorated=False, resizable=False)
@@ -2666,6 +2666,10 @@ class ControlCenter:
         sound_box, self.volume = self.slider('volume', 'Volume', set_volume)
         root.add(display_box)
         root.add(sound_box)
+        self.loading = Gtk.Label(label='Reading device status\u2026', xalign=0, no_show_all=True)
+        self.loading.get_style_context().add_class('sub')
+        self.loading.set_visible('adapter' not in self.state)
+        root.add(self.loading)
 
         footer = Gtk.Box(spacing=6)
         self.edit_button = Gtk.ToggleButton(label='Edit', tooltip_text='Edit quick settings')
@@ -2903,11 +2907,11 @@ class ControlCenter:
                     on = bool(state.get('night', settings()['night']))
                     text = 'On' if on else 'Off'
                 elif name == 'wifi' and 'adapter' in state:
-                    sensitive = state['adapter']
+                    sensitive = bool(state['adapter'])
                     on = on and sensitive
                     text = (state.get('network') or ('On' if on else 'Off')) if sensitive else 'No adapter'
                 elif name == 'airplane' and 'adapter' in state:
-                    sensitive = state['adapter']
+                    sensitive = bool(state['adapter'])
                     text = text if sensitive else 'No radio'
                 elif name in ('mute', 'mic') and name in state and state[name] is None:
                     sensitive, on, text = False, False, 'No device'
@@ -2915,6 +2919,10 @@ class ControlCenter:
                     on, text = False, PROFILES[state.get('profile', current_profile())]
                 elif name in ('screenshot', 'tasks', 'wallpaper'):
                     on, text = False, 'Open' if name != 'screenshot' else 'Capture'
+                if 'adapter' not in state and name in ('wifi', 'airplane', 'bluetooth', 'mute', 'mic', 'awake'):
+                    sensitive, on, text = False, False, 'Checking\u2026'
+                if name in ('wifi', 'airplane') and 'adapter' in state and state['adapter'] is None:
+                    sensitive, on, text = False, False, 'Unknown'
                 if button.state_label is not None:
                     button.state_label.set_text(text)
                 if not self.editing:
@@ -2932,7 +2940,7 @@ class ControlCenter:
         wifi = run('nmcli', 'radio', 'wifi') == 'enabled'
         sink_words = run('wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@').split()
         state = {
-            'adapter': adapter,
+            'adapter': adapter if devices else None,     # None: nmcli did not answer
             'wifi': wifi,
             'airplane': adapter and not wifi,
             'network': next((line.split(':', 1)[1] for line in devices
@@ -2955,6 +2963,8 @@ class ControlCenter:
         volume = state.pop('volume')
         brightness = state.pop('brightness')
         self.state.update(state)
+        self.dock.control_state = dict(self.state)
+        self.loading.hide()
         self.paint()
         self.filling = True
         try:

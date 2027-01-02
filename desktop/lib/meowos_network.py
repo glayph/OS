@@ -16,9 +16,10 @@ def _run(command, timeout=4):
 def check_connectivity():
     import urllib.error          # here, not at the top: it is slow to load and every app start paid for it
     import urllib.request
-    route, route_error = "", ""
+    route, route_error, route_read = "", "", False
     for command in (["ip", "-4", "route", "show", "default"], ["ip", "-6", "route", "show", "default"]):
         code, output, error = _run(command, 3)
+        route_read = route_read or code == 0
         if code == 0 and output:
             route = output
             break
@@ -36,10 +37,13 @@ def check_connectivity():
               "detail": "", "route": route,
               "dns_servers": dns_servers,
               "nm_connectivity": nm_state.lower() if code == 0 else "unknown"}
-    if not route:
-        report.update(status="no-route", message="Connected, but no default route",
-                      detail=route_error or "No IPv4 or IPv6 default route is configured.")
+    if not route and route_read:
+        # NetworkManager says "none" when nothing is connected at all.
+        linked = report["nm_connectivity"] in ("full", "limited", "portal")
+        report.update(status="no-route", message="Connected, but no default route" if linked else "Not connected",
+                      detail="No IPv4 or IPv6 default route is configured.")
         return report
+    # If `ip` itself failed, the route is unknown: let DNS and HTTPS decide.
     try:
         socket.getaddrinfo("example.com", 443, type=socket.SOCK_STREAM)
     except OSError as error:

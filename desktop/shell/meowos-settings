@@ -1675,14 +1675,15 @@ class WifiPanel(Gtk.Box):
         self.messages = {}
         self.probing = self.setting = self.again = False
 
-        self.radio = Gtk.Switch(sensitive=False, valign=Gtk.Align.CENTER)
+        # Hidden until the radio has been read: an unread switch looks like "off".
+        self.radio = Gtk.Switch(sensitive=False, valign=Gtk.Align.CENTER, no_show_all=True)
         self.radio.connect('notify::active', self.toggle_radio)
         self.scan = Gtk.Button(label='Scan', sensitive=False)
         self.scan.connect('clicked', lambda *_: self.refresh(rescan=True))
         controls = Gtk.Box(spacing=10)
         controls.add(self.scan)
         controls.add(self.radio)
-        head = row('Wi-Fi', controls, 'Looking for your Wi-Fi adapter\u2026')
+        head = row('Wi-Fi', controls, 'Checking Wi-Fi\u2026')
         self.summary = head.note_label
         self.add(group(head))
         self.listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -1729,6 +1730,7 @@ class WifiPanel(Gtk.Box):
         self.setting = True             # reflect the real radio without acting on it
         self.radio.set_active(state['enabled'])
         self.setting = False
+        self.radio.set_visible(not state['error'])
         self.radio.set_sensitive(usable)
         self.scan.set_sensitive(usable and state['enabled'])
         active = next((n['ssid'] for n in state['networks'] if n['active']), '')
@@ -2362,6 +2364,7 @@ class UpdatePage(Gtk.Box):
         self.connect('destroy', self.on_destroy)
         self.updates = _load_updates()
         self.busy = False
+        self.up_to_date = None
         self.generation = 0             # only the newest look at the system may fill the page
         self.message = 'Press “Check for updates” to get the newest list.'
         self.read_at = self.heard_at = 0.0
@@ -2453,6 +2456,7 @@ class UpdatePage(Gtk.Box):
         for child in self.lists.get_children():
             child.destroy()
         unread = upgrades is None
+        self.up_to_date = None
         upgrades = upgrades or []
         held = self.updates.HELD
         count = f'{len(upgrades)} update' + ('' if len(upgrades) == 1 else 's')
@@ -2506,8 +2510,9 @@ class UpdatePage(Gtk.Box):
         if unsupported:
             self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
         if not unread and not upgrades and not flatpaks and not held and not drivers and not unsupported:
-            self.lists.add(group(row("You're up to date", styled(Gtk.Label(label='All good', valign=Gtk.Align.CENTER), 'chip', 'chip-ok'),
-                                     'No pending software updates or missing drivers.')))
+            self.up_to_date = group(row("You're up to date", styled(Gtk.Label(label='All good', valign=Gtk.Align.CENTER), 'chip', 'chip-ok'),
+                                     'No pending software updates or missing drivers.'))
+            self.lists.add(self.up_to_date)
         self.lists.show_all()
 
     def run(self, message, *arguments):
@@ -2522,7 +2527,7 @@ class UpdatePage(Gtk.Box):
         self.generation += 1            # a look still under way must not overwrite this
         self.check.set_sensitive(False)
         self.setup.set_sensitive(False)
-        self.lists.set_sensitive(False)
+        self.lists.hide()               # old results must not sit beside a new check
         self.status.set_text(message)
         self.progress.set_fraction(0)
         self.progress.show()
@@ -2604,6 +2609,12 @@ class UpdatePage(Gtk.Box):
         self.setup.set_sensitive(True)
         self.lists.set_sensitive(True)
         self.progress.hide()
+        if not ok:
+            # Keep the list, but never an "up to date" claim next to an error.
+            if self.up_to_date is not None:
+                self.up_to_date.destroy()
+                self.up_to_date = None
+            self.lists.show()
         if ok:
             self.refresh(message)
         else:
@@ -3006,7 +3017,7 @@ class Window(Gtk.ApplicationWindow):
         self.show_page(key)
 
     def transition_to(self, key):
-        """Sub-pages slide sideways; top-level pages rise from below."""
+        """Sub-pages slide sideways, top-level pages up; the old and new page never overlap."""
         stored = _cached_settings()
         if not stored['animations'] or stored.get('reduced_motion') or not self.current or self.current == key:
             return Gtk.StackTransitionType.NONE
@@ -3014,7 +3025,7 @@ class Window(Gtk.ApplicationWindow):
             return Gtk.StackTransitionType.SLIDE_LEFT
         if PARENTS.get(self.current) == key:
             return Gtk.StackTransitionType.SLIDE_RIGHT
-        return Gtk.StackTransitionType.OVER_UP
+        return Gtk.StackTransitionType.SLIDE_UP
 
     def show_page(self, key):
         scroller = self.stack.get_child_by_name(key)
