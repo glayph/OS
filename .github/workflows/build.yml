@@ -189,3 +189,57 @@ jobs:
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Meow OS build ${{ github.run_number }}" \
             --notes "Automated build. Only ISO images that passed their matching QEMU boot job are included. Verify downloads with the accompanying .sha256 file. Not tested on real hardware."
+
+  # The desktop as an apt package, so installed PCs can be updated.
+  packages:
+    runs-on: ubuntu-24.04
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install tools
+        run: apt-get update && apt-get install -y git ca-certificates curl python3
+      - uses: actions/checkout@v4
+      - name: Build and test-install the package
+        run: |
+          build/package/build-deb.sh /tmp/apt "$GITHUB_RUN_NUMBER"
+          apt-get install -y --no-install-recommends /tmp/apt/*.deb
+          python3 -c 'import sys; sys.path.insert(0, "/usr/local/lib/meowos"); import meowos_updates'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: /tmp/apt/*.deb
+          if-no-files-found: error
+
+  # Installed PCs trust this repository with root, so only a version whose ISO booted is published.
+  publish-updates:
+    needs: [packages, debian, boot-debian]
+    if: ${{ !cancelled() && needs.packages.result == 'success' && needs['boot-debian'].result == 'success' }}
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: apt-repository
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+          path: apt
+      - name: Sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.MEOWOS_SIGNING_KEY }}
+        run: |
+          if [[ -z $KEY || ! -s build/package/meowos-archive.asc ]]; then
+            echo "::notice::Updates are not published: run build/package/setup-signing.sh once."
+            exit 0
+          fi
+          gpg --batch --import <<<"$KEY"
+          build/package/publish-repo.sh apt
+          cp apt/meowos-desktop_*.deb apt/meowos-desktop.deb
+          gh release view apt >/dev/null 2>&1 ||
+            gh release create apt --latest=false --title "Update repository" --notes "Used by Update & Security. Do not delete."
+          # Packages before the signed index, so the index never names a file that is not there yet.
+          gh release upload apt --clobber apt/*.deb
+          gh release upload apt --clobber apt/Packages apt/Packages.gz
+          gh release upload apt --clobber apt/Release apt/Release.gpg apt/InRelease
