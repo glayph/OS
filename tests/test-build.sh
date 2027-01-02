@@ -55,6 +55,7 @@ else echo "SKIP  motion GTK driver (xvfb-run or PyGObject missing)"; fi
 check "window motion / Dock-target contract" python3 tests/test-window-motion.py
 check "Snap Assist edge geometry" python3 tests/test-snap-assist.py
 check "held-back updates are reported" python3 tests/test-updates-held.py
+check "Flatpak updates" python3 tests/test-updates-flatpak.py
 check "multi-monitor bars and struts" python3 tests/test-multi-monitor.py
 check "responsive window layout" python3 tests/test-layout.py
 check "preferences, calendar grid and profiles" python3 tests/test-prefs.py

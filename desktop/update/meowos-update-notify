@@ -19,7 +19,7 @@ try:
         sys.exit()                             # offline: the timer tries again later
 except (OSError, subprocess.SubprocessError):
     sys.exit()
-count = len(updates.upgrades() or []) + len(updates.drivers())
+count = len(updates.upgrades() or []) + len(updates.drivers()) + len(updates.flatpaks())
 if count:
     title = 'Finish setting up your PC' if first else 'Updates are available'
     try:

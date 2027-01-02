@@ -2435,7 +2435,7 @@ class UpdatePage(Gtk.Box):
             except Exception:
                 pass
             return (self.updates.upgrades(), self.updates.drivers(), self.updates.unsupported(),
-                    self.updates.restart_needed(), sb)
+                    self.updates.restart_needed(), sb, self.updates.flatpaks())
 
         def show(found):
             if generation == self.generation:
@@ -2447,7 +2447,7 @@ class UpdatePage(Gtk.Box):
                 self.fill('Could not check for updates. Try again.', None, [], [], False, 'Unknown')
         later(probe, show, owner=self, on_error=failed)
 
-    def fill(self, message, upgrades, drivers, unsupported, restart, secure_boot_state='Unknown'):
+    def fill(self, message, upgrades, drivers, unsupported, restart, secure_boot_state='Unknown', flatpaks=()):
         if self._destroyed:
             return
         for child in self.lists.get_children():
@@ -2462,6 +2462,8 @@ class UpdatePage(Gtk.Box):
         elif message == 'Checked just now.':
             if upgrades:
                 message = count + (' is available.' if len(upgrades) == 1 else ' are available.')
+            elif flatpaks:
+                message = 'App updates are available.'
             elif held:
                 message = 'Some updates are held back.'
             else:
@@ -2493,12 +2495,17 @@ class UpdatePage(Gtk.Box):
                 rows.append(row(f'and {len(upgrades) - 100} more'))
             self.lists.add(group(row(count, install),
                                  expander('Show the list', *rows)))
+        if flatpaks:
+            apps_button = Gtk.Button(label='Update apps')
+            apps_button.connect('clicked', lambda *_: self.run('Updating apps…', 'flatpak'))
+            self.lists.add(group(row('Flatpak apps', apps_button, f'{len(flatpaks)} to update'),
+                                 expander('Show the list', *[row(name, icon=False) for name in flatpaks[:100]])))
         if held:
             self.lists.add(group(*[row(name, value('Held back'), icon=False) for name in held[:100]],
                                  heading='Not installed: they would remove other software'))
         if unsupported:
             self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
-        if not unread and not upgrades and not held and not drivers and not unsupported:
+        if not unread and not upgrades and not flatpaks and not held and not drivers and not unsupported:
             self.lists.add(group(row("You're up to date", styled(Gtk.Label(label='All good', valign=Gtk.Align.CENTER), 'chip', 'chip-ok'),
                                      'No pending software updates or missing drivers.')))
         self.lists.show_all()
@@ -2537,7 +2544,10 @@ class UpdatePage(Gtk.Box):
         error = ''
         last_pulse = 0.0
         try:
-            process = subprocess.Popen(self.updates.helper_command(*arguments), stdout=subprocess.PIPE,
+            # Flatpak apps belong to the user: no password and no root helper.
+            command = (self.updates.FLATPAK_UPDATE if arguments == ('flatpak',)
+                       else self.updates.helper_command(*arguments))
+            process = subprocess.Popen(command, stdout=subprocess.PIPE,
                                        stderr=subprocess.STDOUT, text=True, errors='replace')
             for line in process.stdout:
                 parts = line.rstrip().split(':', 3)

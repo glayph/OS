@@ -98,6 +98,18 @@ def upgrades():
     return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
 
 
+# The app installer puts Flatpak apps in the user's own installation, which apt and pacman never see.
+FLATPAK_UPDATE = ['flatpak', 'update', '--user', '--noninteractive', '-y']
+
+
+def flatpaks():
+    """Flatpak apps and runtimes of this user that have a newer version."""
+    if not shutil.which('flatpak'):
+        return []
+    code, text = query('flatpak', 'remote-ls', '--user', '--updates', '--columns=application')
+    return sorted({line.strip() for line in text.splitlines() if line.strip()}) if code == 0 else []
+
+
 def read(path, limit=None):
     try:
         with open(path) as f:
