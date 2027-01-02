@@ -55,3 +55,8 @@ assert next_zone(None, "left") == "left" and next_zone("left", "up") == "top-lef
 assert next_zone("left", "right") == "restore" and next_zone("maximize", "down") == "restore"
 assert next_zone(None, "down") == "minimize" and next_zone(None, "up") == "maximize"
 print("snap assist shadows and keys: PASS")
+
+# The preview is sized with resize(), which GTK ignores on a non-resizable window.
+dock = (pathlib.Path(__file__).resolve().parents[1] / 'desktop/shell/meowos-dock').read_text(encoding='utf-8')
+snap = dock.split('class SnapAssist:', 1)[1].split('def pointer_state', 1)[0]
+assert 'preview.set_resizable(False)' not in snap

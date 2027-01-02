@@ -705,7 +705,7 @@ class SnapAssist:
         self.preview = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
         self.preview.set_title('meowos-snap-assist')
         self.preview.set_decorated(False)
-        self.preview.set_resizable(False)
+        # Must stay resizable: GTK ignores resize() otherwise and the preview stays 200x200.
         self.preview.set_accept_focus(False)
         self.preview.set_focus_on_map(False)
         self.preview.set_skip_taskbar_hint(True)
