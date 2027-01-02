@@ -15,6 +15,11 @@ from meowos_tokens import IN, PINCH, TOKENS            # noqa: E402
 
 CONF = HERE / 'picom.conf'
 FADE_IN_EARLY = CubicBezier(0.6, 0.0, 1.0, 1.0)
+# picom moves a window and its shadow separately: without these the full-size shadow stays behind.
+SHADOW = '''        shadow-scale-x = "scale-x";
+        shadow-scale-y = "scale-y";
+        shadow-offset-x = "offset-x";
+        shadow-offset-y = "offset-y";'''
 
 
 def s(role, share=1.0):
@@ -44,7 +49,7 @@ def to_dock(trigger, role, start, end, opacity):
         offset-x = "(1 - scale-x) / 2 * window-width + var-p * (var-target-x - window-x - window-width / 2)";
         offset-y = "(1 - scale-y) / 2 * window-height + var-p * (var-target-y - window-y - window-height / 2)";
         opacity = {{ {opacity} }};
-        shadow-opacity = "opacity"; }}'''
+        shadow-opacity = "opacity";\n{SHADOW} }}'''
 
 
 def windows():
@@ -55,12 +60,12 @@ def windows():
         var-shrink = {{ curve = "{c('window.open')}"; duration = {s('window.open')}; start = 0.15; end = 0; }};
 {centre('1 - var-shrink')}
         opacity = {{ duration = {s('window.open', 0.6)}; start = 0; end = "window-raw-opacity"; }};
-        shadow-opacity = "opacity"; }}'''
+        shadow-opacity = "opacity";\n{SHADOW} }}'''
     closing = f'''      {{ triggers = [ "close" ];
         var-shrink = {{ curve = "{bezier_css(IN)}"; duration = {s('window.close')}; start = 0; end = 0.12; }};
 {centre('1 - var-shrink')}
         opacity = {{ duration = {s('window.close')}; start = "window-raw-opacity-before"; end = 0; }};
-        shadow-opacity = "opacity"; }}'''
+        shadow-opacity = "opacity";\n{SHADOW} }}'''
     hide = to_dock('hide', 'window.minimize', 0, 1,
                    f'curve = "{bezier_css(FADE_IN_EARLY)}"; duration = {s("window.minimize", 0.9)}; '
                    'start = "window-raw-opacity-before"; end = 0;')
@@ -75,10 +80,7 @@ def windows():
         scale-y = {{ {grow} start = "window-height-before / window-height"; end = 1; }};
         offset-x = {{ {grow} start = "window-x-before - window-x"; end = 0; }};
         offset-y = {{ {grow} start = "window-y-before - window-y"; end = 0; }};
-        shadow-scale-x = "scale-x";
-        shadow-scale-y = "scale-y";
-        shadow-offset-x = "offset-x";
-        shadow-offset-y = "offset-y"; }}'''
+{SHADOW} }}'''
     return ',\n\n'.join((opening, closing, hide, show, zoom))
 
 

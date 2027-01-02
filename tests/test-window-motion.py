@@ -84,3 +84,12 @@ import re
 used = {int(value) for value in re.findall(r"animation: meowos_fade_in (\d+)ms", theme)}
 assert used == {TOKENS["menu.open"].duration_ms, TOKENS["toast.enter"].duration_ms}, used
 print("window motion / Dock target / Snap Assist integration: PASS")
+
+# A window's shadow has its own transform: every animation that moves or shrinks a window takes it along.
+block = (ROOT / 'desktop/animations/picom.conf').read_text(encoding='utf-8')
+block = block.split('# >motion:windows', 1)[1].split('# <motion:windows', 1)[0]
+animations = block.split('{ triggers = ')[1:]
+assert len(animations) == 5
+for animation in animations:
+    for key in ('shadow-scale-x', 'shadow-scale-y', 'shadow-offset-x', 'shadow-offset-y'):
+        assert key in animation, (animation.splitlines()[0], key)
