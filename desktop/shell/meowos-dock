@@ -400,7 +400,7 @@ def css(current):
                  padding: 12px; color: {fg}; }}
     .cos .module {{ background: alpha({fg}, 0.055); border-radius: 14px; padding: 7px; }}
     .cos .module-title {{ font-weight: 600; font-size: 9.5pt; }}
-    .cos .sub {{ font-size: 8pt; color: alpha({fg}, 0.55); }}
+    .cos .sub {{ font-size: 8pt; color: alpha({fg}, 0.78); }}
     .cos button.pill {{ padding: 0 12px; min-height: 30px; border-radius: 15px; background: alpha({fg}, 0.07); }}
     .cos button.circle {{ min-width: 30px; min-height: 30px; border-radius: 15px; background: alpha({fg}, 0.07); }}
     .cos button.qs {{ background: alpha({fg}, 0.07); border-radius: 22px; min-height: 36px; min-width: 36px;
@@ -633,9 +633,9 @@ def popup_motion(window, x, y, from_top=False):
         motion.animate(window, 'opacity', 1.0, 'popup.open', lambda v: set_fade(window, v), start=0.01)
 
     window.realize()
-    set_fade(window, 0.01)
+    set_fade(window, 0.0)
     window.move(x, y + travel)
-    window.connect('map', mapped)
+    window.connect('map', lambda *_: GLib.idle_add(lambda: (mapped(), False)[1]))
 
 
 def move_popup(window, x, y):
@@ -812,6 +812,9 @@ class SnapAssist:
         monitor, full, area = found
         zone = zone_at(x, y, full, self.EDGE)
         if zone is None:
+            # Small hysteresis when dragging right along the edge/seam avoids flicker.
+            if self.zone is not None and self.area == area and zone_at(x, y, full, self.EDGE + 6) == self.zone:
+                return
             self.hide_preview()
             return
         target = rect_for_zone(zone, area)
@@ -1253,6 +1256,9 @@ class DockBar:
         for other in row:
             other.get_style_context().remove_class('near')
         if on and button in row:
+            if not getattr(button, '_meowos_has_preview', False):
+                self.dock.preview.cancel('delay')
+                self.dock.preview.hide()
             at = row.index(button)
             for other in row[max(0, at - 1):at] + row[at + 1:at + 2]:
                 other.get_style_context().add_class('near')
@@ -1318,7 +1324,9 @@ class DockBar:
             return
         scale = self.win.get_scale_factor()
         area = self.area
-        bottom = edge_strut(all_monitor_areas(), area, BAR, 'bottom', screen_height()) * scale
+        current = settings()
+        reserved = BAR if (self.maximized or not current['float']) else (BAR + 2 * MARGIN)
+        bottom = edge_strut(all_monitor_areas(), area, reserved, 'bottom', screen_height()) * scale
         values = [0, 0, 0, bottom, 0, 0, 0, 0, 0, 0, area.x * scale, (area.x + area.width) * scale - 1]
         if values == self.strut_values:
             return
@@ -1374,6 +1382,7 @@ class DockBar:
                                      icon_key=icon_key)
                 button.connect('button-press-event',
                                lambda w, e, a=app_id, i=ids: dock.context(w, e, a, dock.find_windows(i)))
+                button._meowos_has_preview = bool(ids)
                 if ids:
                     button.set_has_tooltip(False)    # the preview replaces the tooltip
                     button.connect('enter-notify-event', lambda w, _e, i=ids: dock.preview.enter(w, i))
@@ -1700,7 +1709,7 @@ class Dock:
                 self._publish_timer = 0
                 self.publish_look()
                 return False
-            self._publish_timer = GLib.timeout_add(800, publish_now)
+            self._publish_timer = GLib.timeout_add(30, publish_now)
         if name in ('applied', 'applied-style', 'surface-style', 'accent', 'settings.json', 'wallpaper.json',
                     'blur-active', 'software-render'):
             self.apply_settings()
@@ -1720,7 +1729,7 @@ class Dock:
                     self.desktop.place()
                 self.queue()
                 return False
-            self._config_timer = GLib.timeout_add(300, reload_ui)
+            self._config_timer = GLib.timeout_add(30 if name in ('applied', 'applied-style', 'accent') else 150, reload_ui)
 
     def on_screen(self, *_):
         """A new resolution or monitor: the top bar and wallpaper must follow, not only the dock."""
@@ -2695,6 +2704,24 @@ class ControlCenter:
         footer.pack_end(custom, False, False, 0)
         root.add(footer)
         self.render()
+        if '_last_volume' in self.state and '_last_brightness' in self.state:
+            cached_vol = self.state['_last_volume']
+            cached_bri = self.state['_last_brightness']
+            self.filling = True
+            try:
+                level = None
+                if len(cached_vol) > 1:
+                    try:
+                        level = float(cached_vol[1]) * 100
+                    except ValueError:
+                        level = None
+                self.volume.set_sensitive(level is not None)
+                self.volume.set_value(level if level is not None else 0)
+                self.volume.set_muted(level is None or '[MUTED]' in cached_vol)
+                self.brightness.set_sensitive(True)
+                self.brightness.set_value(cached_bri)
+            finally:
+                self.filling = False
 
         self.win.add(root)
         self.win.connect('key-press-event',
@@ -2749,6 +2776,8 @@ class ControlCenter:
     def tile(self, name, span):
         title_, icon, _width = tiles.CATALOG[name]
         button = (Gtk.Button if self.editing else Gtk.ToggleButton)(tooltip_text=title_)
+        button.get_accessible().set_name(title_)
+        button._meowos_title = title_
         style = button.get_style_context()
         style.add_class('qs')
         box = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER if span == 1 else Gtk.Align.FILL)
@@ -2925,6 +2954,8 @@ class ControlCenter:
                     sensitive, on, text = False, False, 'Unknown'
                 if button.state_label is not None:
                     button.state_label.set_text(text)
+                if getattr(button, '_meowos_title', None):
+                    button.set_tooltip_text(f"{button._meowos_title}: {text}")
                 if not self.editing:
                     button.set_sensitive(sensitive)
                     button.set_active(on)
@@ -2963,6 +2994,8 @@ class ControlCenter:
         volume = state.pop('volume')
         brightness = state.pop('brightness')
         self.state.update(state)
+        self.state['_last_volume'] = volume
+        self.state['_last_brightness'] = brightness
         self.dock.control_state = dict(self.state)
         self.loading.hide()
         self.paint()
@@ -2991,7 +3024,7 @@ class ControlCenter:
         return box
 
     def label(self, text, name):
-        label = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=12)
+        label = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=18)
         label.get_style_context().add_class(name)
         return label
 
@@ -3472,7 +3505,7 @@ class Desktop:
 
             WORKER.submit(f'wallpaper:{width}x{height}@{scale}', load_wall)
         old = next((s for (_p, w, h, *_rest), s in self.previous.items() if (w, h) == (width, height)), None)
-        if old is not None and self.mix < 1:
+        if old is not None and (surface is None or self.mix < 1):
             osx, osy = old.get_device_scale()
             cr.set_source_surface(old, (width - old.get_width() / max(1, osx)) / 2,
                                   (height - old.get_height() / max(1, osy)) / 2)
@@ -3485,6 +3518,11 @@ class Desktop:
                 cr.paint_with_alpha(self.mix)
             else:
                 cr.paint()
+        elif old is None:
+            # Fill with the current theme base colour instead of leaving a black frame while decoding.
+            r, g, b = parse_hex(palette_for(mode())['bg_base'])
+            cr.set_source_rgb(r / 255.0, g / 255.0, b / 255.0)
+            cr.paint()
         return False
 
     def fade_frame(self, value):

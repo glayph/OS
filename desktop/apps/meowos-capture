@@ -98,7 +98,28 @@ class Overlay(Gtk.Window):
         self.area = area
         layers = Gtk.Overlay()
         layers.add(area)
-        layers.add_overlay(self.toolbar())
+        bar = self.toolbar()
+        # Centre the toolbar on the active monitor instead of the combined multi-monitor desktop.
+        display = Gdk.Display.get_default()
+        seat = display.get_default_seat() if display else None
+        pointer = seat.get_pointer() if seat else None
+        px, py = (0, 0)
+        if pointer is not None:
+            try:
+                _, px, py = pointer.get_position()
+            except Exception:
+                px, py = (0, 0)
+        monitor = (display.get_monitor_at_point(int(px), int(py))
+                   or display.get_primary_monitor()
+                   or display.get_monitor(0)) if display else None
+        if monitor is not None:
+            geo = monitor.get_geometry()
+            bar.set_halign(Gtk.Align.START)
+            bar.set_valign(Gtk.Align.START)
+            bar.set_margin_top(max(16, geo.y + 16))
+            bar_w = max(320, bar.get_preferred_width()[1])
+            bar.set_margin_start(max(0, geo.x + (geo.width - bar_w) // 2))
+        layers.add_overlay(bar)
         self.add(layers)
         self.connect('key-press-event', self.key)
         self.show_all()
@@ -592,9 +613,11 @@ class Capture(Gtk.Application):
 
     def show_control(self, rect):
         """A small Stop bar, placed outside the recorded area when there is room."""
-        window = Gtk.Window(title='Recording', decorated=False, resizable=False)
+        window = Gtk.Window(title='meowos-recording-control', decorated=False, resizable=False)
+        window.set_type_hint(Gdk.WindowTypeHint.UTILITY)
         window.set_keep_above(True)
         window.set_skip_taskbar_hint(True)
+        window.set_skip_pager_hint(True)
         window.set_accept_focus(False)
         box = Gtk.Box(spacing=10, margin=8)
         label = Gtk.Label(label='● 00:00')
@@ -605,15 +628,21 @@ class Capture(Gtk.Application):
         window.add(box)
         window.connect('delete-event', lambda *_: (self.stop_recording(), True)[1])
         window.show_all()
-        root = Gdk.get_default_root_window()
+        display = Gdk.Display.get_default()
         x, y, w, h = rect
         width, height = window.get_size()
-        top = y + h + 8 if y + h + 8 + height <= root.get_height() else max(0, y - height - 8)
-        covers = y < height + 8 and y + h + 8 + height > root.get_height()
-        window.move(max(0, min(x, root.get_width() - width)), 0 if covers else top)
-        if covers:   # no room outside the area: minimise so it is not in the video
-            window.set_skip_taskbar_hint(False)
-            window.iconify()
+        monitor = (display.get_monitor_at_point(int(x + w / 2), int(y + h / 2))
+                   or display.get_primary_monitor()
+                   or display.get_monitor(0)) if display else None
+        area = monitor.get_workarea() if monitor is not None else Gdk.Rectangle()
+        if monitor is None:
+            root = Gdk.get_default_root_window()
+            area.x, area.y, area.width, area.height = 0, 0, root.get_width(), root.get_height()
+        # Keep clear of window titlebar buttons: centre along the bottom edge of the active monitor.
+        target_x = area.x + (area.width - width) // 2
+        target_y = area.y + area.height - height - 12
+        window.move(max(area.x, target_x), max(area.y, target_y))
+        if x <= area.x and y <= area.y and w >= area.width and h >= area.height:
             notify('Recording', 'Press Super+Shift+R to stop.')
         started = time.monotonic()
 

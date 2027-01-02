@@ -151,7 +151,7 @@ def wifi_snapshot(rescan=False, run=_run):
     if code != 0:
         state["error"] = ("NetworkManager is not running." if code == 127 or not error else error)
         return state
-    state["available"] = any(line.split(":")[0] == "wifi" for line in output.splitlines())
+    state["available"] = any(line.split(":")[0].strip().lower() == "wifi" for line in output.splitlines())
     if not state["available"]:
         return state
     rc, radio, err = run(["nmcli", "-t", "-f", "WIFI-HW,WIFI", "radio"], 4)
@@ -160,9 +160,10 @@ def wifi_snapshot(rescan=False, run=_run):
         state["enabled"] = False
         state["error"] = err or "Could not query Wi-Fi radio state."
         return state
-    flags = radio.split(":")
-    state["hardware"] = flags[0] != "disabled"
-    state["enabled"] = flags[-1] == "enabled"
+    first_line = radio.splitlines()[0] if radio.splitlines() else ""
+    flags = [part.strip().lower() for part in first_line.split(":")]
+    state["hardware"] = bool(flags) and flags[0] != "disabled"
+    state["enabled"] = bool(flags) and flags[-1] == "enabled"
     if state["enabled"]:
         code, output, error = run(["nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list",
                                    "--rescan", "yes" if rescan else "auto"], 25)

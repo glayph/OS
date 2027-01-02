@@ -372,7 +372,11 @@ class Preview:
         self.cancel('delay')
         if ids == self.ids and self.win:
             return
-        self.delay = GLib.timeout_add(300, self.show, button, ids)
+        # When moving across running dock icons, switch the preview immediately.
+        if self.win is not None:
+            self.show(button, ids)
+            return
+        self.delay = GLib.timeout_add(220, self.show, button, ids)
 
     def leave(self, *_):
         self.cancel('delay')

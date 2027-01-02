@@ -393,7 +393,7 @@ menu, .menu, .context-menu, popover, popover.background, .popup {
   border-radius: 12px;
   border: 1px solid $border_subtle;
   background-color: $bg_elevated;
-  background-image: linear-gradient(160deg, alpha($bg_elevated, 0.98), alpha($bg_surface, 0.92));
+  background-image: none;
   padding: 6px;
   box-shadow: 0 8px 24px alpha(black, 0.20), 0 1px 3px alpha(black, 0.12);
   animation: meowos_fade_in 100ms cubic-bezier(0.18, 0.72, 0.24, 1);
@@ -674,7 +674,7 @@ sys.stdout.write(css)
 /* GTK4 parity */
 popover > contents {
   background-color: $bg_elevated;
-  background-image: linear-gradient(160deg, alpha($bg_elevated, 0.98), alpha($bg_surface, 0.92));
+  background-image: none;
   border: 1px solid $border_subtle;
   border-radius: 12px;
   padding: 6px;
@@ -729,9 +729,7 @@ if ((theme_rebuilt)) || [[ ! -f $gtk4_dir/gtk.css ]]; then
 fi
 gtk=$theme_name
 
-# Tell the dock and the lock screen first, so they repaint at once.
-write_if_changed "$conf/applied" <<<"$now"
-write_if_changed "/var/tmp/meowos-mode-$(id -un)" <<<"$now"
+# Defer writing applied/mode stamps until xfwm4, xsettings and gsettings are updated together.
 
 for dir in "$gtk3_dir" "$gtk4_dir"; do
     write_if_changed "$dir/settings.ini" <<EOT
@@ -776,23 +774,33 @@ TitleMode=TERMINAL_TITLE_REPLACE
 EOT
 
 wall="$walls/$now.svg"
-# Newer xfce4-terminal keeps its colours in xfconf and reads terminalrc only once.
-set_prop xfce4-terminal /color-foreground string "$term_fg"
-set_prop xfce4-terminal /color-background string "$term_bg"
-set_prop xfce4-terminal /color-cursor string "$accent"
-set_prop xfce4-terminal /color-palette string "$term_palette"
-set_prop xfce4-terminal /tab-activity-color string "$accent"
-set_prop xsettings /Net/ThemeName string "$gtk"
-set_prop xsettings /Net/IconThemeName string "MeowOS-Icons"
-set_prop xsettings /Gtk/EnableAnimations bool true
-set_prop xsettings /Gtk/DialogsUseHeader bool false
-set_prop xsettings /Gtk/DecorationLayout string "$csd_buttons"
-set_prop xsettings /Gtk/CursorThemeSize int "$cursor_size"
-set_prop xsettings /Xft/DPI int "$((96 * scale / 100))"
-set_prop xfwm4 /general/theme string "$wm"
-set_prop xfwm4 /general/button_layout string "$wm_buttons"
+# Update window frames, GTK theme, and color-scheme in parallel so surfaces switch together.
+set_prop xfwm4 /general/theme string "$wm" &
+set_prop xfwm4 /general/button_layout string "$wm_buttons" &
+set_prop xsettings /Net/ThemeName string "$gtk" &
+set_prop xsettings /Net/IconThemeName string "MeowOS-Icons" &
+set_prop xsettings /Gtk/EnableAnimations bool true &
+set_prop xsettings /Gtk/DialogsUseHeader bool false &
+set_prop xsettings /Gtk/DecorationLayout string "$csd_buttons" &
+set_prop xsettings /Gtk/CursorThemeSize int "$cursor_size" &
+set_prop xsettings /Xft/DPI int "$((96 * scale / 100))" &
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface color-scheme "prefer-$now" 2>/dev/null &
+fi
+wait
 
-# The Meow OS TopBar and Dock own panel styling; XFCE panel is not started.
+# Stamp applied state right as the new theme/WM/portal values take effect.
+write_if_changed "$conf/applied" <<<"$now"
+write_if_changed "/var/tmp/meowos-mode-$(id -un)" <<<"$now"
+
+# Newer xfce4-terminal keeps its colours in xfconf and reads terminalrc only once.
+{
+    set_prop xfce4-terminal /color-foreground string "$term_fg"
+    set_prop xfce4-terminal /color-background string "$term_bg"
+    set_prop xfce4-terminal /color-cursor string "$accent"
+    set_prop xfce4-terminal /color-palette string "$term_palette"
+    set_prop xfce4-terminal /tab-activity-color string "$accent"
+} &
 
 # Follow light/dark only while the default wallpaper is in use; keep the user's choice.
 chosen=$(xfconf-query -c xfce4-desktop -l -v 2>/dev/null | awk '/last-image/{print $2; exit}')
@@ -800,11 +808,12 @@ if [[ -f $wall && ( -z $chosen || $chosen == */backgrounds/xfce/* || $chosen == 
     command -v xrandr >/dev/null 2>&1; then
     for mon in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}'); do
         for ws in 0 1 2 3; do
-            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/last-image" string "$wall"
-            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/image-style" int 5
+            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/last-image" string "$wall" &
+            set_prop xfce4-desktop "/backdrop/screen0/monitor$mon/workspace$ws/image-style" int 5 &
         done
     done
 fi
+wait
 
 write_if_changed "$conf/applied_accent" <<<"$accent"
 write_if_changed "$conf/applied-style" <<<"$surface_style"
@@ -812,9 +821,6 @@ write_if_changed "$conf/applied-scale" <<<"$scale"
 rm -f "$conf/dirty"
 
 if [[ $now != "$old" ]] && ((!no_restart)); then
-    # GTK 4 / libadwaita apps (the browser) follow this setting.
-    command -v gsettings >/dev/null 2>&1 &&
-        gsettings set org.gnome.desktop.interface color-scheme "prefer-$now" 2>/dev/null
-    command -v notify-send >/dev/null 2>&1 && notify-send -t 1800 "Meow OS" "Switched to $now mode" 2>/dev/null
+    command -v notify-send >/dev/null 2>&1 && notify-send -t 1800 "Meow OS" "Switched to $now mode" 2>/dev/null &
 fi
 exit 0

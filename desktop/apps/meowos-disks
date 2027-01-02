@@ -174,7 +174,9 @@ class Disks(Gtk.ApplicationWindow):
                 fsused, fssize = node.get('fsused'), node.get('fssize')
                 part['fsused'] = fsused
                 part['fssize'] = fssize
-                if fsused is not None and fssize is not None and int(fssize) > 0:
+                mounted = bool(node.get('mountpoint'))
+                read_only = as_bool(node.get('ro')) or node.get('type') == 'rom'
+                if mounted and not read_only and fsused is not None and fssize is not None and int(fssize) > 0:
                     fraction = min(1.0, max(0.0, int(fsused) / int(fssize)))
                     if bar is not None:
                         bar.set_fraction(fraction)
@@ -279,10 +281,11 @@ class Disks(Gtk.ApplicationWindow):
         removable = as_bool(disk.get('rm')) or disk.get('tran') == 'usb'
         icon = 'media-optical' if disk.get('type') == 'rom' else 'drive-removable-media' if removable else 'drive-harddisk'
         head.add(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DND))
-        name = Gtk.Label(label=(disk.get('model') or disk.get('name') or '').strip(), xalign=0,
-                         ellipsize=Pango.EllipsizeMode.END)
+        model_text = (disk.get('model') or disk.get('name') or '').strip()
+        name = Gtk.Label(label=model_text, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        name.set_tooltip_text(model_text)
         name.get_style_context().add_class('name')
-        head.pack_start(name, False, True, 0)
+        head.pack_start(name, True, True, 0)
         note = Gtk.Label(label=f"{disk.get('path') or ''} · {size(disk.get('size'))}" + (' · removable' if removable else ''),
                          xalign=0, ellipsize=Pango.EllipsizeMode.END)
         note.get_style_context().add_class('sub')
@@ -314,7 +317,9 @@ class Disks(Gtk.ApplicationWindow):
             fsused = part.get('fsused')
             fssize = part.get('fssize')
             bar = None
-            if fsused is not None and fssize is not None and int(fssize) > 0:
+            mounted = bool(part.get('mountpoint'))
+            read_only = as_bool(part.get('ro')) or part.get('type') == 'rom'
+            if mounted and not read_only and fsused is not None and fssize is not None and int(fssize) > 0:
                 bar = Gtk.ProgressBar(fraction=min(1.0, max(0.0, int(fsused) / int(fssize))))
                 box.add(bar)
             toggle.add(box)

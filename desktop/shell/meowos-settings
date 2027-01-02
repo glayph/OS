@@ -230,6 +230,7 @@ def css(dark):
           color: {fg}; font-family: Inter, sans-serif; font-size: 10.5pt; }}
     .cs label, .cs image {{ color: {fg}; }}
     .cs list, .cs scrolledwindow, .cs viewport, .cs stack {{ background: transparent; }}
+    .cs stack > scrolledwindow {{ background: {bg}; }}
     .cs scrolledwindow, .cs scrolledwindow > border, .cs list, .cs frame > border {{ border: none; box-shadow: none; }}
 
     .cs .side list row {{ border-radius: 9px; padding: 5px 12px; margin: 2px 10px; background: transparent; outline: none; }}
@@ -257,9 +258,9 @@ def css(dark):
     .cs .topbar {{ padding: 12px 24px 6px; }}
     .cs .title, .cs button.crumb label {{ font-size: 21pt; font-weight: 600; }}
     .cs button.crumb {{ background: transparent; border: none; padding: 0 2px; }}
-    .cs button.crumb label {{ color: alpha({fg}, 0.6); }}
+    .cs button.crumb label {{ color: alpha({fg}, 0.78); }}
     .cs button.crumb:hover label {{ color: {fg}; }}
-    .cs .crumb-mark {{ font-size: 15pt; color: alpha({fg}, 0.45); }}
+    .cs .crumb-mark {{ font-size: 15pt; color: alpha({fg}, 0.68); }}
     .cs.narrow .title, .cs.narrow button.crumb label {{ font-size: 15pt; }}
     .cs button.back {{ padding: 0; min-width: 30px; min-height: 30px; }}
     .cs .section {{ font-size: 11.5pt; font-weight: 600; color: alpha({fg}, 0.85); margin-top: 18px; }}
@@ -286,7 +287,7 @@ def css(dark):
     .cs .hero {{ padding: 6px 4px 10px; }}
     .cs .hero-title {{ font-size: 13pt; font-weight: 600; }}
     .cs .hero-tile {{ border-radius: 12px; min-width: 56px; min-height: 56px; }}
-    .cs .note, .cs .value {{ color: alpha({fg}, 0.62); }}
+    .cs .note, .cs .value {{ color: alpha({fg}, 0.78); }}
     .cs .note {{ font-size: 9pt; }}
 
     .cs levelbar trough {{ min-height: 6px; border: none; border-radius: 3px; background: alpha({fg}, 0.12); padding: 0; }}
@@ -1499,6 +1500,71 @@ def home():
             section('This PC', usage)]
 
 
+
+def _parse_xrandr_outputs(query):
+    """Parse connected outputs, current mode, and available modes from `xrandr --query`."""
+    outputs = []
+    current = None
+    for line in query.splitlines():
+        if ' connected' in line:
+            parts = line.split()
+            name = parts[0]
+            primary = 'primary' in parts
+            geom = next((p for p in parts if re.fullmatch(r'\d+x\d+\+\d+\+\d+', p)), '')
+            current = {'name': name, 'primary': primary, 'geom': geom, 'modes': [], 'active_mode': ''}
+            outputs.append(current)
+        elif current is not None and line.startswith(' '):
+            m = re.match(r'^\s+(\d+x\d+)\s+(.*)$', line)
+            if m:
+                mode_str, rates_str = m.group(1), m.group(2)
+                if mode_str not in current['modes']:
+                    current['modes'].append(mode_str)
+                if '*' in rates_str:
+                    current['active_mode'] = mode_str
+    return outputs
+
+
+def _open_display_dialog():
+    query = run('xrandr', '--query')
+    outputs = _parse_xrandr_outputs(query)
+    dialog = Gtk.Dialog(title='Resolution and monitors', modal=True)
+    styled(dialog, 'cs')
+    dialog.set_default_size(520, 360)
+    dialog.add_button('Close', Gtk.ResponseType.CLOSE)
+    content = dialog.get_content_area()
+    content.set_spacing(10)
+    content.set_border_width(18)
+    if not outputs:
+        content.add(styled(wrapping(label='No connected displays were detected.'), 'note'))
+    else:
+        rows = []
+        for out in outputs:
+            modes = [(m, m) for m in out['modes']] or [('auto', 'Automatic')]
+            active = out['active_mode'] or modes[0][0]
+            def apply_mode(val, name=out['name']):
+                if val == 'auto':
+                    spawn('xrandr', '--output', name, '--auto')
+                else:
+                    spawn('xrandr', '--output', name, '--mode', val)
+            dd = dropdown(modes, active, apply_mode)
+            label = f"{out['name']}" + (' (Primary)' if out['primary'] else '')
+            note = f"Current: {out['geom']}" if out['geom'] else 'Resolution'
+            rows.append(row(label, dd, note))
+        content.add(group(*rows, heading='Connected displays'))
+    more = Gtk.Button(label='Advanced layout…', halign=Gtk.Align.START)
+    more.connect('clicked', lambda *_: (dialog.destroy(), spawn('xfce4-display-settings')))
+    content.add(more)
+    dialog.show_all()
+    dialog.run()
+    dialog.destroy()
+
+
+def _open_display_button():
+    btn = Gtk.Button(label='Open', valign=Gtk.Align.CENTER)
+    btn.connect('clicked', lambda *_: _open_display_dialog())
+    return btn
+
+
 def display():
     scale_dd = dropdown([('auto', 'Automatic'), ('100', '100%'), ('110', '110%'), ('125', '125%'),
                          ('150', '150%'), ('175', '175%'), ('200', '200%')], read('scale', 'auto'),
@@ -1515,7 +1581,7 @@ def display():
     scale_box.add(dpi_chip)
     scale_box.add(scale_dd)
     return [group(row('Interface scale', scale_box, 'Adjusts text and UI size'),
-                  row('Resolution and monitors', button('Open', 'xfce4-display-settings'), 'Arrange screens and refresh rate'),
+                  row('Resolution and monitors', _open_display_button(), 'Arrange screens and refresh rate'),
                   heading='Scale & layout'),
             group(row('Night light', setting_switch('night'),
                       'Warmer colours in the evening'),
@@ -2266,10 +2332,24 @@ def apps():
 
     def scan():
         entries = []
+        hidden_ids = {
+            'xfce4-file-manager.desktop', 'thunar.desktop', 'org.xfce.thunar.desktop',
+            'blueman-adapters.desktop', 'xfce4-settings-editor.desktop',
+            'xfce4-about.desktop', 'panel-desktop-handler.desktop',
+            'xfce4-run.desktop', 'xfce4-session-logout.desktop',
+        }
+        seen_names = set()
         for info in Gio.AppInfo.get_all():
             if not info.should_show():
                 continue
+            app_id = (info.get_id() or '').lower()
+            if app_id in hidden_ids:
+                continue
             name = info.get_display_name() or 'Application'
+            key = name.strip().lower()
+            if key in seen_names:
+                continue
+            seen_names.add(key)
             about = info.get_description() or ''
             entry = info.get_filename() if hasattr(info, 'get_filename') else ''
             entries.append((info, name, about or 'No description', entry or ''))
@@ -2377,7 +2457,7 @@ class UpdatePage(Gtk.Box):
         software = row('Software updates', self.check, 'Looking at this PC…')
         self.status = software.note_label
         self.progress = Gtk.ProgressBar(no_show_all=True, margin_start=10, margin_end=10)
-        self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, no_show_all=True)
         self.secure_boot = value('Checking…')
         advanced = group(expander('Advanced',
                                   row('Complete setup', self.setup, 'Video player, drivers and updates'),
@@ -2451,7 +2531,7 @@ class UpdatePage(Gtk.Box):
         later(probe, show, owner=self, on_error=failed)
 
     def fill(self, message, upgrades, drivers, unsupported, restart, secure_boot_state='Unknown', flatpaks=()):
-        if self._destroyed:
+        if self._destroyed or self.busy:
             return
         for child in self.lists.get_children():
             child.destroy()
@@ -2527,6 +2607,9 @@ class UpdatePage(Gtk.Box):
         self.generation += 1            # a look still under way must not overwrite this
         self.check.set_sensitive(False)
         self.setup.set_sensitive(False)
+        for child in self.lists.get_children():
+            child.destroy()
+        self.up_to_date = None
         self.lists.hide()               # old results must not sit beside a new check
         self.status.set_text(message)
         self.progress.set_fraction(0)
@@ -2667,12 +2750,14 @@ class Column(Gtk.Box):
     """A page body that stays readable on wide windows: centred, at most CONTENT_WIDTH."""
 
     def do_size_allocate(self, allocation):
+        self.set_allocation(allocation)
         area = Gdk.Rectangle()
         area.x, area.y, area.width, area.height = allocation.x, allocation.y, allocation.width, allocation.height
         if area.width > CONTENT_WIDTH:
             area.x += (area.width - CONTENT_WIDTH) // 2
             area.width = CONTENT_WIDTH
         Gtk.Box.do_size_allocate(self, area)
+        self.set_clip(allocation)
 
 
 class Window(Gtk.ApplicationWindow):
@@ -3025,7 +3110,7 @@ class Window(Gtk.ApplicationWindow):
             return Gtk.StackTransitionType.SLIDE_LEFT
         if PARENTS.get(self.current) == key:
             return Gtk.StackTransitionType.SLIDE_RIGHT
-        return Gtk.StackTransitionType.SLIDE_UP
+        return Gtk.StackTransitionType.NONE
 
     def show_page(self, key):
         scroller = self.stack.get_child_by_name(key)
@@ -3102,7 +3187,7 @@ class App(Gtk.Application):
                 if name in ('applied', 'applied-style', 'surface-style', 'accent'):
                     if self._restyle_id:
                         GLib.source_remove(self._restyle_id)
-                    self._restyle_id = GLib.timeout_add(200, self.restyle)
+                    self._restyle_id = GLib.idle_add(self.restyle)
 
             self.watch.connect('changed', on_conf_changed)
             self.window = Window(self)

@@ -43,9 +43,8 @@ def to_dock(trigger, role, start, end, opacity):
         # Picom expressions have no comparisons or "?:"; valid is 0 or 1, so blend the two targets.
         var-target-x = "window-dock-target-valid * window-dock-target-x + (1 - window-dock-target-valid) * (window-monitor-x + window-monitor-width / 2)";
         var-target-y = "window-dock-target-valid * window-dock-target-y + (1 - window-dock-target-valid) * (window-monitor-y + window-monitor-height - 28)";
-        var-q = {{ curve = "{bezier_css(PINCH)}"; duration = {s(role)}; start = {start}; end = {end}; }};
-        scale-x = "1 - 0.95 * var-q";
-        scale-y = "1 - 0.93 * var-p";
+        scale-x = "1 - 0.88 * var-p";
+        scale-y = "scale-x";
         offset-x = "(1 - scale-x) / 2 * window-width + var-p * (var-target-x - window-x - window-width / 2)";
         offset-y = "(1 - scale-y) / 2 * window-height + var-p * (var-target-y - window-y - window-height / 2)";
         opacity = {{ {opacity} }};
@@ -74,7 +73,7 @@ def windows():
     # Maximise, restore down and snapping. The patched picom only reports size jumps, so dragging
     # and interactive resizing stay glued to the pointer.
     # No saved-image-blend: cross-fading the old picture doubled the title bar mid-way.
-    grow = f'curve = "{c('window.zoom')}"; duration = {s('window.zoom')};'
+    grow = f'curve = "{c("window.zoom")}"; duration = {s("window.zoom")};'
     zoom = f'''      {{ triggers = [ "geometry" ];
         scale-x = {{ {grow} start = "window-width-before / window-width"; end = 1; }};
         scale-y = {{ {grow} start = "window-height-before / window-height"; end = 1; }};
