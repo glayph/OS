@@ -47,6 +47,8 @@ def helper_command(*arguments):
 
 
 LAST_ERROR = ''
+# Packages apt refuses to upgrade without removing something; filled in by upgrades().
+HELD = []
 
 
 def last_checked():
@@ -62,8 +64,8 @@ def last_checked():
 
 def upgrades():
     """[(package, new version)] that 'upgrade' would install, or None if that could not be found out."""
-    global LAST_ERROR
-    LAST_ERROR = ''
+    global LAST_ERROR, HELD
+    LAST_ERROR, HELD = '', []
     if ARCH:
         # checkupdates looks at a fresh copy of the package lists; "pacman -Qu" only knows the lists
         # of the last installation, so it kept answering "up to date".
@@ -91,6 +93,8 @@ def upgrades():
     if code != 0:
         LAST_ERROR = err or f'apt-get exited with code {code}'
         return None
+    kept = re.search(r'^The following packages have been kept back:\n((?:  .*\n)+)', text, re.M)
+    HELD = kept.group(1).split() if kept else []
     return re.findall(r'^Inst (\S+) (?:\[[^\]]*\] )?\((\S+)', text, re.M)
 
 

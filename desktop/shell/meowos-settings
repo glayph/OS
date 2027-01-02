@@ -2454,6 +2454,7 @@ class UpdatePage(Gtk.Box):
             child.destroy()
         unread = upgrades is None
         upgrades = upgrades or []
+        held = self.updates.HELD
         count = f'{len(upgrades)} update' + ('' if len(upgrades) == 1 else 's')
         if unread:
             failed = 'The list of updates could not be read.'
@@ -2461,6 +2462,8 @@ class UpdatePage(Gtk.Box):
         elif message == 'Checked just now.':
             if upgrades:
                 message = count + (' is available.' if len(upgrades) == 1 else ' are available.')
+            elif held:
+                message = 'Some updates are held back.'
             else:
                 message = 'Your software is up to date.' if drivers else 'Your PC is up to date.'
             self.message = message
@@ -2490,9 +2493,12 @@ class UpdatePage(Gtk.Box):
                 rows.append(row(f'and {len(upgrades) - 100} more'))
             self.lists.add(group(row(count, install),
                                  expander('Show the list', *rows)))
+        if held:
+            self.lists.add(group(*[row(name, value('Held back'), icon=False) for name in held[:100]],
+                                 heading='Not installed: they would remove other software'))
         if unsupported:
             self.lists.add(group(*[row(name, value('No driver')) for name in unsupported], heading='Not working'))
-        if not unread and not upgrades and not drivers and not unsupported:
+        if not unread and not upgrades and not held and not drivers and not unsupported:
             self.lists.add(group(row("You're up to date", styled(Gtk.Label(label='All good', valign=Gtk.Align.CENTER), 'chip', 'chip-ok'),
                                      'No pending software updates or missing drivers.')))
         self.lists.show_all()
