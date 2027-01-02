@@ -35,7 +35,8 @@ with tempfile.TemporaryDirectory() as temporary:
     # With one, picom runs on GL, and every mode draws exactly the same thing.
     (tools / 'glxinfo').write_text('#!/bin/sh\necho "OpenGL renderer string: Mesa Intel(R) UHD"\n')
     script = (ROOT / 'desktop/animations/meowos-profile').read_text().replace(
-        "! compgen -G '/dev/dri/renderD*' >/dev/null ||", 'false ||')
+        "! compgen -G '/dev/dri/renderD*' >/dev/null ||", 'false ||').replace(
+        "compgen -G '/dev/dri/renderD*' >/dev/null || return 0", ':')
     (tools / 'profile').write_text(script)
 
     def run(mode):
