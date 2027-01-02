@@ -30,3 +30,9 @@ with tempfile.TemporaryDirectory() as home:
     assert sorted(os.listdir(home)) == ['New text file 2.txt', 'New text file 3.txt', 'New text file.txt']
     assert opened[-1] == ['xdg-open', os.path.join(home, 'New text file 3.txt')]
 print('PASS  right-click menu contract')
+
+# Current Adwaita (48 on Debian, 49 on Arch) no longer has these; our theme must ship what the shell asks for.
+import xml.etree.ElementTree as ET  # noqa: E402
+for name in ('emblem-system-symbolic', 'utilities-system-monitor-symbolic'):
+    assert f"'{name}'" in source, name
+    ET.parse(ROOT / f'desktop/icons/MeowOS-Icons/scalable/actions/{name}.svg')
