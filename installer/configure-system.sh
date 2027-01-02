@@ -100,7 +100,13 @@ configure_system() {
     run arch-chroot "$t" passwd -l root
     write_file "$t/etc/sudoers.d/10-wheel" <<<'%wheel ALL=(ALL:ALL) ALL'
     run chmod 440 "$t/etc/sudoers.d/10-wheel"
-    run systemctl --root="$t" enable lightdm.service NetworkManager.service systemd-timesyncd.service fstrim.timer
+    run arch-chroot "$t" python3 -m compileall -q /usr/local/lib/meowos
+    run arch-chroot "$t" gtk-update-icon-cache -f -t /usr/share/icons/MeowOS-Icons
+    run arch-chroot "$t" glib-compile-schemas /usr/share/glib-2.0/schemas
+    run arch-chroot "$t" update-mime-database /usr/share/mime
+    run arch-chroot "$t" update-desktop-database /usr/share/applications
+    run arch-chroot "$t" fc-cache -f
+    run systemctl --root="$t" enable lightdm.service NetworkManager.service systemd-timesyncd.service fstrim.timer power-profiles-daemon.service earlyoom.service
 
     # One initramfs only; the fallback image roughly doubles /boot use.
     run sed -i "s/^PRESETS=.*/PRESETS=('default')/" "$t/etc/mkinitcpio.d/linux.preset"

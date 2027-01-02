@@ -30,7 +30,7 @@ assert "GLib.source_remove(source)" in update
 
 frames = settings.split("def svg_frames(", 1)[1].split("\ndef play_icon(", 1)[0]
 assert "ICON_FRAME_CACHE" in frames
-assert "ICON_FRAME_CACHE[key] = frames" in frames
+assert "_store_icon_frames(key, frames)" in frames
 
 print("Settings responsiveness/recovery: PASS")
 

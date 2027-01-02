@@ -6,7 +6,7 @@ firmware-brcm80211 firmware-libertas
 # Speakers and microphones (ALSA's per-device setup) and Bluetooth headphones.
 alsa-ucm-conf libspa-0.2-bluetooth
 systemd-sysv dbus-user-session sudo systemd-zram-generator
-power-profiles-daemon network-manager wpasupplicant wireless-regdb
+power-profiles-daemon earlyoom network-manager wpasupplicant wireless-regdb
 xserver-xorg xserver-xorg-input-libinput xserver-xorg-video-all xinit x11-xserver-utils
 lightdm
 xfce4-session xfwm4 xfce4-settings xfconf libxfce4ui-utils gvfs

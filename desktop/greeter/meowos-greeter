@@ -100,10 +100,12 @@ class Greeter:
         display = screen.get_display()
         # Only run display layout when multiple monitors are attached (session runs it at login).
         if display is not None and display.get_n_monitors() > 1:
-            try:
-                subprocess.run(['meowos-displays', '--login'], timeout=15)
-            except (OSError, subprocess.SubprocessError) as error:
-                print(f'meowos-greeter: screen setup failed: {error}', file=sys.stderr)
+            def _run_display_setup():
+                try:
+                    subprocess.run(['meowos-displays', '--login'], timeout=4)
+                except (OSError, subprocess.SubprocessError) as error:
+                    print(f'meowos-greeter: screen setup failed: {error}', file=sys.stderr)
+            threading.Thread(target=_run_display_setup, daemon=True).start()
         while Gtk.events_pending():
             Gtk.main_iteration()
         monitor = display.get_primary_monitor()

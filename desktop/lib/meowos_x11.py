@@ -43,10 +43,10 @@ class DockTargetPublisher:
                 x, y = (int(value) & 0xffffffff for value in point)
                 window.change_property(self.atom, Xatom.CARDINAL, 32,
                                        [x, y], X.PropModeReplace)
-            self.connection.sync()
+            self.connection.flush()
             # Per-window BadWindow errors are expected if an app exits during
-            # the batch; valid targets are still published and the next Dock
-            # refresh will reconcile the remaining windows.
+            # the batch and are handled by _on_error; avoid blocking the main
+            # loop on a round-trip sync.
             self.failed = False
             return True
         except (OSError, ValueError, TypeError, error.XError):
@@ -113,7 +113,7 @@ class WindowShaper:
                 window.shape_mask(self.shape.SO.Set, self.shape.SK.Bounding, 0, 0, X.NONE)
             else:
                 window.shape_rectangles(self.shape.SO.Set, self.shape.SK.Bounding, X.Unsorted, 0, 0, rectangles)
-            self.connection.sync()
+            self.connection.flush()
         except (OSError, ValueError, TypeError, error.XError):
             return False
         return True

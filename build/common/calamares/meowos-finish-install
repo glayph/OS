@@ -13,4 +13,5 @@ rm -f "$target/etc/sudoers.d/meowos-install" \
     "$target/usr/share/applications/meowos-install.desktop" "$target/usr/local/bin/meowos-install"
 if [ -f "$target/etc/lightdm/lightdm.conf" ]; then sed -i '/^autologin-/d' "$target/etc/lightdm/lightdm.conf"; fi
 rm -f "$target/etc/lightdm/lightdm.conf.d/"*autologin*.conf
+ln -sfn /run/NetworkManager/resolv.conf "$target/etc/resolv.conf"
 chroot "$target" update-initramfs -c -k "$version"

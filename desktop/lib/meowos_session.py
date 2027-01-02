@@ -123,13 +123,18 @@ def soften(path, width=1280):
     import gi
     gi.require_version('GdkPixbuf', '2.0')
     from gi.repository import GdkPixbuf
-    _format, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
+    info = GdkPixbuf.Pixbuf.get_file_info(path)
+    if not info or info[1] <= 0 or info[2] <= 0:
+        raise ValueError(f'unreadable image: {path}')
+    _format, w, h = info
     height = max(1, round(width * h / w))
-    image = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width, height, False)
-    for divisor in (6, 12, 6):          # down and up again: a cheap, even blur
-        small = image.scale_simple(max(1, width // divisor), max(1, height // divisor), GdkPixbuf.InterpType.BILINEAR)
-        image = small.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR)
-    return image
+    # Downscale directly to the blur working size and upscale once to avoid redundant full-res copies.
+    mid_w, mid_h = max(1, width // 6), max(1, height // 6)
+    tiny_w, tiny_h = max(1, width // 12), max(1, height // 12)
+    image = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, mid_w, mid_h, False)
+    tiny = image.scale_simple(tiny_w, tiny_h, GdkPixbuf.InterpType.BILINEAR)
+    mid = tiny.scale_simple(mid_w, mid_h, GdkPixbuf.InterpType.BILINEAR)
+    return mid.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR)
 
 
 def _replace(path, write):

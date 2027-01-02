@@ -15,7 +15,7 @@ DESKTOP_PKGS=(
     picom libnotify librsvg gtk3 python-gobject python-cairo libwnck3 mpv tumbler gsettings-desktop-schemas
     vte3 gtksourceview4
     bluez bluez-utils blueman at-spi2-core xdg-user-dirs libkeybinder3 xcape python-psutil python-xlib udisks2 wmctrl
-    dosfstools ntfs-3g exfatprogs pacman-contrib fakeroot chromium plymouth
+    dosfstools ntfs-3g exfatprogs pacman-contrib fakeroot chromium plymouth power-profiles-daemon earlyoom
 )
 
 # Choose only the firmware and microcode this machine needs, from PCI/USB vendor IDs.

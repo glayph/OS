@@ -107,7 +107,7 @@ echo "== live boot"
 # live-boot brings up the read-only image; this service adds the live user. It does nothing once installed.
 install -Dm755 "$HERE/meowos-live-user" "$R/usr/local/sbin/meowos-live-user"
 install -Dm644 "$HERE/meowos-live-user.service" "$R/etc/systemd/system/meowos-live-user.service"
-in_root systemctl enable meowos-live-user.service lightdm.service NetworkManager.service power-profiles-daemon.service
+in_root systemctl enable meowos-live-user.service lightdm.service NetworkManager.service power-profiles-daemon.service earlyoom.service
 in_root systemctl set-default graphical.target
 in_root update-initramfs -u
 
@@ -124,13 +124,13 @@ find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' !
 in_root apt-get clean
 rm -rf "$R"/var/lib/apt/lists/* "$R"/var/log/*.log "$R"/var/log/journal/* "$R"/tmp/* "$R"/usr/sbin/policy-rc.d "$R/etc/apt/apt.conf.d/99build"
 # NetworkManager writes this file; without the link the image has no DNS.
-ln -sfn ../run/NetworkManager/resolv.conf "$R/etc/resolv.conf"; : >"$R/etc/machine-id"
+ln -sfn /run/NetworkManager/resolv.conf "$R/etc/resolv.conf"; : >"$R/etc/machine-id"
 umount "$R/dev/pts" "$R/dev" "$R/proc" "$R/sys"
 
 echo "== ISO"
 cp "$(ls -v "$R"/boot/vmlinuz-* | tail -1)" "$WORK/iso/live/vmlinuz"
 cp "$(ls -v "$R"/boot/initrd.img-* | tail -1)" "$WORK/iso/live/initrd"
-mksquashfs "$R" "$WORK/iso/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 19 -b 1M -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
+mksquashfs "$R" "$WORK/iso/live/filesystem.squashfs" -noappend -comp zstd -Xcompression-level 12 -b 256K -no-exports -no-recovery -wildcards -e 'boot/initrd*' 'boot/vmlinuz*'
 echo "Meow OS $VERSION $ARCH" >"$WORK/iso/.disk/info"
 cp "$SHARED/grub/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
 mkdir -p "$WORK/iso/boot/grub/themes/meowos"

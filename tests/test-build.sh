@@ -57,6 +57,9 @@ check "Snap Assist edge geometry" python3 tests/test-snap-assist.py
 check "held-back updates are reported" python3 tests/test-updates-held.py
 check "Flatpak updates" python3 tests/test-updates-flatpak.py
 check "multi-monitor bars and struts" python3 tests/test-multi-monitor.py
+check "display layout planning" python3 tests/test-displays.py
+check "power helper contract" python3 tests/test-power-helper.py
+check "Wi-Fi parsing and connection contracts" python3 tests/test-wifi.py
 check "responsive window layout" python3 tests/test-layout.py
 check "preferences, calendar grid and profiles" python3 tests/test-prefs.py
 check "control center tile layout" python3 tests/test-tiles.py

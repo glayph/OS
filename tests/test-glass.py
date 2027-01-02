@@ -12,10 +12,10 @@ assert "frosted = surface == 'glass-hybrid' and blur_active()" in dock
 assert "alpha = 0.42 if frosted else 1.0 if surface == 'glass-hybrid'" in dock   # no blur, no see-through
 assert "not blur_active():" in dock.split('def clip_to_glass(', 1)[1].split('def walk', 1)[0]
 assert 'mark_blur 1' in profile and 'mark_blur 0' in profile
-glass = picom.split('# Frosted glass:', 1)[1].split('},', 1)[0]
+glass = picom.split('# Shell bars and popup menus:', 1)[1].split('},', 1)[0]
 for name in ('dock', 'menu', 'control', 'topbar', 'calendar', 'context'):
     assert f"'meowos-{name}'" in glass, name
-assert 'blur-background = true;' in glass
+assert 'blur-background = false;' in glass
 # Full-window surfaces are not shaped to a card, so they must never be blurred.
 plain = picom.split("{ match = \"name = 'meowos-preview'", 1)[1].split('},', 1)[0]
 assert 'blur-background = false;' in plain

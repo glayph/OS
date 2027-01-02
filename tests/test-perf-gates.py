@@ -100,11 +100,38 @@ def check_generated_css():
                     assert 'border-radius: 14px' not in m.group(1), f'{mode} {rel} tooltip radius regressed to 14px'
 
 
+def check_static_perf_regressions():
+    block_1m = re.compile(r"['\"]?-b['\"]?\s+['\"]?1M['\"]?(?:\s|$|\))")
+    for rel in ('build/debian/build-debian.sh', 'build/arch/build-arch.sh', 'iso/profile/profiledef.sh'):
+        lines = (ROOT / rel).read_text(encoding='utf-8').splitlines()
+        code = '\n'.join(ln for ln in lines if not ln.lstrip().startswith('#'))
+        assert not block_1m.search(code), f'{rel}: SquashFS block size must not be 1M'
+
+    desktop_sh_lines = (ROOT / 'build/common/desktop.sh').read_text(encoding='utf-8').splitlines()
+    desktop_sh_code = '\n'.join(ln for ln in desktop_sh_lines if not ln.lstrip().startswith('#'))
+    assert 'update-desktop-database' in desktop_sh_code, \
+        'build/common/desktop.sh must call update-desktop-database'
+
+    for rel in ('build/debian/packages.txt', 'build/arch/packages.txt', 'iso/packages.x86_64'):
+        pkgs = {
+            tok
+            for ln in (ROOT / rel).read_text(encoding='utf-8').splitlines()
+            if ln.strip() and not ln.lstrip().startswith('#')
+            for tok in ln.split()
+        }
+        assert 'earlyoom' in pkgs, f'{rel}: earlyoom must be listed'
+
+    dock = (ROOT / 'desktop/shell/meowos-dock').read_text(encoding='utf-8')
+    assert "'/var/tmp').monitor_directory" not in dock and '"/var/tmp").monitor_directory' not in dock, \
+        'desktop/shell/meowos-dock must not call monitor_directory on /var/tmp'
+
+
 def main():
     check_timeout_16_budget()
     check_compositor_gates()
     check_design_tokens_and_contrast()
     check_generated_css()
+    check_static_perf_regressions()
     print('PASS  P3 performance, CSS hygiene, compositor, and contrast gates')
 
 

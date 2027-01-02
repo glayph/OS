@@ -21,3 +21,5 @@ linux-firmware-realtek
 linux-firmware-atheros
 linux-firmware-mediatek
 linux-firmware-broadcom
+
+earlyoom

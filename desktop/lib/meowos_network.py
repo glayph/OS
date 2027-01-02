@@ -43,11 +43,25 @@ def check_connectivity():
         report.update(status="no-route", message="Connected, but no default route" if linked else "Not connected",
                       detail="No IPv4 or IPv6 default route is configured.")
         return report
-    # If `ip` itself failed, the route is unknown: let DNS and HTTPS decide.
+    # If `ip` itself failed, the route is unknown: fall back to NetworkManager state first.
+    if not route and not route_read and report["nm_connectivity"] in ("none", "unknown"):
+        report.update(status="no-route", message="Not connected",
+                      detail="Could not read default route and NetworkManager reports no connection.")
+        return report
     try:
         socket.getaddrinfo("example.com", 443, type=socket.SOCK_STREAM)
     except OSError as error:
-        report.update(status="dns-failed", message="Network connected, DNS is not working", detail=str(error))
+        if not dns_servers:
+            report.update(status="dns-failed", message="No DNS servers configured", detail=str(error))
+        else:
+            errno = getattr(error, "errno", None)
+            if errno == socket.EAI_AGAIN:
+                detail = "Temporary failure in name resolution."
+            elif errno == socket.EAI_NONAME:
+                detail = "Name or service not known."
+            else:
+                detail = str(error)
+            report.update(status="dns-failed", message="Network connected, DNS is not working", detail=detail)
         return report
     request = urllib.request.Request("https://example.com/", headers={"User-Agent": "MeowOS-Network-Check/1.0"}, method="HEAD")
     try:

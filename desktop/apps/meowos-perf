@@ -98,12 +98,18 @@ def read(path):
 def machine():
     gl = output('glxinfo', '-B')
     screen = output('xrandr', '--current')
+    cpu_re = r'^model name\s*:\s*(.*)$'
+    ram_re = r'^MemTotal:\s*(\d+)'
+    gpu_re = r'^OpenGL renderer string:\s*(.*)$'
+    drv_re = r'^OpenGL (?:core profile )?version string:\s*(.*)$'
+    res_re = r'current (\d+ x \d+)'
+    hz_re = r'(\d+\.\d+)\*'
     return [
-        f'CPU: {first(r"^model name\s*:\s*(.*)$", read("/proc/cpuinfo"))} x{os.cpu_count()}',
-        f'RAM: {int(first(r"^MemTotal:\s*(\d+)", read("/proc/meminfo"), "0")) // 1024} MB',
-        f'GPU: {first(r"^OpenGL renderer string:\s*(.*)$", gl)}',
-        f'Driver: {first(r"^OpenGL (?:core profile )?version string:\s*(.*)$", gl)}',
-        f'Screen: {first(r"current (\d+ x \d+)", screen)}, refresh {first(r"(\d+\.\d+)\*", screen)} Hz',
+        f'CPU: {first(cpu_re, read("/proc/cpuinfo"))} x{os.cpu_count()}',
+        f'RAM: {int(first(ram_re, read("/proc/meminfo"), "0")) // 1024} MB',
+        f'GPU: {first(gpu_re, gl)}',
+        f'Driver: {first(drv_re, gl)}',
+        f'Screen: {first(res_re, screen)}, refresh {first(hz_re, screen)} Hz',
         f'Virtual machine: {output("systemd-detect-virt").strip() or "unknown"}',
     ]
 

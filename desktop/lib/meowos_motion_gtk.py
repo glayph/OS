@@ -16,7 +16,8 @@ from meowos_motion import FULL, OFF, REDUCED, Scheduler  # noqa: E402
 
 FRAME_MS = 16
 WATCHDOG_MS = 70          # one-shot watchdog while a frame clock leads
-LOW_EFFECTS_S = 30       # try full effects again after this long
+LOW_EFFECTS_BACKOFF_S = (30, 60, 120, 300)  # exponential backoff before retrying full effects
+LOW_EFFECTS_S = LOW_EFFECTS_BACKOFF_S[0]
 STALL_US = 50000          # no frame for this long: the watchdog steps instead
 
 
@@ -75,6 +76,7 @@ class Driver:
         self.on_low_effects = None        # called with True/False when frames stay late / recover
         self._low = False
         self._low_timer = 0
+        self._low_backoff_idx = 0
 
     # -- public ------------------------------------------------------------------------------
     def animate(self, owner, prop, target, role, update, **options):
@@ -182,20 +184,24 @@ class Driver:
             self._set_low(False)
         return more
 
-    def _set_low(self, low):
+    def _set_low(self, low, from_timer=False):
         self._low = low
         if self._low_timer:
             GLib.source_remove(self._low_timer)
             self._low_timer = 0
         if low:                           # frames are only measured while something moves
-            self._low_timer = GLib.timeout_add_seconds(LOW_EFFECTS_S, self._restore_effects)
+            delay = LOW_EFFECTS_BACKOFF_S[min(self._low_backoff_idx, len(LOW_EFFECTS_BACKOFF_S) - 1)]
+            self._low_backoff_idx = min(self._low_backoff_idx + 1, len(LOW_EFFECTS_BACKOFF_S) - 1)
+            self._low_timer = GLib.timeout_add_seconds(delay, self._restore_effects)
+        elif not from_timer:
+            self._low_backoff_idx = 0
         if self.on_low_effects:
             self.on_low_effects(low)
 
     def _restore_effects(self):
         self._low_timer = 0
         self.scheduler.governor.level = 0
-        self._set_low(False)
+        self._set_low(False, from_timer=True)
         return False
 
     def _on_frame(self, widget, clock):

@@ -23,20 +23,53 @@ import tempfile
 import threading
 import time
 
-import gi
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-gi.require_version('GdkX11', '3.0')
-gi.require_version('Wnck', '3.0')
-from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck  # noqa: E402,F401
+_gi_loaded = False
+Gdk = GdkPixbuf = GdkX11 = Gio = GLib = Gtk = Pango = Wnck = None
+
+
+def _load_pixbuf():
+    """Lazily import only GdkPixbuf and GLib for lightweight image checks and thumbnails."""
+    global GdkPixbuf, GLib
+    if GdkPixbuf is None:
+        import gi
+        gi.require_version('GdkPixbuf', '2.0')
+        from gi.repository import GdkPixbuf as _GdkPixbuf, GLib as _GLib
+        GdkPixbuf, GLib = _GdkPixbuf, _GLib
+
+
+def _load_gtk(need_wnck=False):
+    """Lazily import GTK/Gdk/GdkX11 bindings (and optionally Wnck) only when UI/engine runs."""
+    global _gi_loaded, Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango, Wnck
+    if not _gi_loaded:
+        import gi
+        gi.require_version('Gtk', '3.0')
+        gi.require_version('Gdk', '3.0')
+        gi.require_version('GdkX11', '3.0')
+        from gi.repository import Gdk as _Gdk, GdkPixbuf as _GdkPixbuf, GdkX11 as _GdkX11
+        from gi.repository import Gio as _Gio, GLib as _GLib, Gtk as _Gtk, Pango as _Pango
+        Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango = (
+            _Gdk, _GdkPixbuf, _GdkX11, _Gio, _GLib, _Gtk, _Pango
+        )
+        _gi_loaded = True
+    if need_wnck and Wnck is None:
+        import gi
+        gi.require_version('Wnck', '3.0')
+        from gi.repository import Wnck as _Wnck
+        Wnck = _Wnck
+
+
+def _xdg_dir(env_key, fallback):
+    value = os.environ.get(env_key)
+    return value if value and os.path.isabs(value) else os.path.expanduser(fallback)
+
 
 WALLS = os.environ.get('MEOWOS_WALLPAPERS', '/usr/share/backgrounds/meowos')
-CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
+CONF = os.path.join(_xdg_dir('XDG_CONFIG_HOME', '~/.config'), 'meowos')
 SAVED = os.path.join(CONF, 'wallpaper-live')
-RUNTIME = GLib.get_user_runtime_dir()
+RUNTIME = _xdg_dir('XDG_RUNTIME_DIR', os.path.join(tempfile.gettempdir(), f'meowos-runtime-{os.getuid()}'))
 PIDFILE = os.path.join(RUNTIME, 'meowos-live.pid')
 LOCKFILE = os.path.join(RUNTIME, 'meowos-live.lock')
-LIBRARY = os.path.join(GLib.get_user_data_dir(), 'meowos', 'wallpapers')   # the user's own files
+LIBRARY = os.path.join(_xdg_dir('XDG_DATA_HOME', '~/.local/share'), 'meowos', 'wallpapers')   # the user's own files
 STILL_TYPES = ('.svg', '.png', '.jpg', '.jpeg', '.webp')
 LIVE_TYPES = ('.mp4', '.webm', '.gif', '.mkv', '.mov')
 IPC_SOCKET = os.path.join(RUNTIME, 'meowos-live.sock')
@@ -114,10 +147,15 @@ def stop_async(forget=True):
     threading.Thread(target=stop, args=(forget,), daemon=True).start()
 
 
+def _reap_proc(proc):
+    """Reap a fire-and-forget child process so it does not linger as a <defunct> zombie."""
+    threading.Thread(target=proc.wait, daemon=True).start()
+
+
 def notify(message):
     print(f'meowos-wallpaper: {message}', file=sys.stderr)
     if shutil.which('notify-send'):
-        subprocess.Popen(['notify-send', '-i', 'preferences-desktop-wallpaper', 'Wallpaper', message])
+        _reap_proc(subprocess.Popen(['notify-send', '-i', 'preferences-desktop-wallpaper', 'Wallpaper', message]))
 
 
 def library_dir(live):
@@ -136,6 +174,7 @@ def make_thumbnail(path):
     """First frame of a video, so that an added live wallpaper is recognisable in the picker."""
     if not shutil.which('mpv'):
         return
+    _load_pixbuf()
     with tempfile.TemporaryDirectory() as folder:
         try:
             subprocess.run(['mpv', '--no-config', '--really-quiet', '--no-audio', '--frames=1', '--vo=image',
@@ -151,7 +190,10 @@ def make_thumbnail(path):
 def usable(path, live):
     if not os.path.isfile(path) or not path.lower().endswith(LIVE_TYPES if live else STILL_TYPES):
         return False
-    return live or GdkPixbuf.Pixbuf.get_file_info(path)[0] is not None
+    if live:
+        return True
+    _load_pixbuf()
+    return GdkPixbuf.Pixbuf.get_file_info(path)[0] is not None
 
 
 def add_to_library(path, live):
@@ -254,13 +296,13 @@ def start_live(path):
     os.makedirs(CONF, exist_ok=True)
     with open(SAVED, 'w') as f:
         f.write(path)
-    subprocess.Popen(
+    _reap_proc(subprocess.Popen(
         [os.path.abspath(__file__), 'engine', path],
         start_new_session=True,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-    )
+    ))
     return True
 
 
@@ -345,6 +387,7 @@ class LiveScreen:
                 '--demuxer-max-back-bytes=8M',
                 '--cache=no',
                 '--interpolation=no',
+                '--framedrop=vo',
                 '--no-config',
                 '--really-quiet',
                 '--stop-screensaver=no',
@@ -359,12 +402,13 @@ class LiveScreen:
     @staticmethod
     def _click(_window, event):
         if event.button == 3:
-            subprocess.Popen(
+            proc = subprocess.Popen(
                 ['meowos-dock', '--desktop-menu'],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
+            GLib.child_watch_add(GLib.PRIORITY_DEFAULT, proc.pid, lambda _pid, _status: None)
         return True
 
     def place(self, rect):
@@ -409,6 +453,7 @@ def engine(path):
     if not shutil.which('mpv'):
         print('meowos-wallpaper: mpv not found in PATH', file=sys.stderr)
         return
+    _load_gtk(need_wnck=True)
     os.makedirs(RUNTIME, exist_ok=True)
     lock_fd = open(LOCKFILE, 'w')
     try:
@@ -419,30 +464,43 @@ def engine(path):
 
     display = Gdk.Display.get_default()
     screens = []
+    pending_reap = []
     started = [time.monotonic()]
     wnck = Wnck.Screen.get_default()
     win_handlers = {}
     _write_pid_atomic(os.getpid())
 
-    def _is_eco_profile():
+    def _read_flag(name):
         try:
-            with open(os.path.join(CONF, 'profile-active'), encoding='utf-8') as f:
-                return f.read().strip() == 'eco'
+            with open(os.path.join(CONF, name), encoding='utf-8') as f:
+                return f.read().strip()
         except OSError:
-            return False
+            return ''
+
+    def _force_kill_pending(proc):
+        if proc in pending_reap:
+            pending_reap.remove(proc)
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+        return False
 
     def update_pause(*_args):
-        eco = _is_eco_profile()
+        paused_by_mode = _read_flag('profile-active') == 'eco' or _read_flag('software-render') == '1'
         space = wnck.get_active_workspace()
         covering = [w for w in wnck.get_windows()
                     if (w.is_maximized() or w.is_fullscreen())
                     and not w.is_minimized()
                     and (space is None or w.is_on_workspace(space))]
         for screen in screens:
-            screen.set_paused(eco or any(screen.covered_by(w) for w in covering))
+            screen.set_paused(paused_by_mode or any(screen.covered_by(w) for w in covering))
 
     def on_player_exit(_pid, status, screen):
         if screen.closed:
+            if screen.player in pending_reap:
+                pending_reap.remove(screen.player)
             return
         if status != 0 and time.monotonic() - started[0] < 10:
             notify(f'{os.path.basename(path)} could not be played')
@@ -458,6 +516,9 @@ def engine(path):
         else:                                       # a monitor came or went
             for screen in screens:
                 screen.end()
+                if screen.player is not None and screen.player.poll() is None:
+                    pending_reap.append(screen.player)
+                    GLib.timeout_add_seconds(2, _force_kill_pending, screen.player)
             screens.clear()
             started[0] = time.monotonic()
             for number, rect in enumerate(rects):
@@ -533,15 +594,18 @@ def engine(path):
         win_handlers.clear()
         for screen in screens:
             screen.end()
-        for screen in screens:
+        for proc in [*[s.player for s in screens], *list(pending_reap)]:
+            if proc is None:
+                continue
             try:
-                screen.player.wait(timeout=2)
+                proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
-                screen.player.kill()
+                proc.kill()
                 try:
-                    screen.player.wait(timeout=1)
+                    proc.wait(timeout=1)
                 except subprocess.TimeoutExpired:
                     pass
+        pending_reap.clear()
         for fpath in (PIDFILE, *glob.glob(IPC_SOCKET + '*')):
             try:
                 os.unlink(fpath)
@@ -558,6 +622,7 @@ def _load_thumb(thumb_path):
 
 
 def picker():
+    _load_gtk(need_wnck=False)
     window = Gtk.Window(title='Wallpapers')
     # Room for the Dock on a small screen.
     area = Gdk.Display.get_default().get_monitor(0).get_workarea()
@@ -699,6 +764,7 @@ def picker():
 
     def on_destroy(*_args):
         closed[0] = True
+        watch.cancel()
         executor.shutdown(wait=False, cancel_futures=True)
 
     window.connect('destroy', on_destroy)

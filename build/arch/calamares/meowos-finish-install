@@ -20,4 +20,5 @@ rm -rf "$target/etc/pacman.d/gnupg"
 chroot "$target" pacman-key --init
 chroot "$target" pacman-key --populate archlinux
 # No "Loading Linux" text between the boot menu and the splash.
+ln -sfn /run/NetworkManager/resolv.conf "$target/etc/resolv.conf"
 sed -i '/^[[:space:]]*echo[[:space:]].*\$message/d' "$target/etc/grub.d/10_linux"

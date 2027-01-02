@@ -8,9 +8,9 @@ import meowos_network as net  # noqa: E402
 
 assert net.split_terse(r'*:80:WPA2:Cafe\: upstairs') == ['*', '80', 'WPA2', 'Cafe: upstairs']
 found = net.parse_networks(' :40:WPA2:Home\n*:70:WPA2:Home\n :90::Open\n :55:WPA2 802.1X:Work\n :99:WPA2:\n')
-assert [n['ssid'] for n in found] == ['Home', 'Open', 'Work']
-assert found[0]['active'] and found[0]['signal'] == 70 and found[1]['security'] == ''
-assert net.is_enterprise(found[2]['security'])
+assert [n['ssid'] for n in found] == ['Home', '(Hidden network)', 'Open', 'Work']
+assert found[0]['active'] and found[0]['signal'] == 70 and found[2]['security'] == ''
+assert net.is_enterprise(found[3]['security'])
 
 
 class Fake:

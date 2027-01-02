@@ -5,15 +5,18 @@ The dock floats as a small pill. While any window on the current workspace is
 maximized it becomes a normal full-width bar. Each application has one button,
 however many windows it has.
 """
+from collections import OrderedDict
 import glob
 import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
 import time
+import weakref
 
 ACTIONS = ('menu', 'control', 'tiles', 'customize', 'desktop-menu', 'screenshot',
            'snap-left', 'snap-right', 'snap-up', 'snap-down', 'desktop-left', 'desktop-right')
@@ -615,26 +618,25 @@ def place_offset(window, offset):
 
 
 def popup_motion(window, x, y, from_top=False):
-    """Places a popup and, with animations on, lets it glide and fade into that place.
+    """Places a popup at its final resting position and fades opacity smoothly without moving it.
 
-    The shell does this itself so that it looks the same with picom on either backend and with the
-    xfwm4 compositor of Power saver. The role tells picom to leave these windows alone.
+    Avoiding per-frame window.move() eliminates X11/compositor re-clipping and live blur churn
+    when multiple application windows are open underneath, keeping dual-core CPU playback smooth.
     """
     window._rest = (x, y)
+    window._offset = 0
+    window.move(x, y)
     if not shell_motion():
-        window.move(x, y)
+        set_fade(window, 1.0)
         return
     window.set_role('meowos-popup-top' if from_top else 'meowos-popup')
-    travel = -12 if from_top else 18
 
     def mapped(*_):
-        motion.animate(window, 'y', 0, 'popup.open', lambda v: place_offset(window, v), start=travel)
         # Not 0: a compositor may stop sending frames to an unseen window.
         motion.animate(window, 'opacity', 1.0, 'popup.open', lambda v: set_fade(window, v), start=0.01)
 
     window.realize()
-    set_fade(window, 0.0)
-    window.move(x, y + travel)
+    set_fade(window, 0.01)
     window.connect('map', lambda *_: GLib.idle_add(lambda: (mapped(), False)[1]))
 
 
@@ -658,9 +660,6 @@ def dismiss(window):
         window.destroy()
         return
     gdk_window.input_shape_combine_region(cairo.Region(), 0, 0)     # clicks pass through at once
-    travel = -8 if role == 'meowos-popup-top' else 12
-    motion.animate(window, 'y', travel, 'popup.close', lambda v: place_offset(window, v),
-                   start=getattr(window, '_offset', 0))
     motion.animate(window, 'opacity', 0.0, 'popup.close', lambda v: set_fade(window, v),
                    start=getattr(window, '_fade', 1.0), done=window.destroy)
 
@@ -1211,7 +1210,10 @@ class DockBar:
             self.win.set_visible(not covered)
             self._last_placement = self.strut_values = None    # a remapped window is placed afresh
         # an unmapped window reserves no space
-        self.topbar.win.set_visible(not maximized and not covered)
+        show_top = not maximized and not covered
+        if show_top and not self.topbar.win.get_visible():
+            self.topbar.strut_values = None
+        self.topbar.win.set_visible(show_top)
 
     # --- drawing -----------------------------------------------------------
     def button(self, icon, tooltip, action, icon_key=None, show_dot=True):
@@ -1219,15 +1221,19 @@ class DockBar:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
         if isinstance(icon, GdkPixbuf.Pixbuf):
             scale = max(1, self.win.get_scale_factor())
-            cache_key = (icon_key if icon_key is not None else (type(icon).__name__, id(icon)), ICON, scale)
-            surface = self.dock.icon_cache.get(cache_key)
-            if surface is None:
+            cacheable = isinstance(icon_key, str) and bool(icon_key)
+            cache_key = (icon_key, ICON, scale) if cacheable else None
+            surface = self.dock.icon_cache.get(cache_key) if cache_key is not None else None
+            if surface is not None:
+                self.dock.icon_cache.move_to_end(cache_key)
+            else:
                 scaled = icon.scale_simple(ICON * scale, ICON * scale, GdkPixbuf.InterpType.BILINEAR)
                 if scaled is not None:
                     surface = Gdk.cairo_surface_create_from_pixbuf(scaled, scale, None)
-                    if len(self.dock.icon_cache) >= 256:
-                        self.dock.icon_cache.clear()
-                    self.dock.icon_cache[cache_key] = surface
+                    if cache_key is not None:
+                        while len(self.dock.icon_cache) >= 256:
+                            self.dock.icon_cache.popitem(last=False)
+                        self.dock.icon_cache[cache_key] = surface
             if surface is not None:
                 image = Gtk.Image.new_from_surface(surface)
             else:
@@ -1269,9 +1275,29 @@ class DockBar:
         button = self.buttons.get(app_id)
         if button is None:
             return
-        context = button.get_style_context()
-        context.add_class('launching')
-        GLib.timeout_add(6000, lambda: context.remove_class('launching'))
+        button.get_style_context().add_class('launching')
+        old_timer = getattr(button, '_launch_timer', 0)
+        if old_timer:
+            GLib.source_remove(old_timer)
+        btn_ref = weakref.ref(button)
+
+        def stop_bounce():
+            btn = btn_ref()
+            if btn is not None:
+                btn._launch_timer = 0
+                btn.get_style_context().remove_class('launching')
+            return False
+
+        def on_destroy(widget):
+            tid = getattr(widget, '_launch_timer', 0)
+            if tid:
+                GLib.source_remove(tid)
+                widget._launch_timer = 0
+
+        button._launch_timer = GLib.timeout_add(6000, stop_bounce)
+        if not getattr(button, '_launch_destroy_connected', False):
+            button._launch_destroy_connected = True
+            button.connect('destroy', on_destroy)
 
     def place(self):
         area = self.area
@@ -1371,8 +1397,8 @@ class DockBar:
             try:
                 icon_key = icon.to_string()
             except (AttributeError, TypeError):
-                icon_key = (type(icon).__name__, id(icon))
-            signature = (ids, name, icon_key, ICON)
+                icon_key = None
+            signature = (ids, name, icon_key if icon_key is not None else id(icon), ICON)
             button = previous.pop(app_id, None)
             if button is None or getattr(button, '_meowos_signature', None) != signature:
                 if button is not None:
@@ -1413,13 +1439,16 @@ class Dock:
         self.app = app
         self.apps = all_apps()
         self.catalog_cache = None
-        self.icon_cache = {}
-        self.matches = {}          # window class -> application id
+        self.icon_cache = OrderedDict()
+        self.matches = OrderedDict()   # window class -> application id
         self.target_publisher = DockTargetPublisher()
         self.customizer = None
         self.menu = None
+        self._cached_menu = None
         self.control = None
+        self._cached_control = None
         self.control_closed = 0
+        self._cached_calendar = None
         self.night_applied = False
         if software_brightness() < 100:     # X forgets it between sessions
             WORKER.submit('screen', apply_screen)
@@ -1465,9 +1494,10 @@ class Dock:
             display.connect('monitor-removed', self.on_screen)
         self.theme_watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
         self.theme_watch.connect('changed', self.on_config)
-        self.theme_request_name = os.path.basename(theme_request_path(GLib.get_user_name()))
+        request_file = theme_request_path(GLib.get_user_name())
+        self.theme_request_name = os.path.basename(request_file)
         self._theme_request_timer = 0
-        self.theme_request_watch = Gio.File.new_for_path('/var/tmp').monitor_directory(
+        self.theme_request_watch = Gio.File.new_for_path(request_file).monitor_file(
             Gio.FileMonitorFlags.NONE, None
         )
         self.theme_request_watch.connect('changed', self.on_theme_request)
@@ -1486,16 +1516,47 @@ class Dock:
         self.refresh()
         self.plugged = connectors()
         self._ticks = 0
+        self._volume_watch_alive = False
+        self._start_volume_watch()
         self._clock_timer = GLib.timeout_add_seconds(1, self.tick)
         GLib.timeout_add_seconds(2, self.check_cables)
 
+    def _start_volume_watch(self):
+        if not shutil.which('pactl'):
+            return
+
+        def watch():
+            try:
+                proc = subprocess.Popen(
+                    ['pactl', 'subscribe'],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                )
+            except (OSError, subprocess.SubprocessError):
+                return
+            self._volume_watch_alive = True
+            try:
+                for line in proc.stdout:
+                    if 'sink' in line and ("'change'" in line or "'new'" in line or "'remove'" in line):
+                        WORKER.submit('volume-state', read_volume)
+            finally:
+                self._volume_watch_alive = False
+                try:
+                    proc.terminate()
+                except OSError:
+                    pass
+
+        threading.Thread(target=watch, daemon=True).start()
+
     def tick(self):
-        """Single shared 1s timer updating clock, volume poll, and status icons across all bars."""
+        """Single shared 1s timer updating clock, volume fallback poll, and status icons across all bars."""
         self._ticks += 1
-        if self._ticks % 2 == 1:      # volume keys change it behind our back
+        interval = 30 if self._volume_watch_alive else 5
+        if self._ticks % interval == 1:      # fallback when pactl subscribe is unavailable or quiet
             global _LAST_VOLUME_READ
             now = time.monotonic()
-            if now - _LAST_VOLUME_READ >= 1.5:
+            if now - _LAST_VOLUME_READ >= interval:
                 _LAST_VOLUME_READ = now
                 WORKER.submit('volume-state', read_volume)
         text = time.strftime(prefs.bar_format(settings()))
@@ -1576,13 +1637,21 @@ class Dock:
             self.control.close()
         self.close_calendar()
 
+    def invalidate_calendar(self):
+        cached, self._cached_calendar = self._cached_calendar, None
+        if cached is not None:
+            win = cached['win']
+            if self.calendar is win:
+                self.calendar = None
+            dismiss(win)
+
     def close_calendar(self):
         if self.calendar:
             win, self.calendar = self.calendar, None
-            dismiss(win)
+            win.hide()
 
     def toggle_calendar(self, top=False):
-        """A window of its own: a popover would be clipped by the short dock or top bar."""
+        """Reuse a single calendar window via hide/show so opening it has near-zero CPU cost."""
         if self.calendar:
             self.close_calendar()
             return
@@ -1592,6 +1661,20 @@ class Dock:
         if self.control:
             self.control.close()
         current = settings()
+        bar = self.bar_at_pointer()
+        area = bar.area if bar is not None else primary_area()
+        side = current['clock_position']
+        if not top and side != 'left':
+            side = 'right'
+        cached = self._cached_calendar
+        if cached is not None and cached['top'] == top and cached['side'] == side and cached['area'] == area:
+            win = self.calendar = cached['win']
+            WORKER.submit('focus-read', lambda: focus_enabled(reread=True))
+            set_fade(win, 1.0)
+            win.show_all()
+            win.present_with_time(Gtk.get_current_event_time())
+            return
+        self.invalidate_calendar()
         win = self.calendar = Gtk.Window(application=self.app, decorated=False, resizable=False)
         win.set_title('meowos-calendar')
         win.set_type_hint(Gdk.WindowTypeHint.DOCK)
@@ -1636,6 +1719,7 @@ class Dock:
         y = area.y + TOPBAR if top else area.y + area.height - BAR - height
         x = max(area.x, min(x, area.x + area.width - width))
         y = max(area.y, min(y, area.y + area.height - height))
+        self._cached_calendar = {'win': win, 'top': top, 'side': side, 'area': area}
         popup_motion(win, x, y, from_top=top)
         win.show_all()
         win.present_with_time(Gtk.get_current_event_time())
@@ -1647,12 +1731,25 @@ class Dock:
         self.customizer = Customize(self)
         self.customizer.win.connect('destroy', lambda *_: setattr(self, 'customizer', None))
 
+    def invalidate_control(self):
+        ctrl, self._cached_control = self._cached_control, None
+        if ctrl is not None:
+            if self.control is ctrl:
+                self.control = None
+            ctrl.destroy()
+
     def toggle_control(self):
         if self.control:
             self.control.close()
         # The click that took its focus away has just closed it: leave it closed.
         elif GLib.get_monotonic_time() - self.control_closed > 350000:
-            self.control = ControlCenter(self)
+            bar = self.bar_at_pointer()
+            if self._cached_control is not None and self._cached_control.can_reuse(bar):
+                self.control = self._cached_control
+                self.control.reopen(bar)
+            else:
+                self.invalidate_control()
+                self.control = self._cached_control = ControlCenter(self)
 
     def edit_tiles(self):
         """Opens the control center with its tile editor showing."""
@@ -1684,6 +1781,7 @@ class Dock:
         name = file.get_basename()
         if name == 'dock.json':      # an imported profile brings its own pins
             self.pins = self.load_pins()
+            self.invalidate_menu()
             self.queue()
         if name == 'settings.json':
             current = settings(reread=True)
@@ -1718,6 +1816,9 @@ class Dock:
             def reload_ui():
                 self._config_timer = 0
                 self.load_css()
+                self.invalidate_menu()
+                self.invalidate_calendar()
+                self.invalidate_control()
                 if self.desktop:
                     self.desktop.refresh()
                 for bar in self.bars:
@@ -1751,6 +1852,7 @@ class Dock:
         self.apps = all_apps()
         self.pins = self.load_pins()
         self.catalog_cache = None
+        self.invalidate_menu()
         self.matches.clear()
         self.icon_cache.clear()
         for bar in self.bars:
@@ -1856,9 +1958,11 @@ class Dock:
         if 'meowos-dock' in names and 'meowos-customize.desktop' in self.apps:
             return 'meowos-customize.desktop'      # the only normal window the dock owns
         key = tuple(names)
-        if key not in self.matches:
-            if len(self.matches) >= 512:
-                self.matches.clear()
+        if key in self.matches:
+            self.matches.move_to_end(key)
+        else:
+            while len(self.matches) >= 512:
+                self.matches.popitem(last=False)
             self.matches[key] = self.match(names)
         return self.matches[key] or 'window:' + (names[0] if names else str(window.get_xid()))
 
@@ -2039,6 +2143,13 @@ class Dock:
         menu.popup_at_pointer(event)
         return True
 
+    def invalidate_menu(self):
+        menu, self._cached_menu = self._cached_menu, None
+        if menu is not None:
+            if self.menu is menu:
+                self.menu = None
+            menu.destroy()
+
     def toggle_menu(self):
         here = self.bar_at_pointer()
         if self.menu:
@@ -2046,7 +2157,12 @@ class Dock:
             self.menu.close()
             if not elsewhere:
                 return
-        self.menu = StartMenu(self)
+        if self._cached_menu is not None and self._cached_menu.can_reuse(here):
+            self.menu = self._cached_menu
+            self.menu.reopen(here)
+            return
+        self.invalidate_menu()
+        self.menu = self._cached_menu = StartMenu(self)
 
 
 class StartMenu:
@@ -2061,6 +2177,7 @@ class StartMenu:
         self._focus_timer = 0
         self._lost_focus_timer = 0
         self._close_timer = 0
+        self._open = True
         self.busy = False       # a popup or dialog of ours holds the focus
         self.win = Gtk.Window(application=dock.app, decorated=False, resizable=False)
         self.win.set_title('meowos-menu')
@@ -2069,7 +2186,10 @@ class StartMenu:
         self.win.set_keep_above(True)
         transparent(self.win)
 
-        self.every, self.primary = dock.catalog()
+        self._catalog_ref = dock.catalog()
+        self.every, self.primary = self._catalog_ref
+        self._pins_snapshot = tuple(dock.pins)
+        self._theme_snapshot = (mode(), accent(mode()), surface_style())
         self.list = None
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_top=self.SHADOW - MARGIN,
@@ -2083,8 +2203,7 @@ class StartMenu:
         self.holder = Gtk.Box(margin_top=16, margin_start=16, margin_end=16)
         self.holder.pack_start(self.entry, True, True, 0)
         root.add(self.holder)
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
-                               transition_duration=TOKENS['page.switch'].duration_ms if shell_motion() else 0)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE, transition_duration=0)
         self.stack.add_named(self.home_page(), 'home')
         root.add(self.stack)
         root.add(self.footer())
@@ -2217,6 +2336,7 @@ class StartMenu:
         elif not pinned and app_id in self.dock.pins:
             self.dock.pins.remove(app_id)
         self.dock.save_pins()
+        self._pins_snapshot = tuple(self.dock.pins)
         self.dock.queue()
         self.refresh_home()
 
@@ -2473,10 +2593,51 @@ class StartMenu:
             bounds = target.get_allocation()
             self.scroller.get_vadjustment().clamp_page(bounds.y, bounds.y + bounds.height)
 
+    def can_reuse(self, bar):
+        if self.win is None:
+            return False
+        if self.dock.catalog_cache is None or self.dock.catalog_cache is not self._catalog_ref:
+            return False
+        if tuple(self.dock.pins) != self._pins_snapshot:
+            return False
+        if (mode(), accent(mode()), surface_style()) != self._theme_snapshot:
+            return False
+        if self.bar is not bar and (bar is None or self.bar is None or self.bar.area != bar.area):
+            return False
+        return True
+
+    def reopen(self, bar):
+        for attr in ('_focus_timer', '_lost_focus_timer', '_close_timer'):
+            tid = getattr(self, attr, 0)
+            if tid:
+                GLib.source_remove(tid)
+                setattr(self, attr, 0)
+        self.bar = bar
+        self.busy = False
+        self._open = True
+        self.entry.set_text('')
+        self.stack.set_visible_child_name('home')
+        root = self.win.get_child()
+        width = root.get_preferred_width()[1]
+        height = root.get_preferred_height()[1]
+        area = self.bar.area
+        self.x = area.x + (area.width - width) // 2
+        self.y = area.y + area.height - BAR - height
+        self.win._rest = (self.x, self.y)
+        self.win._offset = 0
+        self.win.move(self.x, self.y)
+        if shell_motion():
+            set_fade(self.win, 1.0)
+            gdk_window = self.win.get_window()
+            if gdk_window is not None:
+                gdk_window.input_shape_combine_region(None, 0, 0)
+        self.win.show_all()
+        self._focus_timer = GLib.timeout_add(60, self.focus)
+
     # --- window ----------------------------------------------------------------
     def focus(self):
         self._focus_timer = 0
-        if self.win is None:
+        if self.win is None or not self._open:
             return False
         window = self.win.get_window()
         if isinstance(window, GdkX11.X11Window):
@@ -2492,7 +2653,7 @@ class StartMenu:
 
     def lost_focus(self):
         self._lost_focus_timer = 0
-        if self.win is not None and not self.busy and not self.win.is_active() and not self.dock.is_active():
+        if self.win is not None and self._open and not self.busy and not self.win.is_active() and not self.dock.is_active():
             self.close()
         return False
 
@@ -2523,9 +2684,9 @@ class StartMenu:
             if tid:
                 GLib.source_remove(tid)
                 setattr(self, attr, 0)
-        if self.win is not None:
-            window, self.win = self.win, None
-            dismiss(window)
+        if self.win is not None and self._open:
+            self._open = False
+            self.win.hide()
             # Delay so a click on Start that took focus does not reopen it at once.
             def clear():
                 self._close_timer = 0
@@ -2533,6 +2694,17 @@ class StartMenu:
                     self.dock.menu = None
                 return False
             self._close_timer = GLib.timeout_add(150, clear)
+
+    def destroy(self):
+        for attr in ('_focus_timer', '_lost_focus_timer', '_close_timer'):
+            tid = getattr(self, attr, 0)
+            if tid:
+                GLib.source_remove(tid)
+                setattr(self, attr, 0)
+        self._open = False
+        if self.win is not None:
+            window, self.win = self.win, None
+            dismiss(window)
 
 
 WORKER = Worker()
@@ -3064,11 +3236,33 @@ class ControlCenter:
             self.close()
         return False
 
+    def can_reuse(self, bar):
+        if self.win is None:
+            return False
+        if self.layout != settings()['tiles']:
+            return False
+        if self.bar is not bar and (bar is None or self.bar is None or self.bar.area != bar.area):
+            return False
+        return True
+
+    def reopen(self, bar):
+        self.bar = bar
+        self.dragging = False
+        set_fade(self.win, 1.0)
+        self.win.show_all()
+        self.win.present_with_time(Gtk.get_current_event_time())
+
     def close(self):
+        if self.win is not None:
+            self.win.hide()
+            self.dock.control = None
+
+    def destroy(self):
         if self.win is not None:
             window, self.win = self.win, None
             dismiss(window)
-            self.dock.control = None
+            if self.dock.control is self:
+                self.dock.control = None
 
 
 ACCENTS = ['', '#3b82f6', '#8b5cf6', '#ec4899', '#ef4444', '#f59e0b', '#22c55e', '#14b8a6']
@@ -3443,7 +3637,7 @@ class Desktop:
         return win
 
     def place(self):
-        areas = all_monitor_areas()
+        areas = bar_areas()
         while len(self.wins) < len(areas):
             self.wins.append(self._make_window())
         while len(self.wins) > len(areas):
@@ -3720,6 +3914,8 @@ class App(Gtk.Application):
         self.dock = None
         self.waiting = self.settled = 0
         self.restart_id = 0
+        self._wait_timer = 0
+        self._compositor_handler = 0
 
     def restart_soon(self, *_):
         if self.restart_id:
@@ -3734,13 +3930,38 @@ class App(Gtk.Application):
             return False
         os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
 
+    def _finish_waiting(self):
+        if not self.waiting:
+            return
+        self.waiting = 0
+        if self._wait_timer:
+            GLib.source_remove(self._wait_timer)
+            self._wait_timer = 0
+        if self._compositor_handler:
+            screen = Gdk.Screen.get_default()
+            if screen is not None and screen.handler_is_connected(self._compositor_handler):
+                screen.disconnect(self._compositor_handler)
+            self._compositor_handler = 0
+        self.build()
+        self.release()
+
+    def _on_compositor_ready(self, screen):
+        if screen.is_composited():
+            self._finish_waiting()
+
     def do_command_line(self, command_line):
         if self.dock is None:
             if session.must_wait():
                 if not self.waiting:
                     self.waiting = 1
                     self.hold()
-                    GLib.timeout_add(30, self.wait_for_compositor)
+                    screen = Gdk.Screen.get_default()
+                    if screen is not None and screen.is_composited():
+                        self._finish_waiting()
+                    else:
+                        if screen is not None:
+                            self._compositor_handler = screen.connect('composited-changed', self._on_compositor_ready)
+                        self._wait_timer = GLib.timeout_add(250, self.wait_for_compositor)
                 return 0
             self.build()
         for argument in command_line.get_arguments()[1:]:
@@ -3760,15 +3981,17 @@ class App(Gtk.Application):
         GLib.timeout_add(60, lambda: session.mark(session.SHELL))    # after the first frames
 
     def wait_for_compositor(self):
-        """Builds the shell once, when the login has a compositor, or after ten seconds."""
+        """Builds the shell once the compositor claims the screen, or after a shortened fallback."""
+        if not self.waiting:
+            return False
         self.waiting += 1
         screen = Gdk.Screen.get_default()
         ready = session.is_marked(session.COMPOSITOR)
-        # picom takes a moment to claim the screen after its launcher returns.
         self.settled = self.settled + 1 if ready else 0
-        if (ready and (screen.is_composited() or self.settled > 50)) or self.waiting > 333:
-            self.build()
-            self.release()
+        # 250ms ticks -> ~1.5s after compositor marker, ~5s hard cap.
+        if (screen is not None and screen.is_composited()) or (ready and self.settled >= 6) or self.waiting >= 20:
+            self._wait_timer = 0
+            self._finish_waiting()
             return False
         return True
 

@@ -86,7 +86,7 @@ fi
 
 # Opening the browser is mostly reading it from disk: do that quietly after login. It only fills the
 # file cache, which the system takes back whenever something else needs the memory.
-if ((!is_eco)); then
+if ((!is_eco)) && [ ! -d /run/live/medium ] && [ ! -d /run/archiso ]; then
     mem_kb=0
     while read -r k v _; do
         if [[ $k == MemTotal: ]]; then

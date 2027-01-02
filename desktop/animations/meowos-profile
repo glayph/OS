@@ -81,19 +81,22 @@ esac
 echo "$choice" >"$conf/profile-active"      # for the parts of the shell that follow the mode
 
 # Kernel and device tunables need root; the report says what this computer let us change.
-helper=${MEOWOS_POWER_HELPER:-/usr/local/libexec/meowos-power-helper}
-if [[ -x $helper ]]; then
-    as_root=(pkexec --disable-internal-agent)
+# Run in the background after compositor setup so pkexec never blocks login before meowos-compositor-ready.
+run_power_helper() {
+    local helper=${MEOWOS_POWER_HELPER:-/usr/local/libexec/meowos-power-helper}
+    [[ -x $helper ]] || return 0
+    local as_root=(pkexec --disable-internal-agent)
     [[ -n ${MEOWOS_POWER_HELPER:-} ]] && as_root=()
-    report_tmp=$(mktemp "$conf/power-report.XXXXXX") || report_tmp=""
-    if [[ -n $report_tmp ]]; then
+    (
+        local report_tmp
+        report_tmp=$(mktemp "$conf/power-report.XXXXXX") || exit 0
         if timeout 10s "${as_root[@]}" "$helper" "$choice" 9>&- 2>/dev/null | sort -u >"$report_tmp" && [[ -s $report_tmp ]]; then
             mv -f "$report_tmp" "$conf/power-report"
         else
             rm -f "$report_tmp"
         fi
-    fi
-fi
+    ) 9>&- >/dev/null 2>&1 &
+}
 
 # Background work: our own update check and anything else in background.slice.
 background() {
@@ -177,7 +180,7 @@ try_picom() {
 
 # A GPU whose OpenGL fails still gets the effects through XRender; xfwm4 is the last resort.
 start_picom() {
-    local args=() skip=0
+    local args=() skip=0 cfg="" next_cfg=0
     wm false
     try_picom "$@" && return
     if [[ " $* " != *" --backend xrender "* && " $* " != *" --backend=xrender "* ]]; then
@@ -186,12 +189,34 @@ start_picom() {
                 skip=0
                 continue
             fi
+            if ((next_cfg)); then
+                cfg=$arg
+                next_cfg=0
+                continue
+            fi
             case $arg in
                 --backend) skip=1 ;;
                 --backend=*) ;;
+                --config) next_cfg=1 ;;
+                --config=*) cfg=${arg#--config=} ;;
                 *) args+=("$arg") ;;
             esac
         done
+        if [[ -n $cfg && -r $cfg ]]; then
+            local xrender_conf=$conf/picom-xrender.conf
+            local xrender_tmp
+            xrender_tmp=$(mktemp "$conf/picom-xrender.XXXXXX") || xrender_tmp=""
+            if [[ -n $xrender_tmp ]] && sed -E \
+                -e 's/blur-background[[:space:]]*=[[:space:]]*true[[:space:]]*;/blur-background = false;/g' \
+                -e 's/[[:space:]]*shader[[:space:]]*=[[:space:]]*"[^"]*";[[:space:]]*//g' \
+                "$cfg" >"$xrender_tmp"; then
+                mv -f "$xrender_tmp" "$xrender_conf"
+                args+=(--config "$xrender_conf")
+            else
+                [[ -n $xrender_tmp ]] && rm -f "$xrender_tmp"
+                args+=(--config "$cfg")
+            fi
+        fi
         try_picom "${args[@]}" --backend xrender && return
     fi
     wm true
@@ -218,7 +243,7 @@ mark_render() {
     xfconf-query -c xsettings -p /Gtk/EnableAnimations -n -t bool -s "$motion" >/dev/null 2>&1 || true
 }
 
-# What is drawn. Nothing below looks at the power mode; picom.conf already uses fast blur-strength = 4.
+# What is drawn. Nothing below looks at the power mode; picom.conf already uses fast blur-strength = 3.
 software=0
 if ! compgen -G '/dev/dri/renderD*' >/dev/null || software_renderer "$renderer"; then
     software=1
@@ -226,12 +251,13 @@ fi
 mark_render "$software"
 # Without a GPU every effect is drawn by the processor, and very small machines have no memory
 # for it: xfwm4's own compositor costs about a third of what picom costs for the same window drag.
-if ((software)) || (($(ram_mb) < 900)); then
+if ((software)) || (($(ram_mb) < 900)) || [[ $choice == eco ]]; then
     stop_picom
     rm -f "$conf/picom-applied"
     mark_blur 0
     wm_shadows false
     wm true
+    run_power_helper
     exit 0
 fi
 wm_shadows true
@@ -277,6 +303,7 @@ wanted=$(cat "$config" "$shaders"/*.glsl 2>/dev/null | cksum)
 applied=""
 [[ -r $conf/picom-applied ]] && IFS= read -r applied <"$conf/picom-applied"
 if running && [[ $applied == "$wanted" ]]; then
+    run_power_helper
     exit 0
 fi
 stop_picom
@@ -284,3 +311,4 @@ rm -f "$conf/picom-applied"
 start_picom --config "$config" --backend glx
 running && echo "$wanted" >"$conf/picom-applied"
 if blurring; then mark_blur 1; else mark_blur 0; fi
+run_power_helper

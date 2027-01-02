@@ -72,7 +72,7 @@ assert 'mesa-utils' in (ROOT / 'build/arch/packages.txt').read_text(encoding='ut
 assert 'is_compact_layout(width)' in settings
 assert 'sidebar_width(width)' in settings
 assert 'ThreadPoolExecutor(max_workers=4' in settings
-assert 'SETTINGS_EXECUTOR.submit(target)' in settings
+assert '(executor or SETTINGS_EXECUTOR).submit(target)' in settings
 assert 'GLib.child_watch_add' in settings and 'proc.wait' not in settings
 assert windows.count("self.thumbs.screen.connect('window-closed', self.on_window_closed)") == 1
 assert 'is_compact_layout(width)' in tasks

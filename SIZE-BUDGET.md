@@ -31,7 +31,7 @@
 
 ## 💾 Savings applied
 
- vendor-specific firmware, one initramfs, pacman `NoExtract` for docs and non-English locales (`--keep-docs` disables), emptied package cache, 16 MB journal cap, Adwaita icons only (already a GTK dependency).
+ vendor-specific firmware, one initramfs, pacman `NoExtract` for docs and unused locales (`en*` and `bn*` preserved; `--keep-docs` disables), emptied package cache, journald capped at `SystemMaxUse=64M` and `RuntimeMaxUse=32M` (see `system/services/journald-size.conf`), Adwaita icons only (already a GTK dependency).
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 

@@ -46,9 +46,14 @@ with tempfile.TemporaryDirectory() as temporary:
     assert len(starts) == 3 and all('--backend glx' in call for call in starts), starts
     drawn = Path(starts[-1].split('--config ')[1].split()[0]).read_text()
     assert 'blur-background = true' in drawn and 'duration = 0.12' in drawn
-    # Switching the mode neither restarts the compositor nor touches its configuration.
-    for mode in ('balanced', 'eco', 'smooth', 'start'):
+    # Switching between balanced, smooth, and start neither restarts picom nor touches its config.
+    for mode in ('balanced', 'smooth', 'start'):
         assert run(mode) == starts, mode
+    # Eco mode stops picom for pure-CPU / zero-VRAM compositing via xfwm4.
+    run('eco')
+    assert not (Path(temporary) / 'running').exists()
+    starts = run('smooth')
+    assert len(starts) == 4 and (Path(temporary) / 'running').exists()
 
     # The Frosted glass switch does: no blur, the same motion and shadows. And back again.
     store = Path(temporary) / 'meowos/settings.json'
@@ -59,7 +64,7 @@ with tempfile.TemporaryDirectory() as temporary:
     assert 'blur-background = true' not in plain and '.glsl' not in plain
     assert 'duration = 0.24' in plain and 'shadow = true' in plain
     store.write_text('{"frosted": true}')
-    assert len(run('eco')) == len(calls) + 1
+    assert len(run('balanced')) == len(calls) + 1
     assert not (Path(temporary) / 'meowos/settings.json').read_text().count('false')
 
     # Reduce motion: windows still fade, but nothing scales or travels.

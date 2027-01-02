@@ -14,9 +14,33 @@ import tempfile
 import sys
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 
 import grp
+
+PAGE_NAMES = ('home', 'system', 'display', 'sound', 'power', 'about',
+              'network', 'personalize', 'taskbar', 'apps', 'accounts', 'update')
+
+
+def forward(arguments):
+    """Hand a page launch to the running settings window over D-Bus without loading GTK."""
+    if len(arguments) > 1:
+        return False
+    target = arguments[0] if arguments else ''
+    if target and target not in PAGE_NAMES:
+        return False
+    try:
+        return subprocess.run(['gdbus', 'call', '--session', '--timeout', '3', '--dest', 'org.meowos.Settings',
+                               '--object-path', '/org/meowos/Settings', '--method', 'org.gtk.Actions.Activate',
+                               'open-page', f"[<'{target}'>]", '{}'],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+if __name__ == '__main__' and forward(sys.argv[1:]):
+    sys.exit(0)
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -36,6 +60,8 @@ CONF = os.path.join(GLib.get_user_config_dir(), 'meowos')
 # A fixed pool prevents rapid multi-control use from creating one native thread
 # per command. Widgets already coalesce slider changes and disable in-flight actions.
 SETTINGS_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix='meowos-settings')
+# Dedicated fast-lane pool so slow nmcli/bluetoothctl/update probes don't starve volume controls.
+VOLUME_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix='meowos-settings-volume')
 ACCENTS = [('none', '#8a8a93'), ('#3b82f6', '#3b82f6'), ('#8b5cf6', '#8b5cf6'), ('#ec4899', '#ec4899'),
            ('#ef4444', '#ef4444'), ('#f59e0b', '#f59e0b'), ('#22c55e', '#22c55e'), ('#14b8a6', '#14b8a6')]
 # One icon per setting, so call sites stay short. Names are freedesktop symbolic icons.
@@ -96,7 +122,7 @@ def run_result(*command, env=None, timeout=30):
         return 1, '', str(exc)
 
 
-def later(work, done, owner=None, on_error=None):
+def later(work, done, owner=None, on_error=None, executor=None):
     """Run slow work off the GTK thread and return either its result or its error."""
     def target():
         result, error = None, None
@@ -117,7 +143,7 @@ def later(work, done, owner=None, on_error=None):
 
         GLib.idle_add(finish)
 
-    SETTINGS_EXECUTOR.submit(target)
+    (executor or SETTINGS_EXECUTOR).submit(target)
 
 
 def spawn(*command):
@@ -1049,20 +1075,37 @@ def asset_dir(installed, *source):
 
 ICON_DIR = asset_dir('/usr/share/meowos/settings-icons', 'icons', 'settings')
 WALL_DIR = asset_dir('/usr/share/backgrounds/meowos', 'wallpapers')
-_pictures = {}
+_PICTURES_MAX = 64
+_pictures = OrderedDict()
+
+
+def _load_picture(path, width, height):
+    """Decode and scale a pixbuf off the main thread."""
+    try:
+        _info, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
+        scale = max(width / w, height / h)
+        return GdkPixbuf.Pixbuf.new_from_file_at_scale(path, round(w * scale), round(h * scale), False)
+    except (GLib.Error, TypeError, ZeroDivisionError):
+        return None
+
+
+def _store_picture(key, pixbuf):
+    """Insert a decoded pixbuf into the bounded LRU cache."""
+    _pictures[key] = pixbuf
+    _pictures.move_to_end(key)
+    while len(_pictures) > _PICTURES_MAX:
+        _pictures.popitem(last=False)
 
 
 def picture(path, width, height):
     """A pixbuf that covers width x height, cached: draw handlers call this often."""
     key = (path, width, height)
-    if key not in _pictures:
-        try:
-            _info, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
-            scale = max(width / w, height / h)
-            _pictures[key] = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, round(w * scale), round(h * scale), False)
-        except (GLib.Error, TypeError, ZeroDivisionError):
-            _pictures[key] = None
-    return _pictures[key]
+    if key in _pictures:
+        _pictures.move_to_end(key)
+        return _pictures[key]
+    pixbuf = _load_picture(path, width, height)
+    _store_picture(key, pixbuf)
+    return pixbuf
 
 
 def colour_icon(name, size):
@@ -1075,14 +1118,23 @@ def colour_icon(name, size):
 
 
 ICON_FRAMES = 24
-ICON_FRAME_CACHE = {}
+ICON_FRAME_CACHE_MAX = 16
+ICON_FRAME_CACHE = OrderedDict()
 _ICON_FRAME_PENDING = set()
+
+
+def _store_icon_frames(key, frames):
+    ICON_FRAME_CACHE[key] = frames
+    ICON_FRAME_CACHE.move_to_end(key)
+    while len(ICON_FRAME_CACHE) > ICON_FRAME_CACHE_MAX:
+        ICON_FRAME_CACHE.popitem(last=False)
 
 
 def svg_frames(name, size):
     """Frames of a sidebar SVG whose parts grow into place one after another; the tile stays still."""
     key = (name, size)
     if key in ICON_FRAME_CACHE:
+        ICON_FRAME_CACHE.move_to_end(key)
         return ICON_FRAME_CACHE[key]
     try:
         with open(os.path.join(ICON_DIR, f'{name}.svg'), encoding='utf-8') as handle:
@@ -1109,10 +1161,10 @@ def svg_frames(name, size):
             loader.write((head + mark + tile + ''.join(drawn) + '</svg>').encode())
             loader.close()
         except GLib.Error:
-            ICON_FRAME_CACHE[key] = []
-            return ICON_FRAME_CACHE[key]
+            _store_icon_frames(key, [])
+            return []
         frames.append(loader.get_pixbuf())
-    ICON_FRAME_CACHE[key] = frames
+    _store_icon_frames(key, frames)
     return frames
 
 
@@ -1135,6 +1187,7 @@ def play_icon(image, name, size=26):
         motion.animate(image, 'frame', len(frames) - 1, 'icon.play', show, start=0, paint=True)
 
     if key in ICON_FRAME_CACHE:
+        ICON_FRAME_CACHE.move_to_end(key)
         animate(ICON_FRAME_CACHE[key])
         return
     if key in _ICON_FRAME_PENDING:
@@ -1324,12 +1377,12 @@ def theme_cards():
         inner.add(canvas(132, 82, draw))
         inner.add(Gtk.Label(label=label))
         item.add(inner)
-        item.set_active(read('mode', 'light') == key)
+        item.set_active(read('mode', read('applied', 'dark')) == key)
         choices[key] = item, item.connect('toggled', lambda w, k=key: w.get_active() and debounced_spawn('theme', ('meowos-theme', k)))
         box.add(styled(item, 'choice'))
 
     def follow(*_):                 # the mode can change elsewhere: dock, menu, timer, terminal
-        key = read('mode', 'light')
+        key = read('mode', read('applied', 'dark'))
         if key in choices and not choices[key][0].get_active():
             for item, handler in choices.values():
                 item.handler_block(handler)
@@ -1380,10 +1433,27 @@ def wallpaper_cards():
             child.destroy()
         for key in [k for k in _pictures if k[0].startswith(library + os.sep)]:
             del _pictures[key]              # a file may have been replaced under the same name
+        pending = set()
         for path in pictures_in(WALL_DIR) + pictures_in(library):
+            holder = {'area': None}
 
-            def draw(cr, w, h, path=path):
-                pixbuf = picture(path, w, h)
+            def draw(cr, w, h, path=path, holder=holder):
+                key = (path, w, h)
+                if key in _pictures:
+                    _pictures.move_to_end(key)
+                    pixbuf = _pictures[key]
+                else:
+                    pixbuf = None
+                    if key not in pending and not outer._destroyed:
+                        pending.add(key)
+
+                        def store(pb, k=key, h=holder):
+                            pending.discard(k)
+                            _store_picture(k, pb)
+                            if not outer._destroyed and h['area'] is not None:
+                                h['area'].queue_draw()
+
+                        later(lambda p=path, W=w, H=h: _load_picture(p, W, H), store, owner=outer)
                 rounded(cr, 1.5, 1.5, w - 3, h - 3, 7)
                 if pixbuf:
                     Gdk.cairo_set_source_pixbuf(cr, pixbuf, -(pixbuf.get_width() - w) / 2,
@@ -1393,16 +1463,18 @@ def wallpaper_cards():
                     paint_in_use(cr, 14, 14)
             label_name = os.path.splitext(os.path.basename(path))[0].replace('-', ' ').title()
             item = styled(Gtk.Button(tooltip_text=label_name), 'choice')
-            item.add(canvas(100, 62, draw))
+            holder['area'] = canvas(100, 62, draw)
+            item.add(holder['area'])
             item.connect('clicked', lambda _w, p=path: debounced_spawn('wallpaper', ('meowos-wallpaper', 'set', p)))
             flow.add(item)
         flow.show_all()
 
+    outer._destroyed = False
     fill()
     os.makedirs(library, exist_ok=True)
     outer.library_watch = Gio.File.new_for_path(library).monitor_directory(Gio.FileMonitorFlags.NONE, None)
     outer.library_watch.connect('changed', fill)
-    outer.connect('destroy', lambda *_: outer.library_watch.cancel())
+    outer.connect('destroy', lambda *_: (setattr(outer, '_destroyed', True), outer.library_watch.cancel()))
     outer.add(flow)
     return searchable(outer, 'Wallpaper', 'background picture')
 
@@ -1482,10 +1554,18 @@ def home():
 
     def probe():
         try:
-            return check_connectivity().get('message', 'Network status unavailable')
+            return check_connectivity()
         except Exception:
-            return 'Network status unavailable'
-    later(probe, online.set_text, owner=hero_card)
+            return {'status': 'error', 'message': 'Network status unavailable'}
+
+    def show_probe(report, retried=False):
+        online.set_text(report.get('message', 'Network status unavailable'))
+        if not retried and report.get('status') in ('dns-failed', 'no-route') and not hero_card._destroyed:
+            GLib.timeout_add_seconds(
+                4,
+                lambda: (not hero_card._destroyed) and (later(probe, lambda r: show_probe(r, True), owner=hero_card) or False),
+            )
+    later(probe, show_probe, owner=hero_card)
 
     tiles = [tile_button('Display', 'Scale and monitors', 'display'),
              tile_button('Sound', 'Volume and mute', 'sound'),
@@ -1627,7 +1707,7 @@ def _volume_channel(title, target, is_source=False):
                 state['muted'] = False
                 run('wpctl', 'set-mute', target, '0')
             run('wpctl', 'set-volume', target, value)
-        later(apply, done, owner=scale)
+        later(apply, done, owner=scale, executor=VOLUME_EXECUTOR)
 
     def flush():
         state['timer'] = 0
@@ -1659,7 +1739,7 @@ def _volume_channel(title, target, is_source=False):
         muted = widget.get_active()
         state['muted'] = muted
         state_ = '1' if muted else '0'
-        later(lambda: run('wpctl', 'set-mute', target, state_), lambda _r: None, owner=scale)
+        later(lambda: run('wpctl', 'set-mute', target, state_), lambda _r: None, owner=scale, executor=VOLUME_EXECUTOR)
 
     def fill(parts):
         if len(parts) < 2 or parts[0] != 'Volume:':
@@ -1684,7 +1764,7 @@ def _volume_channel(title, target, is_source=False):
         scale.connect('value-changed', on_changed)
         mute.connect('notify::active', on_mute)
 
-    later(lambda: run('wpctl', 'get-volume', target).split(), fill, owner=scale)
+    later(lambda: run('wpctl', 'get-volume', target).split(), fill, owner=scale, executor=VOLUME_EXECUTOR)
     mute_label = 'Mute microphone' if is_source else 'Mute'
     return group(output, row(mute_label, mute), heading='Input' if is_source else 'Output')
 
@@ -2030,7 +2110,7 @@ def network():
             lines = []
             if report.get('dns_servers'):
                 lines.append('DNS: ' + ', '.join(report['dns_servers'][:4]))
-            if report.get('status') != 'online' and report.get('detail') and 'Errno' not in report['detail']:
+            if report.get('status') != 'online' and report.get('detail'):
                 lines.append(report['detail'])
             detail.set_text(' \u00b7 '.join(lines) or ' ')
             check.set_sensitive(True)
@@ -3145,60 +3225,86 @@ class App(Gtk.Application):
     def __init__(self):
         super().__init__(application_id='org.meowos.Settings', flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.window = None
+        self.watch = None
         self.provider = Gtk.CssProvider()
         self._restyle_id = 0
         self._redraw_id = 0
+        open_action = Gio.SimpleAction.new('open-page', GLib.VariantType.new('s'))
+        open_action.connect('activate', lambda _a, param: self._open_page(param.get_string() if param else ''))
+        self.add_action(open_action)
 
     def restyle(self, *_):
         self._restyle_id = 0
         self.provider.load_from_data(css(read('applied', 'dark') != 'light'))
         return False
 
-    def do_command_line(self, line):
-        if not self.window:
-            self.restyle()
-            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
-                                                     Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
-            os.makedirs(CONF, exist_ok=True)
-            self.apps_watch = Gio.AppInfoMonitor.get()
-            self.apps_watch.connect('changed', lambda *_: self.window and self.window.refresh_apps())
-            # Follow theme and accent changes while the window is open.
-            self.watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+    def _ensure_window(self):
+        if self.window:
+            return
+        self.restyle()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_USER + 20)
+        os.makedirs(CONF, exist_ok=True)
+        self.apps_watch = Gio.AppInfoMonitor.get()
+        self.apps_watch.connect('changed', lambda *_: self.window and self.window.refresh_apps())
+        # Follow theme and accent changes while the window is open.
+        self.watch = Gio.File.new_for_path(CONF).monitor_directory(Gio.FileMonitorFlags.NONE, None)
 
-            def redraw():
-                self._redraw_id = 0
-                if self.window and not self.window._destroyed:
-                    self.window.queue_draw()
-                return False
+        def redraw():
+            self._redraw_id = 0
+            if self.window and not self.window._destroyed:
+                self.window.queue_draw()
+            return False
 
-            def on_conf_changed(_m, f, *_):
-                if f is None:
-                    return
-                name = f.get_basename()
-                if name not in ('applied', 'applied-style', 'surface-style', 'accent', 'wallpaper.json',
-                                'wallpaper-live', 'mode', 'settings.json', 'display-name',
-                                'profile-active', 'power-report'):
-                    return
-                _invalidate_theme_cache()
-                if self.window and not self.window._destroyed:
-                    if self._redraw_id:
-                        GLib.source_remove(self._redraw_id)
-                    self._redraw_id = GLib.timeout_add(250, redraw)
-                if name in ('applied', 'applied-style', 'surface-style', 'accent'):
-                    if self._restyle_id:
-                        GLib.source_remove(self._restyle_id)
-                    self._restyle_id = GLib.idle_add(self.restyle)
+        def on_conf_changed(_m, f, *_):
+            if f is None:
+                return
+            name = f.get_basename()
+            if name not in ('applied', 'applied-style', 'surface-style', 'accent', 'wallpaper.json',
+                            'wallpaper-live', 'mode', 'settings.json', 'display-name',
+                            'profile-active', 'power-report'):
+                return
+            _invalidate_theme_cache()
+            if self.window and not self.window._destroyed:
+                if self._redraw_id:
+                    GLib.source_remove(self._redraw_id)
+                self._redraw_id = GLib.timeout_add(250, redraw)
+            if name in ('applied', 'applied-style', 'surface-style', 'accent'):
+                if self._restyle_id:
+                    GLib.source_remove(self._restyle_id)
+                self._restyle_id = GLib.idle_add(self.restyle)
 
-            self.watch.connect('changed', on_conf_changed)
-            self.window = Window(self)
-        arguments = line.get_arguments()[1:]
-        target = arguments[0] if arguments else (self.window.current or 'home')
-        self.window.select(target)
+        self.watch.connect('changed', on_conf_changed)
+        self.window = Window(self)
+
+    def _open_page(self, target):
+        self._ensure_window()
+        self.window.select(target or (self.window.current or 'home'))
         self.window.present()
         selected = self.window.side.get_selected_row()
         if selected:                # or the search box takes focus and hides its hint
             selected.grab_focus()
+
+    def do_command_line(self, line):
+        arguments = line.get_arguments()[1:]
+        self._open_page(arguments[0] if arguments else '')
         return 0
+
+    def do_shutdown(self):
+        global _SETTINGS_MONITOR
+        if self.watch is not None:
+            self.watch.cancel()
+            self.watch = None
+        if _SETTINGS_MONITOR is not None:
+            _SETTINGS_MONITOR.cancel()
+            _SETTINGS_MONITOR = None
+        if self._redraw_id:
+            GLib.source_remove(self._redraw_id)
+            self._redraw_id = 0
+        if self._restyle_id:
+            GLib.source_remove(self._restyle_id)
+            self._restyle_id = 0
+        Gtk.Application.do_shutdown(self)
 
 
 if __name__ == '__main__':

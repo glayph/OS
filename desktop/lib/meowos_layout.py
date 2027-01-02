@@ -16,7 +16,7 @@ def sidebar_width(width, preferred=208, minimum=128):
     return min(int(preferred), max(int(minimum), int(width * 0.25)))
 
 
-def fit_window_size(screen, requested_width, requested_height, horizontal_padding=32, vertical_padding=40):
+def fit_window_size(screen, requested_width, requested_height, horizontal_padding=32, vertical_padding=40, monitor=None):
     """Keep a requested startup size inside the active monitor's usable work area.
 
     A window manager may honour the default size literally. Using the work area
@@ -31,7 +31,21 @@ def fit_window_size(screen, requested_width, requested_height, horizontal_paddin
         count = int(screen.get_n_monitors())
         if count <= 0:
             return requested
-        monitor = int(screen.get_primary_monitor())
+        if monitor is None:
+            monitor = int(screen.get_primary_monitor())
+            get_display = getattr(screen, 'get_display', None)
+            if callable(get_display):
+                display = get_display()
+                get_pointer = getattr(display, 'get_pointer', None)
+                get_at_point = getattr(screen, 'get_monitor_at_point', None)
+                if callable(get_pointer) and callable(get_at_point):
+                    ptr = get_pointer()
+                    if len(ptr) >= 3:
+                        at_ptr = int(get_at_point(int(ptr[1]), int(ptr[2])))
+                        if 0 <= at_ptr < count:
+                            monitor = at_ptr
+        else:
+            monitor = int(monitor)
         if monitor < 0 or monitor >= count:
             monitor = 0
         get_workarea = getattr(screen, 'get_monitor_workarea', None)

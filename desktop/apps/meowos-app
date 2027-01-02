@@ -69,7 +69,6 @@ class Shell(Gtk.Window):
         initial_width, initial_height = fit_window_size(Gdk.Screen.get_default(), 960, 640, vertical_padding=80)
         self.set_default_size(initial_width, initial_height)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.connect('destroy', Gtk.main_quit)
         self.outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.menubar, self.bar = Gtk.MenuBar(), Gtk.Box(spacing=6, no_show_all=True)
         self.bar.get_style_context().add_class('bar')
@@ -937,18 +936,49 @@ class Terminal(Shell):
             self.destroy()
 
 
+APP_IDS = {'editor': 'org.meowos.Editor', 'photos': 'org.meowos.Photos', 'terminal': 'org.meowos.Terminal'}
+
+
+class App(Gtk.Application):
+    def __init__(self, kind, cls):
+        super().__init__(application_id=APP_IDS[kind], flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.cls = cls
+        self._styled = False
+
+    def _ensure_style(self):
+        if self._styled:
+            return
+        self._styled = True
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    def do_command_line(self, line):
+        self._ensure_style()
+        args = line.get_arguments()
+        arg = args[2] if len(args) > 2 else None
+        if arg and arg.startswith('file:'):
+            arg = Gio.File.new_for_uri(arg).get_path()
+        window = self.cls(os.path.abspath(arg) if arg else arg)
+        self.add_window(window)
+        window.show_all()
+        window.present()
+        return 0
+
+
 if __name__ == '__main__':
     apps = {'editor': Editor, 'photos': Photos, 'terminal': Terminal}
     if len(sys.argv) < 2 or sys.argv[1] not in apps:
         sys.exit(__doc__)
+    kind = sys.argv[1]
     # One window class per app, so the dock and Alt+Tab can tell them apart.
-    GLib.set_prgname('meowos-' + sys.argv[1])
-    Gdk.set_program_class('meowos-' + sys.argv[1])
-    provider = Gtk.CssProvider()
-    provider.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    arg = sys.argv[2] if len(sys.argv) > 2 else None
-    if arg and arg.startswith('file:'):
-        arg = Gio.File.new_for_uri(arg).get_path()
-    apps[sys.argv[1]](os.path.abspath(arg) if arg else arg).show_all()
-    Gtk.main()
+    GLib.set_prgname('meowos-' + kind)
+    Gdk.set_program_class('meowos-' + kind)
+    argv = list(sys.argv)
+    if len(argv) > 2 and argv[2]:
+        arg = argv[2]
+        if arg.startswith('file:'):
+            arg = Gio.File.new_for_uri(arg).get_path()
+        argv[2] = os.path.abspath(arg) if arg else arg
+    sys.exit(App(kind, apps[kind]).run(argv))

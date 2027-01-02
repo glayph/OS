@@ -135,7 +135,7 @@ install -Dm644 "$D/animations/org.meowos.power.policy" "$R/usr/share/polkit-1/ac
 install -Dm755 "$D/greeter/meowos-greeter" "$R/usr/local/bin/meowos-greeter"
 install -Dm644 "$D/greeter/meowos-greeter.desktop" "$R/usr/share/xgreeters/meowos-greeter.desktop"
 printf '[Seat:*]\nuser-session=xfce\ngreeter-session=meowos-greeter\n' >"$R/etc/lightdm/lightdm.conf"
-gtk-update-icon-cache -f "$R/usr/share/icons/MeowOS-Icons" 2>/dev/null || true
+in_root gtk-update-icon-cache -f -t /usr/share/icons/MeowOS-Icons
 install -Dm644 "$D/apps/90_meowos.gschema.override" "$R/usr/share/glib-2.0/schemas/90_meowos.gschema.override"
 install -Dm755 "$D/apps/meowos-app" "$R/usr/local/bin/meowos-app"
 install -Dm644 -t "$R/usr/share/gtksourceview-4/styles" "$D"/apps/styles/*.xml
@@ -143,6 +143,7 @@ install -Dm644 -t "$R/usr/share/applications" "$D"/apps/meowos-*.desktop
 bash "$SRC/system/rustyfiles/install.sh" "$R"
 # It has no --version flag (it would open a window), so only check that every library resolves.
 in_root sh -c '! ldd /usr/bin/rustyfiles | grep "not found"'
+in_root update-desktop-database /usr/share/applications
 in_root glib-compile-schemas /usr/share/glib-2.0/schemas
 # Users cannot write here, so without this every app start recompiles the libraries.
 in_root python3 -m compileall -q /usr/local/lib/meowos

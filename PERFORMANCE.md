@@ -21,7 +21,7 @@
 
 - zram: zstd, size = min(RAM, 4 GB), swappiness 180, page-cluster 0. No disk swap.
 - Enabled by the installer: NetworkManager (network), systemd-timesyncd (clock), fstrim.timer (SSD upkeep). Nothing shipped by Arch is disabled.
-- Profiles: **eco** no compositor (auto below 900 MB); **balanced** reduced effects/blur (auto below 3 GB, in VMs, without a GPU render node, or with a software/unknown GL renderer); **smooth** picom with open/close animations and blur when a hardware renderer is available.
+- Profiles: `auto` selects **eco** below 900 MB RAM or with software/VM renderers, and **balanced** on real GPUs (`desktop/animations/meowos-profile`); **smooth** raises power/background priority when selected manually. Picom runs on GPU machines with at least 900 MB RAM; software renderers and `< 900 MB` systems fall back to `xfwm4` with shadows disabled.
 
 <p align="center"><img src="docs/assets/divider.svg" alt="" width="100%"/></p>
 

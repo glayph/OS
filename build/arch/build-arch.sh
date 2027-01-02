@@ -29,8 +29,6 @@ rm -f "$R/etc/xdg/autostart/picom.desktop"
 
 . "$SRC/build/common/desktop.sh"
 meowos_session_defaults
-meowos_desktop_files
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS 2.0 (Arch base)"/' "$R/usr/lib/os-release"
 for f in Regular:be3d8ce18188bc559de37e4355f5f902b4960a7b65a99efb78c03bb65bb782e6 \
          Bold:5255b383fc8aa432e4e7e5f8005210477c0983370adc6ad6205c9bd2cd1ceb76; do
     ttf=LobsterTwo-${f%:*}.ttf
@@ -38,7 +36,8 @@ for f in Regular:be3d8ce18188bc559de37e4355f5f902b4960a7b65a99efb78c03bb65bb782e
     echo "${f#*:}  $WORK/dl/$ttf" | sha256sum -c
     install -Dm644 "$WORK/dl/$ttf" "$R/usr/share/fonts/lobstertwo/$ttf"
 done
-in_root fc-cache -f
+meowos_desktop_files
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Meow OS 2.0 (Arch base)"/' "$R/usr/lib/os-release"
 meowos_picom
 # Arch's polkit agent ships no autostart entry.
 cat >"$R/etc/xdg/autostart/meowos-polkit.desktop" <<'EOT'
@@ -86,7 +85,7 @@ echo '%wheel ALL=(ALL:ALL) ALL' >"$R/etc/sudoers.d/10-wheel"
 echo 'meow ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares' >"$R/etc/sudoers.d/meowos-install"
 chmod 440 "$R/etc/sudoers.d/10-wheel" "$R/etc/sudoers.d/meowos-install"
 # Keep light-locker enabled so live users can experience the lock screen (password: root).
-in_root systemctl enable lightdm.service NetworkManager.service bluetooth.service systemd-timesyncd.service power-profiles-daemon.service
+in_root systemctl enable lightdm.service NetworkManager.service bluetooth.service systemd-timesyncd.service power-profiles-daemon.service earlyoom.service
 in_root systemctl set-default graphical.target
 # The package signing key must be each machine's own, never one published inside the ISO.
 cat >"$R/etc/systemd/system/meowos-keyring.service" <<'EOT'
@@ -125,11 +124,20 @@ find "$R/usr/share/locale" -mindepth 1 -maxdepth 1 ! -name 'en*' ! -name 'bn*' !
 in_root gpgconf --homedir /etc/pacman.d/gnupg --kill all || true
 rm -rf "$R/etc/pacman.d/gnupg"
 : >"$R/etc/machine-id"
-mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 19 -b 1M -no-exports -no-recovery -wildcards -e 'boot/*'
+mksquashfs "$R" "$WORK/iso/arch/x86_64/airootfs.sfs" -noappend -comp zstd -Xcompression-level 12 -b 256K -no-exports -no-recovery -wildcards -e 'boot/*'
 # The same boot menu as the Debian image, with Arch's kernel parameters.
 sed -e 's|linux /live/vmlinuz boot=live components|linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=n|' \
     -e 's|initrd /live/initrd|initrd /arch/boot/x86_64/initramfs-linux.img|' -e 's| ---$||' \
-    "$SHARED/grub/grub.cfg" >"$WORK/iso/boot/grub/grub.cfg"
+    "$SHARED/grub/grub.cfg" | awk '
+    { print }
+    !added && /^menuentry "Start Meow OS/ { in_first=1 }
+    in_first && /^}$/ {
+        print "menuentry \"Start Meow OS (copy to RAM, 4 GB+ recommended)\" {"
+        print "    linux /arch/boot/x86_64/vmlinuz-linux archisobasedir=arch archisolabel=MEOWOS copytoram=y quiet splash loglevel=3 systemd.show_status=false rd.udev.log_level=3 vt.global_cursor_default=0"
+        print "    initrd /arch/boot/x86_64/initramfs-linux.img"
+        print "}"
+        in_first=0; added=1
+    }' >"$WORK/iso/boot/grub/grub.cfg"
 theme=$WORK/iso/boot/grub/themes/meowos
 cp "$SHARED/grub/theme.txt" "$theme/"
 rsvg-convert -w 1280 -h 720 "$D/wallpapers/dark.svg" -o "$theme/background.png"

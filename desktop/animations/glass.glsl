@@ -6,25 +6,14 @@ vec4 default_post_processing(vec4 c);
 
 // Only flat, colourless surfaces (very dark or very light) let the blur through. Text, icons and
 // colour stay solid. c is premultiplied, so scaling all four channels is what makes it see-through.
-// Is this a light window? Five spread-out reads of its own picture decide. Only the window's own
-// kind of surface turns into glass, so dark text on a light window (and light on dark) stays solid.
+// Is this a light window? A single centre sample decides, avoiding a 5-tap per-pixel loop.
+// Only the window's own kind of surface turns into glass, so dark text on a light window (and light on dark) stays solid.
 ivec2 win_size;
 
 float light_window() {
-    const vec2 spots[5] = vec2[](
-        vec2(1.0 / 6.0, 1.0 / 6.0),
-        vec2(5.0 / 6.0, 1.0 / 6.0),
-        vec2(0.5, 0.5),
-        vec2(1.0 / 6.0, 5.0 / 6.0),
-        vec2(5.0 / 6.0, 5.0 / 6.0)
-    );
     const vec3 W = vec3(0.2126, 0.7152, 0.0722);
-    float votes = 0.0;
-    for (int i = 0; i < 5; i++) {
-        vec4 s = texture(tex, spots[i]);
-        votes += step(0.5 * max(s.a, 0.001), dot(s.rgb, W));
-    }
-    return step(2.5, votes);
+    vec4 s = texture(tex, vec2(0.5, 0.5));
+    return step(0.5 * max(s.a, 0.001), dot(s.rgb, W));
 }
 
 vec4 glass(vec4 c) {
