@@ -7,7 +7,7 @@ A light XFCE-based Linux desktop with its own shell: top bar, dock, Start menu, 
 The desktop is built into two live images with an installer: Debian 13 and Arch. Chromium ships in it.
 
 > [!WARNING]
-> **Status:** not tested on real hardware. Treat every image as experimental.
+> **Status:** Treat every image as experimental.
 
 <p align="center"><img src="docs/assets/tour.gif" alt="Desktop tour: Start menu, control centre, window animations, Alt+Tab, task view and snapping" width="800"/></p>
 
